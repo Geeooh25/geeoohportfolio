@@ -1,0 +1,101 @@
+{
+  "contacts": [],
+  "conversations": [
+    {
+      "conversationId": "conv_1795945139042_964215f581",
+      "visitorName": "Ganiyu Usman",
+      "visitorEmail": "ganiyuusman43@gmail.com",
+      "channel": "dashboard",
+      "status": "human_active",
+      "handoverState": "human_active",
+      "unreadCount": 0,
+      "metadata": {
+        "shortRef": "24431",
+        "hasHumanHandover": true,
+        "isContactForm": false
+      },
+      "createdAt": "2026-11-29T09:48:20.252Z",
+      "updatedAt": "2026-11-29T09:48:20.252Z",
+      "lastMessageText": "Thanks for reaching out! I'll look into this.",
+      "lastMessageAt": "2026-11-29T09:48:20.252Z"
+    },
+    {
+      "_id": "c_1796399400487_bb4035",
+      "conversationId": "conv_1796399339852_6e9e5c884a",
+      "channel": "website",
+      "status": "ai_active",
+      "handoverState": "none",
+      "consentMode": "none",
+      "visitorName": "Website Visitor",
+      "unreadCount": 1,
+      "createdAt": "2026-12-04T15:50:00.487Z",
+      "updatedAt": "2026-12-04T15:50:22.830Z",
+      "lastMessageText": "### Hi there! 👋\n\nWelcome to **GEEOOH**’s portfolio assistant. I’m here to help you explore Ganiyu’s projects, skills, or anything else you’re curious about.\n\n- **Projects** – Real‑time crypto analytics, collaborative canvas, AI code teleme",
+      "lastMessageSender": "ai",
+      "lastMessageAt": "2026-12-04T15:50:22.830Z"
+    }
+  ],
+  "messages": [
+    {
+      "_id": "msg_1795945700253_ce046a",
+      "conversationId": "conv_1795945139042_964215f581",
+      "senderType": "admin",
+      "type": "admin",
+      "sender": {
+        "name": "Ganiyu Usman",
+        "email": "ganiyuusman43@gmail.com"
+      },
+      "content": "Thanks for reaching out! I'll look into this.",
+      "source": "dashboard",
+      "clientMessageId": "adm_1795945699302_alvze",
+      "delivered": true,
+      "read": true,
+      "readAt": "2026-11-29T09:48:20.252Z",
+      "deliveryStatus": "read",
+      "createdAt": "2026-11-29T09:48:20.252Z"
+    },
+    {
+      "_id": "msg_1796399400487_f7108a",
+      "conversationId": "conv_1796399339852_6e9e5c884a",
+      "sender": {
+        "name": "Website Visitor"
+      },
+      "senderType": "visitor",
+      "type": "visitor",
+      "content": "hi",
+      "source": "website",
+      "clientMessageId": "cmsg_1796399400478_iz00f8",
+      "delivered": false,
+      "deliveryStatus": "sent",
+      "read": false,
+      "metadata": {
+        "platform": "web"
+      },
+      "createdAt": "2026-12-04T15:50:00.487Z"
+    },
+    {
+      "_id": "msg_1796399422830_3713ee",
+      "conversationId": "conv_1796399339852_6e9e5c884a",
+      "sender": {
+        "name": "GEEOOH Assistant",
+        "email": "assistant@geeooh.dev"
+      },
+      "senderType": "ai",
+      "type": "admin",
+      "content": "### Hi there! 👋\n\nWelcome to **GEEOOH**’s portfolio assistant. I’m here to help you explore Ganiyu’s projects, skills, or anything else you’re curious about.\n\n- **Projects** – Real‑time crypto analytics, collaborative canvas, AI code telemetry, and more.  \n- **Tech stack** – React/Next.js, TypeScript, Node.js, Socket.IO, PostgreSQL, Docker, etc.  \n- **Contact** – ganiyuusman43@gmail.com | [GitHub](https://github.com/geeooh25) | [LinkedIn](https://linkedin.com/in/geeooh)\n\nWhat would you like to dive into today? Feel free to ask about a specific project, his experience, or anything else on the portfolio.",
+      "source": "ai",
+      "clientMessageId": "ai_msg_1796399400487_f7108a",
+      "delivered": true,
+      "deliveryStatus": "delivered",
+      "read": true,
+      "metadata": {
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "streamId": "st_msg_1796399400487_f7108a"
+      },
+      "createdAt": "2026-12-04T15:50:22.830Z"
+    }
+  ],
+  "handovers": [],
+  "channelLogs": []
+}

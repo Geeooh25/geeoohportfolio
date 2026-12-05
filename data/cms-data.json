@@ -1,0 +1,930 @@
+{
+  "projects": [
+    {
+      "_id": "p1",
+      "title": "Institutional Crypto & Stock Analytics Engine",
+      "slug": "fintech-analytics-engine",
+      "category": "fullstack",
+      "description": "Ultra-low-latency financial dashboard with streaming order book, real-time depth charts, and automated portfolio rebalancing.",
+      "longDescription": "",
+      "purpose": "",
+      "inspiration": "",
+      "personalNote": "",
+      "technologies": [
+        "React 19",
+        "TypeScript",
+        "Node.js",
+        "Socket.IO",
+        "Tailwind CSS"
+      ],
+      "features": [],
+      "challenges": [],
+      "images": [],
+      "stats": {
+        "stars": 142,
+        "forks": 28,
+        "views": 4
+      },
+      "links": {
+        "live": "#",
+        "github": "https://github.com/geeooh25",
+        "demo": ""
+      },
+      "timeline": "",
+      "role": "",
+      "duration": "",
+      "status": "archived",
+      "featured": true,
+      "order": 0,
+      "createdAt": "2026-11-28T13:29:39.223Z",
+      "updatedAt": "2026-12-05T07:32:55.944Z",
+      "tags": [],
+      "contributions": [],
+      "timelineSteps": [],
+      "impact": {
+        "summary": "",
+        "metrics": []
+      },
+      "credentials": {
+        "hasCredentials": false,
+        "adminUrl": "",
+        "username": "",
+        "password": "",
+        "note": ""
+      },
+      "clientFeedback": {
+        "quote": "",
+        "name": "",
+        "author": "",
+        "role": ""
+      }
+    },
+    {
+      "_id": "p2",
+      "title": "Collaborative Real-time Canvas & Whiteboard",
+      "slug": "collab-canvas-whiteboard",
+      "category": "frontend",
+      "description": "Multi-user infinite vector workspace with CRDT-based shape syncing, peer cursor tracking, and instant export.",
+      "longDescription": "",
+      "purpose": "",
+      "inspiration": "",
+      "personalNote": "",
+      "technologies": [
+        "TypeScript",
+        "Konva",
+        "WebSockets",
+        "Tailwind CSS"
+      ],
+      "features": [],
+      "challenges": [],
+      "images": [],
+      "stats": {
+        "stars": 98,
+        "forks": 19,
+        "views": 1
+      },
+      "links": {
+        "live": "#",
+        "github": "https://github.com/geeooh25",
+        "demo": ""
+      },
+      "timeline": "",
+      "role": "",
+      "duration": "",
+      "status": "draft",
+      "featured": true,
+      "order": 1,
+      "createdAt": "2026-11-28T13:29:39.223Z",
+      "updatedAt": "2026-12-05T07:02:44.812Z",
+      "tags": []
+    },
+    {
+      "_id": "p3",
+      "title": "Fullstack Hotel Management System",
+      "slug": "fullstack-hotel-management-system",
+      "category": "backend",
+      "description": "A comprehensive management solution designed to bridge the gap in digital hotel operations, automating administrative tasks and enhancing guest-staff communication.",
+      "longDescription": "A robust, end-to-end management platform designed to streamline hotel operations. The system features a centralized Admin Dashboard for real-time room management, booking tracking, and guest services. It integrates a notification layer to ensure instantaneous updates across staff terminals, reducing communication overhead and improving service delivery time.",
+      "purpose": "To digitize and modernize hotel operations by providing a comprehensive management solution for establishments currently lacking integrated digital infrastructure.",
+      "inspiration": "Observations of modern hotel work environments revealed a critical gap in efficient, centralized management tools, prompting the creation of a system that bridges the gap between staff coordination and operational oversight.",
+      "personalNote": "This project was a deep dive into the practical realities of operational software. It taught me that the most impactful features aren't always the most complex; they are the ones that save staff time and minimize human error in daily workflows.",
+      "technologies": [
+        "Node.js",
+        "Express",
+        "PostgreSQL",
+        "Docker"
+      ],
+      "features": [
+        "Real-time Admin Management Dashboard",
+        "Automated Booking & Inventory Tracking",
+        "Instant Notification System for Staff",
+        "Guest Service Management Module",
+        "Role-based Access Control (RBAC)"
+      ],
+      "challenges": [],
+      "images": [],
+      "stats": {
+        "stars": 215,
+        "forks": 44,
+        "views": 2
+      },
+      "links": {
+        "live": "",
+        "github": "https://github.com/geeooh25",
+        "demo": ""
+      },
+      "timeline": "6 Months",
+      "role": "Lead Fullstack Developer",
+      "duration": "",
+      "status": "published",
+      "featured": false,
+      "order": 2,
+      "createdAt": "2026-11-28T13:29:39.223Z",
+      "updatedAt": "2026-12-05T07:27:43.712Z",
+      "tags": []
+    },
+    {
+      "_id": "proj_1796456017676_3aebaf",
+      "title": "Alari Gallery",
+      "slug": "frontend-alari-gallery",
+      "category": "fullstack",
+      "description": "A tailored e-commerce platform for handmade goods, featuring a dynamic frontend gallery and a fully functional administrative dashboard.",
+      "longDescription": "Alari.shop is a specialized e-commerce ecosystem designed for the sale of handmade, tailored products. The project consists of a high-performance frontend for product browsing and a robust Node/Express backend that powers a fully functional administrative panel, allowing for seamless inventory and order management.",
+      "purpose": "To provide a dedicated marketplace for artisans to sell handmade items with a custom administrative interface for full shop control.",
+      "inspiration": "The need to bridge the gap between high-quality handmade craftsmanship and accessible digital commerce tools.",
+      "personalNote": "Building this platform reinforced my skills in connecting frontend user interfaces with complex backend administrative workflows.",
+      "technologies": [
+        "Node.js",
+        "Express",
+        "HTML5",
+        "JavaScript"
+      ],
+      "tags": [
+        "E-commerce",
+        "saas"
+      ],
+      "contributions": [
+        "designed consistently",
+        "well modified"
+      ],
+      "features": [
+        {
+          "title": "real time chat",
+          "description": ""
+        },
+        {
+          "title": "real time notification",
+          "description": ""
+        },
+        {
+          "title": "google login",
+          "description": ""
+        },
+        {
+          "title": "support",
+          "description": ""
+        },
+        {
+          "title": "admin managment",
+          "description": ""
+        }
+      ],
+      "challenges": [
+        {
+          "title": "had hard time integrating the web socket",
+          "problem": "",
+          "solution": "create a personal issues to solve"
+        }
+      ],
+      "timelineSteps": [
+        {
+          "phase": "build the frontend in 3 weeks",
+          "duration": "",
+          "description": ""
+        },
+        {
+          "phase": "build the backend in 2 moths",
+          "duration": "",
+          "description": ""
+        },
+        {
+          "phase": "used a week for testing",
+          "duration": "",
+          "description": "now live"
+        }
+      ],
+      "images": [],
+      "stats": {
+        "stars": 0,
+        "forks": 0,
+        "views": 6
+      },
+      "links": {
+        "live": "https://alari.shop",
+        "github": "https://github.com/Geeooh25/frontend-alari-gallery",
+        "demo": ""
+      },
+      "timeline": "3 months",
+      "role": "Fullstack Developer",
+      "duration": "12weeks",
+      "repoName": "frontend-alari-gallery",
+      "status": "published",
+      "featured": false,
+      "order": 3,
+      "createdAt": "2026-12-05T07:33:37.676Z",
+      "updatedAt": "2026-12-05T07:53:50.529Z",
+      "impact": {
+        "summary": "",
+        "metrics": []
+      },
+      "credentials": {
+        "hasCredentials": true,
+        "adminUrl": "https://admin/shop.com",
+        "username": "alarigallery.shop@gmail.com",
+        "password": "qwertyuiop",
+        "note": "all changes reflects"
+      },
+      "clientFeedback": {
+        "quote": "",
+        "name": "",
+        "author": "",
+        "role": ""
+      }
+    }
+  ],
+  "blogs": [
+    {
+      "_id": "blog_realtime_handover",
+      "title": "Designing Privacy-First AI to Human Chat Handover",
+      "slug": "privacy-first-ai-human-handover",
+      "excerpt": "How I structured visitor consent, selective transcript sharing, and multi-channel WebSocket sync so visitors stay in control before speaking with a real human.",
+      "content": "## Why Consent Matters in Portfolio Chat\n\nMost portfolio widgets treat AI conversations as automatically owned by the site operator. In **GEEOOH**, I wanted visitors to explore freely in private first—and only share conversation history when *they* explicitly ask for human follow-up.\n\n## Three-Tier Context Architecture\n\n1. **Private AI Mode**: Visitor sessions remain isolated from the owner inbox until a handover request is submitted.\n2. **Consent Checkpoint**: Visitors choose between sharing full history, selecting specific messages or a custom summary, or sending a notification-only ping.\n3. **Live Two-Way Sync**: Once approved, Socket.IO joins both the visitor thread and admin console in real time, with optional Telegram and WhatsApp bridge alerts.\n\n> Software feels trustworthy when the interface respects the person using it before they even have to ask.",
+      "category": "architecture",
+      "tags": [
+        "Socket.IO",
+        "Privacy",
+        "Node.js",
+        "Real-Time"
+      ],
+      "coverImage": "/og-image/blog/privacy-first-ai-human-handover.svg",
+      "readTime": 3,
+      "author": {
+        "name": "Ganiyu Usman (GEEOOH)",
+        "avatar": "/assets/images/ganiyu usman.png",
+        "bio": "Full-Stack Software Engineer building scalable web applications and real-time systems in Lagos, Nigeria."
+      },
+      "status": "published",
+      "featured": true,
+      "views": 25,
+      "likes": 4,
+      "comments": [],
+      "publishedAt": "2026-11-28T13:29:39.223Z",
+      "createdAt": "2026-11-28T13:29:39.223Z",
+      "updatedAt": "2026-11-28T13:29:39.223Z"
+    },
+    {
+      "_id": "blog_details_feel",
+      "title": "Why the 200ms Details Shape How Software Feels",
+      "slug": "why-200ms-details-shape-software",
+      "excerpt": "Notes on debugging root causes instead of guessing, tightening theme consistency, and caring about the tiny interaction edges users feel.",
+      "content": "## Planning Before Code\n\nEvery solid system starts with clear thinking before opening an editor. When debugging fails or an interface feels stiff, guessing patches around symptoms only compounds technical debt.\n\n## Root-Cause Inspection\n\n- Trace the actual data flow between client and API.\n- Eliminate mismatched CSS tokens so dark, light, and accent themes never clash.\n- Validate inputs honestly on both ends and give clear, helpful feedback rather than blaming the user.\n\nGood engineering shows up in how effortlessly a visitor moves from landing on a page to getting an answer.",
+      "category": "engineering",
+      "tags": [
+        "Frontend",
+        "UI/UX",
+        "Debugging",
+        "Architecture"
+      ],
+      "coverImage": "/og-image/blog/why-200ms-details-shape-software.svg",
+      "readTime": 2,
+      "author": {
+        "name": "Ganiyu Usman (GEEOOH)",
+        "avatar": "/assets/images/ganiyu usman.png",
+        "bio": "Full-Stack Software Engineer building scalable web applications and real-time systems in Lagos, Nigeria."
+      },
+      "status": "published",
+      "featured": false,
+      "views": 16,
+      "likes": 2,
+      "comments": [
+        {
+          "_id": "cmt_1796458459083_f65537",
+          "name": "ola",
+          "email": "",
+          "content": "nice words",
+          "approved": true,
+          "createdAt": "2026-12-05T08:14:19.083Z"
+        }
+      ],
+      "publishedAt": "2026-11-28T13:29:39.223Z",
+      "createdAt": "2026-11-28T13:29:39.223Z",
+      "updatedAt": "2026-11-28T13:29:39.223Z"
+    }
+  ],
+  "blogLikes": {},
+  "newsletterSubscribers": [
+    {
+      "_id": "sub_1795876845713_fc357f",
+      "email": "geeooh215@gmail.com",
+      "name": "",
+      "status": "active",
+      "source": "homepage",
+      "confirmTokenHash": "1ff2f593bc5e7c4fe186488c9362c190d1ac86795897bd9ab366da732b0843e6",
+      "unsubTokenHash": "28db10fb9e30bb37e92fa4244c62d8dc443b0350f90bed56487e33eb5f3288f8",
+      "createdAt": "2026-11-28T14:40:45.713Z",
+      "confirmedAt": "2026-11-28T14:40:45.713Z",
+      "unsubscribedAt": null
+    }
+  ],
+  "skills": [
+    {
+      "_id": "sk1",
+      "name": "React / Next.js",
+      "level": 95,
+      "category": "frontend",
+      "icon": "code",
+      "order": 0,
+      "visible": true
+    },
+    {
+      "_id": "sk2",
+      "name": "TypeScript",
+      "level": 92,
+      "category": "frontend",
+      "icon": "terminal",
+      "order": 1,
+      "visible": true
+    },
+    {
+      "_id": "sk3",
+      "name": "Tailwind CSS",
+      "level": 96,
+      "category": "frontend",
+      "icon": "palette",
+      "order": 2,
+      "visible": true
+    },
+    {
+      "_id": "sk4",
+      "name": "Node.js & Express",
+      "level": 90,
+      "category": "backend",
+      "icon": "dns",
+      "order": 3,
+      "visible": true
+    },
+    {
+      "_id": "sk5",
+      "name": "Socket.IO / WebSockets",
+      "level": 94,
+      "category": "backend",
+      "icon": "hub",
+      "order": 4,
+      "visible": true
+    },
+    {
+      "_id": "sk6",
+      "name": "PostgreSQL / SQL",
+      "level": 85,
+      "category": "database",
+      "icon": "database",
+      "order": 5,
+      "visible": true
+    },
+    {
+      "_id": "sk7",
+      "name": "REST & GraphQL APIs",
+      "level": 88,
+      "category": "backend",
+      "icon": "api",
+      "order": 6,
+      "visible": true
+    },
+    {
+      "_id": "sk8",
+      "name": "System Architecture",
+      "level": 86,
+      "category": "tools",
+      "icon": "schema",
+      "order": 7,
+      "visible": true
+    },
+    {
+      "_id": "sk9",
+      "name": "Docker & CI/CD",
+      "level": 80,
+      "category": "tools",
+      "icon": "deployed_code",
+      "order": 8,
+      "visible": true
+    }
+  ],
+  "experiences": [
+    {
+      "_id": "exp1",
+      "type": "work",
+      "title": "Lead Full-Stack Engineer",
+      "organization": "Apex Digital Labs",
+      "location": "Lagos, Nigeria",
+      "startDate": "2023-01-15",
+      "endDate": "",
+      "current": true,
+      "description": "Architecting high-scale web platforms, real-time messaging subsystems, and design systems for enterprise clients.",
+      "skills": [
+        "React",
+        "Node.js",
+        "Socket.IO",
+        "TypeScript",
+        "System Architecture"
+      ],
+      "achievements": [
+        "Engineered real-time notification engine processing 50k+ events/sec with zero packet loss.",
+        "Reduced web app interaction latency by 45% through predictive state updates."
+      ],
+      "color": "",
+      "order": 0,
+      "visible": true
+    },
+    {
+      "_id": "exp2",
+      "type": "work",
+      "title": "Senior Frontend Developer",
+      "organization": "Nova Cloud Systems",
+      "location": "Remote",
+      "startDate": "2021-06-01",
+      "endDate": "2022-12-30",
+      "current": false,
+      "description": "Developed responsive client dashboards, interactive data visualizers, and offline PWA workflows.",
+      "skills": [
+        "TypeScript",
+        "React",
+        "Tailwind CSS",
+        "WebSockets"
+      ],
+      "achievements": [
+        "Led migration of monolithic frontend to modular micro-frontends with zero downtime."
+      ],
+      "color": "",
+      "order": 1,
+      "visible": true
+    },
+    {
+      "_id": "exp3",
+      "type": "education",
+      "title": "B.Sc. in Computer Science",
+      "organization": "Federal University of Technology",
+      "location": "Nigeria",
+      "startDate": "2017-09-01",
+      "endDate": "2021-07-30",
+      "current": false,
+      "description": "Specialized in Software Engineering, Distributed Systems, and Human-Computer Interaction.",
+      "skills": [
+        "Algorithms",
+        "Distributed Systems",
+        "HCI"
+      ],
+      "achievements": [],
+      "color": "",
+      "order": 2,
+      "visible": true
+    }
+  ],
+  "testimonials": [
+    {
+      "_id": "tm1",
+      "name": "Elena Rostova",
+      "role": "VP of Product",
+      "company": "FintechStream Global",
+      "quote": "Ganiyu transformed our dashboard performance. Message synchronization and real-time updates are flawlessly responsive, delivering a 40% boost in user retention.",
+      "rating": 5,
+      "impact": {
+        "metrics": [
+          {
+            "value": "40%",
+            "label": "Retention Boost"
+          },
+          {
+            "value": "<30ms",
+            "label": "Message Latency"
+          }
+        ]
+      },
+      "status": "approved",
+      "featured": true,
+      "order": 0,
+      "createdAt": "2026-11-28T13:29:39.223Z"
+    },
+    {
+      "_id": "tm2",
+      "name": "Marcus Vance",
+      "role": "Chief Technology Officer",
+      "company": "CloudPulse Technologies",
+      "quote": "Working with Ganiyu is a breath of fresh air. High engineering standards, meticulous UI detail, and deep understanding of real-time multi-user synchronization.",
+      "rating": 5,
+      "impact": {
+        "metrics": [
+          {
+            "value": "99.99%",
+            "label": "Uptime"
+          },
+          {
+            "value": "3x",
+            "label": "Dev Velocity"
+          }
+        ]
+      },
+      "status": "approved",
+      "featured": true,
+      "order": 1,
+      "createdAt": "2026-11-28T13:29:39.223Z"
+    }
+  ],
+  "settings": {
+    "siteName": "GEEOOH",
+    "siteTagline": "Full-Stack Developer & Real-Time Systems Architect",
+    "siteDescription": "Full-stack developer crafting fast, scalable web apps with premium digital experiences.",
+    "accentColor": "orange",
+    "defaultTheme": "dark",
+    "logoUrl": "",
+    "faviconUrl": "",
+    "heroSection": {
+      "badge": "Available for Projects",
+      "title": "Ganiyu Usman",
+      "subtitle": "Fullstack Developer",
+      "description": "Building Scalable Applications, Real-Time Systems, and Premium Digital Experiences",
+      "primaryCtaLabel": "View Projects",
+      "secondaryCtaLabel": "Contact Me",
+      "profileImage": "/assets/images/ganiyu usman.png"
+    },
+    "aboutSection": {
+      "heading": "The mind behind the work",
+      "workspaceCaption": "Geeooh's workspace.",
+      "hoverQuote": "Crafting high-fidelity real-time interfaces & resilient systems.",
+      "signatureLine": "The details you don't notice are the ones that matter most."
+    },
+    "newsletterSection": {
+      "enabled": true,
+      "eyebrow": "STAY IN THE LOOP",
+      "heading": "Engineering Notes, New Builds & Deep Dives",
+      "subtitle": "Get occasional updates when I publish technical breakdowns, launch real-time systems, or open new collaboration slots.",
+      "buttonText": "Subscribe"
+    },
+    "contactInfo": {
+      "heading": "LET'S WORK TOGETHER",
+      "lead": "Have an idea, project, or problem? Let's connect and turn your vision into something amazing.",
+      "email": "ganiyuusman43@gmail.com",
+      "phone": "+234 903 659 6606",
+      "location": "Ikorodu, Lagos, Nigeria",
+      "availability": "Open to select fullstack & real-time engineering engagements"
+    },
+    "socialLinks": {
+      "github": "https://github.com/geeooh25",
+      "linkedin": "https://linkedin.com/in/geeooh",
+      "twitter": "https://twitter.com/geeooh_dev"
+    },
+    "seo": {
+      "metaTitle": "Ganiyu Usman · Fullstack Developer Portfolio",
+      "metaDescription": "Full-stack developer crafting fast, scalable web apps with premium digital experiences.",
+      "keywords": "fullstack developer, react, node.js, portfolio, ganiyu usman, geeooh, geeooh25",
+      "canonicalBase": "https://geeooh.dev"
+    },
+    "discoveryRing": {
+      "enabled": true,
+      "title": "GEEOOH — THE UNKNOWN",
+      "hintText": "Tap portrait · Enter The Unknown"
+    },
+    "maintenance": {
+      "enabled": false,
+      "message": "Portfolio is undergoing scheduled maintenance. Back shortly."
+    },
+    "updatedAt": "2026-11-28T13:29:39.223Z"
+  },
+  "themes": [
+    {
+      "_id": "thm_orange",
+      "slug": "orange",
+      "name": "Solar Flare",
+      "description": "Signature GEEOOH high-contrast orange accent",
+      "isBuiltIn": true,
+      "isActive": true,
+      "isDefault": true,
+      "tokens": {
+        "primary": "#FF6B00",
+        "secondary": "#FF8C42",
+        "hover": "#E65100",
+        "soft": "rgba(255, 107, 0, 0.14)",
+        "border": "rgba(255, 107, 0, 0.34)",
+        "darkBg": "",
+        "darkSurface": "",
+        "lightBg": "",
+        "lightSurface": ""
+      },
+      "createdAt": "2026-11-28T13:29:39.223Z",
+      "updatedAt": "2026-11-28T13:29:39.223Z"
+    },
+    {
+      "_id": "thm_blue",
+      "slug": "blue",
+      "name": "Electric Cobalt",
+      "description": "Precision engineering cobalt blue palette",
+      "isBuiltIn": true,
+      "isActive": true,
+      "isDefault": false,
+      "tokens": {
+        "primary": "#3B82F6",
+        "secondary": "#60A5FA",
+        "hover": "#2563EB",
+        "soft": "rgba(59, 130, 246, 0.14)",
+        "border": "rgba(59, 130, 246, 0.34)",
+        "darkBg": "",
+        "darkSurface": "",
+        "lightBg": "",
+        "lightSurface": ""
+      },
+      "createdAt": "2026-11-28T13:29:39.223Z",
+      "updatedAt": "2026-11-28T13:29:39.223Z"
+    },
+    {
+      "_id": "thm_purple",
+      "slug": "purple",
+      "name": "Violet Nebula",
+      "description": "Deep studio violet accent & gradient",
+      "isBuiltIn": true,
+      "isActive": true,
+      "isDefault": false,
+      "tokens": {
+        "primary": "#8B5CF6",
+        "secondary": "#A78BFA",
+        "hover": "#7C3AED",
+        "soft": "rgba(139, 92, 246, 0.14)",
+        "border": "rgba(139, 92, 246, 0.34)",
+        "darkBg": "",
+        "darkSurface": "",
+        "lightBg": "",
+        "lightSurface": ""
+      },
+      "createdAt": "2026-11-28T13:29:39.223Z",
+      "updatedAt": "2026-11-28T13:29:39.223Z"
+    },
+    {
+      "_id": "thm_emerald",
+      "slug": "emerald",
+      "name": "Jade Signal",
+      "description": "Vibrant emerald telemetry green",
+      "isBuiltIn": true,
+      "isActive": true,
+      "isDefault": false,
+      "tokens": {
+        "primary": "#10B981",
+        "secondary": "#34D399",
+        "hover": "#059669",
+        "soft": "rgba(16, 185, 129, 0.14)",
+        "border": "rgba(16, 185, 129, 0.34)",
+        "darkBg": "",
+        "darkSurface": "",
+        "lightBg": "",
+        "lightSurface": ""
+      },
+      "createdAt": "2026-11-28T13:29:39.223Z",
+      "updatedAt": "2026-11-28T13:29:39.223Z"
+    },
+    {
+      "_id": "thm_rose",
+      "slug": "rose",
+      "name": "Crimson Pulse",
+      "description": "Warm coral-rose editorial accent",
+      "isBuiltIn": true,
+      "isActive": true,
+      "isDefault": false,
+      "tokens": {
+        "primary": "#F43F5E",
+        "secondary": "#FB7185",
+        "hover": "#E11D48",
+        "soft": "rgba(244, 63, 94, 0.14)",
+        "border": "rgba(244, 63, 94, 0.34)",
+        "darkBg": "",
+        "darkSurface": "",
+        "lightBg": "",
+        "lightSurface": ""
+      },
+      "createdAt": "2026-11-28T13:29:39.223Z",
+      "updatedAt": "2026-11-28T13:29:39.223Z"
+    },
+    {
+      "_id": "thm_cyan",
+      "slug": "cyan",
+      "name": "Cyber Cyan",
+      "description": "Crisp terminal cyan highlight",
+      "isBuiltIn": true,
+      "isActive": true,
+      "isDefault": false,
+      "tokens": {
+        "primary": "#06B6D4",
+        "secondary": "#22D3EE",
+        "hover": "#0891B2",
+        "soft": "rgba(6, 182, 212, 0.14)",
+        "border": "rgba(6, 182, 212, 0.34)",
+        "darkBg": "",
+        "darkSurface": "",
+        "lightBg": "",
+        "lightSurface": ""
+      },
+      "createdAt": "2026-11-28T13:29:39.223Z",
+      "updatedAt": "2026-11-28T13:29:39.223Z"
+    }
+  ],
+  "users": [],
+  "activityLogs": [
+    {
+      "_id": "act_1796457230533_210f2a",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "project",
+      "resourceId": "proj_1796456017676_3aebaf",
+      "summary": "Updated project \"Alari Gallery\"",
+      "createdAt": "2026-12-05T07:53:50.533Z"
+    },
+    {
+      "_id": "act_1796457165666_718047",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "project",
+      "resourceId": "proj_1796456017676_3aebaf",
+      "summary": "Updated project \"Frontend Alari Gallery\"",
+      "createdAt": "2026-12-05T07:52:45.666Z"
+    },
+    {
+      "_id": "act_1796457135656_f9f99e",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "project",
+      "resourceId": "proj_1796456017676_3aebaf",
+      "summary": "Updated project \"Frontend Alari Gallery\"",
+      "createdAt": "2026-12-05T07:52:15.656Z"
+    },
+    {
+      "_id": "act_1796457007454_232ae3",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "project",
+      "resourceId": "proj_1796456017676_3aebaf",
+      "summary": "Updated project \"Frontend Alari Gallery\"",
+      "createdAt": "2026-12-05T07:50:07.455Z"
+    },
+    {
+      "_id": "act_1796456843224_3d0c78",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "project",
+      "resourceId": "proj_1796456017676_3aebaf",
+      "summary": "Updated project \"Frontend Alari Gallery\"",
+      "createdAt": "2026-12-05T07:47:23.224Z"
+    },
+    {
+      "_id": "act_1796456446445_6c29b2",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "project",
+      "resourceId": "proj_1796456017676_3aebaf",
+      "summary": "Updated project \"Frontend Alari Gallery\"",
+      "createdAt": "2026-12-05T07:40:46.445Z"
+    },
+    {
+      "_id": "act_1796456049981_a7f42c",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "project",
+      "resourceId": "proj_1796456017676_3aebaf",
+      "summary": "Updated project \"Frontend Alari Gallery\"",
+      "createdAt": "2026-12-05T07:34:09.981Z"
+    },
+    {
+      "_id": "act_1796456017686_0999a8",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "create",
+      "resourceType": "project",
+      "resourceId": "proj_1796456017676_3aebaf",
+      "summary": "Created project \"Frontend Alari Gallery\" (draft)",
+      "createdAt": "2026-12-05T07:33:37.686Z"
+    },
+    {
+      "_id": "act_1796455976068_b332fc",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "project",
+      "resourceId": "p1",
+      "summary": "Updated project \"Institutional Crypto & Stock Analytics Engine\"",
+      "createdAt": "2026-12-05T07:32:56.068Z"
+    },
+    {
+      "_id": "act_1796455943333_b6a049",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "reorder",
+      "resourceType": "project",
+      "resourceId": "",
+      "summary": "Reordered projects",
+      "createdAt": "2026-12-05T07:32:23.333Z"
+    },
+    {
+      "_id": "act_1796455663718_5fcabe",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "project",
+      "resourceId": "p3",
+      "summary": "Updated project \"Fullstack Hotel Management System\"",
+      "createdAt": "2026-12-05T07:27:43.718Z"
+    },
+    {
+      "_id": "act_1796454972596_bd9ca3",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "reject_proposal",
+      "resourceType": "admin_ai_proposal",
+      "resourceId": "prop_1796454547668_36ed80",
+      "summary": "Rejected AI proposal \"Hotel Management System\"",
+      "createdAt": "2026-12-05T07:16:12.596Z"
+    },
+    {
+      "_id": "act_1796454954994_34e2fd",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "reject_proposal",
+      "resourceType": "admin_ai_proposal",
+      "resourceId": "prop_1796454567538_5b7db7",
+      "summary": "Rejected AI proposal \"Fullstack Hotel Management System\"",
+      "createdAt": "2026-12-05T07:15:54.994Z"
+    },
+    {
+      "_id": "act_1796454950601_b0c7f8",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "reject_proposal",
+      "resourceType": "admin_ai_proposal",
+      "resourceId": "prop_1796454617384_fa983e",
+      "summary": "Rejected AI proposal \"Fullstack Hotel Management System\"",
+      "createdAt": "2026-12-05T07:15:50.601Z"
+    },
+    {
+      "_id": "act_1796454942997_86eb77",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "reject_proposal",
+      "resourceType": "admin_ai_proposal",
+      "resourceId": "prop_1796454651953_f3e0f4",
+      "summary": "Rejected AI proposal \"Fullstack Hotel Management System\"",
+      "createdAt": "2026-12-05T07:15:42.997Z"
+    },
+    {
+      "_id": "act_1796454752086_6cf75c",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "project",
+      "resourceId": "p3",
+      "summary": "Updated project \"Fullstack Hotel Management System\"",
+      "createdAt": "2026-12-05T07:12:32.086Z"
+    },
+    {
+      "_id": "act_1796454173739_dc20a1",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "project",
+      "resourceId": "p3",
+      "summary": "Updated project \"AI Code Intelligence & Telemetry Platform\"",
+      "createdAt": "2026-12-05T07:02:53.739Z"
+    },
+    {
+      "_id": "act_1796454169815_cc0454",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "project",
+      "resourceId": "p1",
+      "summary": "Updated project \"Institutional Crypto & Stock Analytics Engine\"",
+      "createdAt": "2026-12-05T07:02:49.816Z"
+    },
+    {
+      "_id": "act_1796454164826_40f161",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "project",
+      "resourceId": "p2",
+      "summary": "Updated project \"Collaborative Real-time Canvas & Whiteboard\"",
+      "createdAt": "2026-12-05T07:02:44.826Z"
+    }
+  ],
+  "mediaAssets": []
+}

@@ -1,0 +1,118 @@
+{
+  "dateKey": "2026-12-05",
+  "daily": {
+    "textRequests": 17,
+    "sttRequests": 0,
+    "ttsRequests": 2
+  },
+  "totals": {
+    "textRequests": 41,
+    "sttRequests": 1,
+    "ttsRequests": 14,
+    "imageGenRequests": 0,
+    "imageEditRequests": 0,
+    "handoverRequests": 0
+  },
+  "recentErrors": [
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T11:06:09.547Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T11:05:05.519Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T11:04:01.717Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T08:26:35.921Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T08:26:04.507Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T08:25:17.294Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T08:24:18.220Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T07:59:56.713Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T07:59:11.676Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T07:58:31.658Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T07:58:08.791Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T07:57:34.273Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T07:56:52.750Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T07:56:33.439Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T07:56:12.335Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T07:55:56.817Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-05T06:53:07.801Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-04T15:50:20.980Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
+      "at": "2026-12-04T15:48:39.064Z"
+    },
+    {
+      "area": "voice_tts",
+      "message": "EPERM: operation not permitted, rename 'C:\\Users\\hp\\OneDrive\\Documents\\PROJECT HOLDER\\geeooh-portfolio\\data\\ai-usage.json.tmp' -> 'C:\\Users\\hp\\OneDrive\\Documents\\PROJECT HOLDER\\geeooh-portfolio\\data\\ai-usage.json'",
+      "at": "2026-11-28T14:36:35.513Z"
+    }
+  ]
+}
