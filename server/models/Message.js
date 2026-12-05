@@ -3,23 +3,40 @@ const mongoose = require('mongoose');
 const messageSchema = new mongoose.Schema({
   conversationId: {
     type: String,
-    required: true
+    required: true,
+    index: true
+  },
+  conversationRef: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Conversation',
+    index: true
+  },
+  contactRef: {
+    type: mongoose.Schema.Types.ObjectId,
+    ref: 'Contact'
   },
   sender: {
     name: String,
     email: String,
     ip: String
   },
+  senderType: {
+    type: String,
+    enum: ['visitor', 'ai', 'admin', 'system'],
+    default: 'visitor',
+    index: true
+  },
   content: {
     type: String,
-    required: true
+    default: ''
   },
   type: {
-  type: String,
-  enum: ['text', 'file', 'image', 'video', 'audio', 'other', 'visitor', 'admin'],
-  default: 'text'
-},
+    type: String,
+    enum: ['text', 'file', 'image', 'video', 'audio', 'other', 'visitor', 'admin', 'ai', 'system'],
+    default: 'visitor'
+  },
   fileUrl: String,
+  fileName: String,
   read: {
     type: Boolean,
     default: false
@@ -33,20 +50,44 @@ const messageSchema = new mongoose.Schema({
   replyContent: String,
   source: {
     type: String,
-    enum: ['website', 'whatsapp', 'email', 'instagram', 'twitter', 'linkedin', 'other'],
+    enum: ['website', 'contact', 'whatsapp', 'telegram', 'email', 'ai', 'instagram', 'twitter', 'linkedin', 'other'],
     default: 'website'
   },
+  clientMessageId: {
+    type: String,
+    trim: true
+  },
+  providerMessageId: {
+    type: String,
+    trim: true
+  },
   delivered: {
-  type: Boolean,
-  default: false
-},
+    type: Boolean,
+    default: false
+  },
+  deliveryStatus: {
+    type: String,
+    enum: ['pending', 'sent', 'delivered', 'read', 'failed'],
+    default: 'sent'
+  },
   metadata: {
     userAgent: String,
     platform: String,
-    location: String
+    location: String,
+    model: String,
+    provider: String
   }
 }, {
   timestamps: true
 });
 
-module.exports = mongoose.model('Message', messageSchema);
+messageSchema.index(
+  { conversationId: 1, clientMessageId: 1 },
+  { unique: true, partialFilterExpression: { clientMessageId: { $type: 'string' } } }
+);
+messageSchema.index(
+  { source: 1, providerMessageId: 1 },
+  { unique: true, partialFilterExpression: { providerMessageId: { $type: 'string' } } }
+);
+
+module.exports = mongoose.models.Message || mongoose.model('Message', messageSchema);

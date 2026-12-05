@@ -1,82 +1,633 @@
-/**
- * GLOBAL THEME & ACCENT MANAGER
- */
-(function () {
+// ===== THEME & ACCENT SYSTEM + DYNAMIC THEME REGISTRY + COMMAND PALETTE =====
+(function(window) {
   'use strict';
-const API_BASE = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-  ? 'http://localhost:5000/api/v1'
-  : '/api/v1';
-  const ACCENT_KEY = 'portfolio_accent';
 
-  // 1. Apply saved theme & accent INSTANTLY (Prevents flash)
-  const savedTheme = localStorage.getItem('portfolio_theme') || 'dark';
-  const savedAccent = localStorage.getItem(ACCENT_KEY) || 'orange';
+  var BUILTIN_ACCENTS = ['orange', 'blue', 'purple', 'emerald', 'green', 'rose', 'cyan'];
+  var CACHE_KEY = 'portfolio_themes_cache_v1';
+  var dynamicThemes = [];
 
-  // Theme
-  if (savedTheme === 'dark') {
-    document.documentElement.setAttribute('data-theme', 'dark');
-    document.body.classList.add('dark-theme');
-  } else {
-    document.documentElement.setAttribute('data-theme', 'light');
-    document.body.classList.add('light-theme');
+  function safeHex(val) {
+    var s = String(val || '').trim();
+    return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : '';
   }
 
-  // Accent
-  document.body.classList.remove('accent-orange', 'accent-blue', 'accent-emerald', 'accent-purple', 'accent-rose');
-  if (savedAccent !== 'orange') {
-    document.body.classList.add(`accent-${savedAccent}`);
+  function safeSlug(val) {
+    return String(val || '').toLowerCase().trim().replace(/[^a-z0-9-]+/g, '');
   }
 
-  // 2. Fetch Global Accent from Database (Sync across devices)
-  async function syncGlobalAccent() {
+  function hexToRgba(hex, alpha) {
+    var clean = safeHex(hex);
+    if (!clean) return '';
+    var num = parseInt(clean.slice(1), 16);
+    var r = (num >> 16) & 255;
+    var g = (num >> 8) & 255;
+    var b = num & 255;
+    return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + alpha + ')';
+  }
+
+  function getCachedThemes() {
     try {
-      const res = await fetch(`${API_BASE}/settings`);
-      const data = await res.json();
-      
-      if (data.success && data.settings.accentColor) {
-        const color = data.settings.accentColor;
-        
-        // Only apply if it's different from what we have
-        if (localStorage.getItem(ACCENT_KEY) !== color) {
-          localStorage.setItem(ACCENT_KEY, color); // Save locally for next page
-          
-          document.body.classList.remove('accent-orange', 'accent-blue', 'accent-emerald', 'accent-purple', 'accent-rose');
-          if (color !== 'orange') {
-            document.body.classList.add(`accent-${color}`);
-          }
-        }
-      }
-    } catch (err) {
-      console.error('Failed to sync accent color', err);
+      var raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return [];
+      var parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
     }
   }
 
-  syncGlobalAccent();
+  function setCachedThemes(list) {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+    } catch (_) {}
+  }
 
-  // 3. Handle Light/Dark Toggle
-  function initToggles() {
-    document.querySelectorAll('#themeToggle, #themeToggleDesk, #themeToggleMobile, .theme-toggle, .theme-toggle-admin').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const current = localStorage.getItem('portfolio_theme') || 'dark';
-        const next = current === 'dark' ? 'light' : 'dark';
-        
-        if (next === 'dark') {
-          document.documentElement.setAttribute('data-theme', 'dark');
-          document.body.classList.add('dark-theme');
-          document.body.classList.remove('light-theme');
-        } else {
-          document.documentElement.setAttribute('data-theme', 'light');
-          document.body.classList.add('light-theme');
-          document.body.classList.remove('dark-theme');
-        }
-        localStorage.setItem('portfolio_theme', next);
+  dynamicThemes = getCachedThemes();
+
+  function getValidAccentSlugs() {
+    var set = new Set(BUILTIN_ACCENTS);
+    dynamicThemes.forEach(function(t) {
+      if (t && t.slug) set.add(safeSlug(t.slug));
+    });
+    return Array.from(set).filter(Boolean);
+  }
+
+  function injectDynamicThemeCss(themes) {
+    var styleId = 'geeoohDynamicThemeCss';
+    var styleEl = document.getElementById(styleId);
+    if (!document.head && !document.documentElement) return;
+
+    var cssChunks = [];
+    (themes || []).forEach(function(t) {
+      var slug = safeSlug(t && t.slug);
+      if (!slug || !t.tokens) return;
+      var p = safeHex(t.tokens.primary);
+      var sec = safeHex(t.tokens.secondary) || p;
+      var hov = safeHex(t.tokens.hover) || p;
+      if (!p) return;
+
+      var soft = hexToRgba(p, 0.14);
+      var border = hexToRgba(p, 0.34);
+      var glow = '0 0 25px ' + hexToRgba(p, 0.32);
+      var grad = 'linear-gradient(135deg, ' + p + ' 0%, ' + sec + ' 100%)';
+
+      cssChunks.push(
+        'html[data-accent="' + slug + '"], body.accent-' + slug + ' {' +
+        '  --accent-primary: ' + p + ';' +
+        '  --accent-secondary: ' + sec + ';' +
+        '  --accent-hover: ' + hov + ';' +
+        '  --accent-soft: ' + soft + ';' +
+        '  --accent-border: ' + border + ';' +
+        '  --gradient-primary: ' + grad + ';' +
+        '  --shadow-glow: ' + glow + ';' +
+        '  --admin-accent: ' + p + ';' +
+        '  --admin-accent-hover: ' + hov + ';' +
+        '  --admin-accent-light: ' + sec + ';' +
+        '  --admin-accent-soft: ' + soft + ';' +
+        '  --admin-accent-glow: ' + hexToRgba(p, 0.32) + ';' +
+        '  --chat-accent: ' + p + ';' +
+        '  --chat-accent-gradient: ' + grad + ';' +
+        '}'
+      );
+
+      var darkBg = safeHex(t.tokens.darkBg);
+      var darkSurf = safeHex(t.tokens.darkSurface);
+      if (darkBg || darkSurf) {
+        cssChunks.push(
+          'html[data-theme="dark"][data-accent="' + slug + '"], body.dark-theme.accent-' + slug + ' {' +
+          (darkBg ? '  --bg-primary: ' + darkBg + '; --admin-bg: ' + darkBg + ';' : '') +
+          (darkSurf ? '  --bg-secondary: ' + darkSurf + '; --bg-card: ' + darkSurf + '; --admin-card: ' + darkSurf + '; --admin-surface: ' + darkSurf + ';' : '') +
+          '}'
+        );
+      }
+
+      var lightBg = safeHex(t.tokens.lightBg);
+      var lightSurf = safeHex(t.tokens.lightSurface);
+      if (lightBg || lightSurf) {
+        cssChunks.push(
+          'html[data-theme="light"][data-accent="' + slug + '"], body.light-theme.accent-' + slug + ' {' +
+          (lightBg ? '  --bg-primary: ' + lightBg + '; --admin-bg: ' + lightBg + ';' : '') +
+          (lightSurf ? '  --bg-secondary: ' + lightSurf + '; --bg-card: ' + lightSurf + '; --admin-card: ' + lightSurf + '; --admin-surface: ' + lightSurf + ';' : '') +
+          '}'
+        );
+      }
+    });
+
+    if (!styleEl) {
+      styleEl = document.createElement('style');
+      styleEl.id = styleId;
+      (document.head || document.documentElement).appendChild(styleEl);
+    }
+    styleEl.textContent = cssChunks.join('\n');
+  }
+
+  function renderPaletteSwatches(themes) {
+    if (!Array.isArray(themes) || !themes.length) return;
+    var activeThemes = themes.filter(function(t) { return t && (t.isActive !== false || t.isDefault); });
+    if (!activeThemes.length) return;
+
+    var currentAccent = document.documentElement.getAttribute('data-accent') || 'orange';
+    document.querySelectorAll('#accentPaletteBar, [data-accent-bar]').forEach(function(bar) {
+      bar.innerHTML = '';
+      activeThemes.forEach(function(t) {
+        var slug = safeSlug(t.slug);
+        if (!slug) return;
+        var primary = safeHex(t.tokens && t.tokens.primary) || '#FF6B00';
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'accent-swatch swatch-' + slug + (slug === currentAccent ? ' active' : '');
+        btn.setAttribute('data-accent', slug);
+        btn.setAttribute('title', t.name || slug);
+        btn.setAttribute('aria-label', t.name || slug);
+        btn.setAttribute('aria-checked', String(slug === currentAccent));
+        btn.style.background = primary;
+        bar.appendChild(btn);
       });
     });
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initToggles);
-  } else {
-    initToggles();
+  function readStoredTheme() {
+    var stored = localStorage.getItem('portfolio_theme') ||
+                 localStorage.getItem('geeooh_theme') ||
+                 localStorage.getItem('admin_theme');
+    if (stored === 'dark' || stored === 'light') return stored;
+    return (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
   }
-})();
+
+  function readStoredAccent() {
+    var stored = localStorage.getItem('portfolio_accent') ||
+                 localStorage.getItem('geeooh_accent') ||
+                 localStorage.getItem('admin_accent') ||
+                 'orange';
+    var valid = getValidAccentSlugs();
+    if (!valid.includes(stored)) return 'orange';
+    return stored === 'green' ? 'emerald' : stored;
+  }
+
+  // Inject cached custom CSS early to prevent accent flash
+  injectDynamicThemeCss(dynamicThemes);
+
+  var savedTheme = readStoredTheme();
+  var savedAccent = readStoredAccent();
+
+  function applyTheme(theme, animate, clickX, clickY) {
+    var normalizedTheme = theme === 'light' ? 'light' : 'dark';
+    var isDark = normalizedTheme === 'dark';
+
+    if (animate && document.body) {
+      var overlay = document.createElement('div');
+      overlay.className = 'theme-transition-overlay';
+      overlay.style.setProperty('--x', (clickX || (window.innerWidth / 2)) + 'px');
+      overlay.style.setProperty('--y', (clickY || (window.innerHeight / 2)) + 'px');
+      document.body.appendChild(overlay);
+      setTimeout(function() {
+        if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+      }, 550);
+    }
+
+    document.documentElement.setAttribute('data-theme', normalizedTheme);
+    document.documentElement.classList.remove('dark-theme', 'light-theme');
+    document.documentElement.classList.add(isDark ? 'dark-theme' : 'light-theme');
+
+    if (document.body) {
+      document.body.classList.remove('dark-theme', 'light-theme');
+      document.body.classList.add(isDark ? 'dark-theme' : 'light-theme');
+      document.body.classList.add('theme-ready');
+    }
+
+    localStorage.setItem('portfolio_theme', normalizedTheme);
+    localStorage.setItem('geeooh_theme', normalizedTheme);
+    localStorage.setItem('admin_theme', normalizedTheme);
+
+    window.dispatchEvent(new CustomEvent('theme-change', { detail: { theme: normalizedTheme } }));
+  }
+
+  function applyAccent(accent, isUserAction) {
+    var valid = getValidAccentSlugs();
+    var clean = safeSlug(accent);
+    if (!valid.includes(clean)) clean = 'orange';
+    var normalized = clean === 'green' ? 'emerald' : clean;
+
+    document.documentElement.setAttribute('data-accent', normalized);
+    valid.forEach(function(a) {
+      document.documentElement.classList.remove('accent-' + a);
+    });
+    document.documentElement.classList.add('accent-' + normalized);
+
+    if (document.body) {
+      valid.forEach(function(a) {
+        document.body.classList.remove('accent-' + a);
+      });
+      document.body.classList.add('accent-' + normalized);
+      document.body.classList.add('theme-ready');
+    }
+
+    localStorage.setItem('portfolio_accent', normalized);
+    localStorage.setItem('geeooh_accent', normalized);
+    localStorage.setItem('admin_accent', normalized);
+    if (isUserAction) {
+      localStorage.setItem('portfolio_accent_user_set', '1');
+    }
+
+    var swatches = document.querySelectorAll('.accent-swatch');
+    swatches.forEach(function(s) {
+      var swatchAccent = s.getAttribute('data-accent');
+      if (swatchAccent === normalized || (normalized === 'emerald' && swatchAccent === 'green')) {
+        s.classList.add('active');
+        s.setAttribute('aria-checked', 'true');
+      } else {
+        s.classList.remove('active');
+        s.setAttribute('aria-checked', 'false');
+      }
+    });
+
+    window.dispatchEvent(new CustomEvent('accent-change', { detail: { accent: normalized } }));
+  }
+
+  function applyThemeRegistry(themes, defaultAccent, defaultThemeMode) {
+    if (Array.isArray(themes) && themes.length) {
+      dynamicThemes = themes;
+      setCachedThemes(themes);
+      injectDynamicThemeCss(themes);
+      renderPaletteSwatches(themes);
+    }
+    var valid = getValidAccentSlugs();
+    var serverAccent = defaultAccent ? safeSlug(defaultAccent) : '';
+    var lastServerAccent = localStorage.getItem('portfolio_server_accent');
+    var userOverrode = localStorage.getItem('portfolio_accent_user_set') === '1';
+
+    if (serverAccent && valid.includes(serverAccent)) {
+      if (!userOverrode || (lastServerAccent !== serverAccent)) {
+        if (readStoredAccent() !== serverAccent) {
+          applyAccent(serverAccent, false);
+        }
+        if (userOverrode && lastServerAccent !== serverAccent) {
+          localStorage.removeItem('portfolio_accent_user_set');
+        }
+      }
+      localStorage.setItem('portfolio_server_accent', serverAccent);
+    }
+
+    if ((defaultThemeMode === 'dark' || defaultThemeMode === 'light') &&
+        !localStorage.getItem('portfolio_theme') &&
+        !localStorage.getItem('geeooh_theme') &&
+        !localStorage.getItem('admin_theme')) {
+      applyTheme(defaultThemeMode, false);
+    }
+  }
+
+  function applyPublicChrome(settings) {
+    if (!settings || (document.body && (document.body.classList.contains('admin-body') || document.body.getAttribute('data-page') === 'login'))) return;
+    if (settings.siteName) {
+      document.querySelectorAll('.logo-text, .footer-brand h3, .id-space-brand').forEach(function(el) {
+        el.textContent = settings.siteName;
+      });
+    }
+    if (settings.siteTagline) {
+      document.querySelectorAll('.footer-brand p').forEach(function(el) {
+        el.textContent = settings.siteTagline;
+      });
+    }
+    var fav = String(settings.faviconUrl || '').trim();
+    if (fav && (/^\//.test(fav) || /^https?:\/\//i.test(fav))) {
+      var iconLink = document.querySelector('link[rel="icon"]');
+      if (iconLink) iconLink.setAttribute('href', fav);
+    }
+    var socials = settings.socialLinks || settings.contactInfo || {};
+    if (socials.github) {
+      document.querySelectorAll('a[href*="github.com"]').forEach(function(a) {
+        if (!a.href.includes('tab=repositories') && !a.closest('#projectGallery')) a.href = socials.github;
+      });
+    }
+    if (socials.linkedin) {
+      document.querySelectorAll('a[href*="linkedin.com"]').forEach(function(a) { a.href = socials.linkedin; });
+    }
+    if (socials.twitter) {
+      document.querySelectorAll('a[href*="twitter.com"], a[href*="x.com"]').forEach(function(a) { a.href = socials.twitter; });
+    }
+    var maintEnabled = Boolean((settings.maintenance && settings.maintenance.enabled) || settings.maintenanceMode);
+    var maintMsg = (settings.maintenance && settings.maintenance.message) || settings.maintenanceMessage || '';
+    var existingBanner = document.getElementById('maintenanceBanner');
+    if (maintEnabled && maintMsg && document.body) {
+      var banner = existingBanner || document.createElement('div');
+      banner.id = 'maintenanceBanner';
+      banner.style.cssText = 'background:var(--accent-soft);border-bottom:1px solid var(--accent-border);color:var(--text-primary);text-align:center;padding:8px 16px;font-size:0.85rem;font-weight:600;position:relative;z-index:120;';
+      banner.textContent = maintMsg;
+      if (!existingBanner) document.body.prepend(banner);
+    } else if (existingBanner) {
+      existingBanner.remove();
+    }
+  }
+
+  function syncGlobalAccent() {
+    var apiBase = (window.API_CONFIG && window.API_CONFIG.BASE_URL)
+      ? window.API_CONFIG.BASE_URL.replace(/\/$/, '')
+      : ((window.location.port === '5500') ? 'http://localhost:5000/api/v1' : '/api/v1');
+
+    fetch(apiBase + '/public/themes')
+      .then(function(res) { return res.ok ? res.json() : null; })
+      .then(function(data) {
+        if (data && data.success && Array.isArray(data.themes)) {
+          applyThemeRegistry(data.themes, data.defaultAccent, data.defaultThemeMode);
+          return null;
+        }
+        return fetch(apiBase + '/public/settings').then(function(r) { return r.ok ? r.json() : null; });
+      })
+      .then(function(settingsData) {
+        if (!settingsData || !settingsData.success || !settingsData.settings) return;
+        applyThemeRegistry(dynamicThemes, settingsData.settings.accentColor, settingsData.settings.defaultTheme);
+        applyPublicChrome(settingsData.settings);
+      })
+      .catch(function() {});
+  }
+
+  // Apply immediately upon script execution
+  if (document.documentElement) {
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    document.documentElement.setAttribute('data-accent', savedAccent);
+    document.documentElement.classList.remove('dark-theme', 'light-theme');
+    document.documentElement.classList.add(savedTheme === 'dark' ? 'dark-theme' : 'light-theme');
+    getValidAccentSlugs().forEach(function(a) {
+      document.documentElement.classList.remove('accent-' + a);
+    });
+    document.documentElement.classList.add('accent-' + savedAccent);
+  }
+  if (document.body) {
+    applyTheme(savedTheme, false);
+    applyAccent(savedAccent, false);
+  } else {
+    document.addEventListener('DOMContentLoaded', function() {
+      applyTheme(savedTheme, false);
+      applyAccent(savedAccent, false);
+      if (dynamicThemes.length) renderPaletteSwatches(dynamicThemes);
+    });
+  }
+  syncGlobalAccent();
+
+  window.addEventListener('storage', function(e) {
+    if (!e || !e.key) return;
+    if ((e.key === 'geeooh_theme' || e.key === 'admin_theme' || e.key === 'portfolio_theme') && e.newValue) {
+      applyTheme(e.newValue, false);
+    } else if ((e.key === 'geeooh_accent' || e.key === 'admin_accent' || e.key === 'portfolio_accent') && e.newValue) {
+      applyAccent(e.newValue, false);
+    } else if (e.key === CACHE_KEY && e.newValue) {
+      dynamicThemes = getCachedThemes();
+      injectDynamicThemeCss(dynamicThemes);
+      renderPaletteSwatches(dynamicThemes);
+    }
+  });
+
+  window.setTheme = applyTheme;
+  window.setAccent = function(accent, isUser) { applyAccent(accent, isUser !== false); };
+  window.geeoohApplyPublicChrome = applyPublicChrome;
+  window.applyCustomThemeRegistry = function(themes, defaultAccent, defaultMode) {
+    applyThemeRegistry(themes, defaultAccent, defaultMode);
+  };
+  window.geeoohThemeRegistry = {
+    getThemes: function() { return dynamicThemes.slice(); },
+    refresh: syncGlobalAccent,
+    injectCss: injectDynamicThemeCss,
+    renderSwatches: renderPaletteSwatches
+  };
+
+  // 4. Command Palette & Event Bindings
+  function onThemeReady() {
+    applyTheme(readStoredTheme(), false);
+    applyAccent(readStoredAccent(), false);
+    if (dynamicThemes.length) renderPaletteSwatches(dynamicThemes);
+
+    document.querySelectorAll('#themeToggle, #themeToggleDesk, #themeToggleMobile, .theme-toggle, .theme-toggle-admin').forEach(function(btn) {
+      if (btn.dataset.themeBound === 'true') return;
+      btn.dataset.themeBound = 'true';
+      btn.addEventListener('click', function() {
+        var current = document.documentElement.getAttribute('data-theme') || (document.body.classList.contains('dark-theme') ? 'dark' : 'light');
+        var next = current === 'dark' ? 'light' : 'dark';
+        var rect = btn.getBoundingClientRect();
+        applyTheme(next, true, rect.left + rect.width / 2, rect.top + rect.height / 2);
+      });
+    });
+
+    document.querySelectorAll('#accentPaletteBar, [data-accent-bar]').forEach(function(bar) {
+      if (bar.dataset.accentBound === 'true') return;
+      bar.dataset.accentBound = 'true';
+      bar.addEventListener('click', function(e) {
+        var swatch = e.target.closest('.accent-swatch');
+        if (swatch) {
+          var targetAccent = swatch.getAttribute('data-accent');
+          if (targetAccent) applyAccent(targetAccent, true);
+        }
+      });
+    });
+
+    var cmdBtn = document.getElementById('cmdBtn');
+    var cmdPalette = document.getElementById('commandPalette');
+    var cmdInput = document.getElementById('commandInput');
+    var cmdResults = document.getElementById('commandResults');
+
+    var isHome = window.location.pathname === '/' || window.location.pathname.endsWith('/index.html');
+    function goHomeAnchor(hash) {
+      if (isHome) {
+        location.hash = hash;
+      } else {
+        window.location.href = '/index.html?skipboot=true' + hash;
+      }
+    }
+
+    function buildCommands() {
+      var list = [
+        { id: 'theme-dark', name: 'Switch to Dark Mode', desc: 'Deep high-contrast dark aesthetic', icon: '🌙', action: function() { applyTheme('dark', true); } },
+        { id: 'theme-light', name: 'Switch to Light Mode', desc: 'Clean, crisp high-contrast light aesthetic', icon: '☀️', action: function() { applyTheme('light', true); } }
+      ];
+
+      if (dynamicThemes.length) {
+        dynamicThemes.filter(function(t) { return t && (t.isActive !== false || t.isDefault); }).forEach(function(t) {
+          list.push({
+            id: 'accent-' + t.slug,
+            name: 'Accent: ' + (t.name || t.slug),
+            desc: ((t.tokens && t.tokens.primary) || '') + (t.description ? ' — ' + t.description : ''),
+            icon: '🎨',
+            action: function() { applyAccent(t.slug, true); }
+          });
+        });
+      } else {
+        list.push(
+          { id: 'accent-orange', name: 'Accent: Brand Orange', desc: '#FF6B00 — Signature Geeooh color', icon: '🟠', action: function() { applyAccent('orange', true); } },
+          { id: 'accent-blue', name: 'Accent: Sapphire Blue', desc: '#3B82F6 — Tech & clarity', icon: '🔵', action: function() { applyAccent('blue', true); } },
+          { id: 'accent-purple', name: 'Accent: Royal Purple', desc: '#8B5CF6 — Creative & luxury', icon: '🟣', action: function() { applyAccent('purple', true); } },
+          { id: 'accent-emerald', name: 'Accent: Emerald Green', desc: '#10B981 — Vibrant & fresh', icon: '🟢', action: function() { applyAccent('emerald', true); } },
+          { id: 'accent-rose', name: 'Accent: Vivid Rose', desc: '#F43F5E — Bold & cinematic', icon: '🌹', action: function() { applyAccent('rose', true); } },
+          { id: 'accent-cyan', name: 'Accent: Electric Cyan', desc: '#06B6D4 — Futuristic neon', icon: '🌊', action: function() { applyAccent('cyan', true); } }
+        );
+      }
+
+      return list.concat([
+        { id: 'nav-home', name: 'Go to Home', desc: 'Hero section & The Unknown ring', icon: '🏠', action: function() { goHomeAnchor('#home'); } },
+        { id: 'nav-projects', name: 'Browse All Projects', desc: 'Full interactive projects catalog', icon: '💼', action: function() { window.location.href = '/projects.html'; } },
+        { id: 'nav-blog', name: 'Read Engineering Blog', desc: 'Articles, notes, likes & discussions', icon: '📝', action: function() { window.location.href = '/blog.html'; } },
+        { id: 'nav-skills', name: 'Go to Skills', desc: 'Tech stack & interactive skill cloud', icon: '⚡', action: function() { goHomeAnchor('#skills'); } },
+        { id: 'nav-exp', name: 'Go to Experience', desc: 'Timeline & measurable impact', icon: '🏆', action: function() { goHomeAnchor('#experience'); } },
+        { id: 'nav-testimonials', name: 'Go to Testimonials', desc: 'Client reviews & recommendations', icon: '💬', action: function() { goHomeAnchor('#testimonials'); } },
+        { id: 'nav-contact', name: 'Go to Contact', desc: 'Get in touch & direct inquiry', icon: '✉️', action: function() { goHomeAnchor('#contact'); } },
+        { id: 'nav-newsletter', name: 'Stay in the Loop', desc: 'Subscribe to blog & project updates', icon: '📬', action: function() { goHomeAnchor('#newsletter'); } },
+        { id: 'replay-powerup', name: 'Replay Power-Up Intro', desc: 'Re-experience the GEEOOH entrance sequence', icon: '⚡', action: function() {
+          if (window.GeeoohPowerUp && typeof window.GeeoohPowerUp.replay === 'function') {
+            window.GeeoohPowerUp.replay();
+          } else {
+            window.location.href = '/index.html';
+          }
+        }},
+        { id: 'open-chat', name: 'Open Live Chat', desc: 'Ask AI or message Ganiyu live', icon: '💬', action: function() {
+          var chatToggle = document.getElementById('chatToggle');
+          if (chatToggle) chatToggle.click();
+        }}
+      ]);
+    }
+
+    var activeCmdIndex = 0;
+    var filteredCommands = buildCommands();
+
+    function renderCommandResults(list) {
+      if (!cmdResults) return;
+      if (!list.length) {
+        cmdResults.innerHTML = '<div class="command-empty">No matching commands found.</div>';
+        return;
+      }
+
+      cmdResults.innerHTML = '';
+      list.forEach(function(cmd, idx) {
+        var row = document.createElement('div');
+        row.className = 'command-item' + (idx === activeCmdIndex ? ' active' : '');
+        row.setAttribute('data-idx', String(idx));
+
+        var ic = document.createElement('div');
+        ic.className = 'command-icon';
+        ic.textContent = cmd.icon;
+
+        var info = document.createElement('div');
+        info.className = 'command-info';
+
+        var nm = document.createElement('span');
+        nm.className = 'command-name';
+        nm.textContent = cmd.name;
+
+        var ds = document.createElement('span');
+        ds.className = 'command-desc';
+        ds.textContent = cmd.desc;
+
+        info.appendChild(nm);
+        info.appendChild(ds);
+        row.appendChild(ic);
+        row.appendChild(info);
+        cmdResults.appendChild(row);
+      });
+    }
+
+    function openCommandPalette() {
+      if (!cmdPalette) return;
+      cmdPalette.classList.add('open');
+      if (cmdInput) {
+        cmdInput.value = '';
+        cmdInput.focus();
+      }
+      activeCmdIndex = 0;
+      filteredCommands = buildCommands();
+      renderCommandResults(filteredCommands);
+    }
+
+    function closeCommandPalette() {
+      if (!cmdPalette) return;
+      cmdPalette.classList.remove('open');
+    }
+
+    if (cmdBtn) {
+      cmdBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        openCommandPalette();
+      });
+    }
+
+    window.addEventListener('keydown', function(e) {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        if (cmdPalette && cmdPalette.classList.contains('open')) {
+          closeCommandPalette();
+        } else {
+          openCommandPalette();
+        }
+      } else if (e.key === 'Escape' && cmdPalette && cmdPalette.classList.contains('open')) {
+        closeCommandPalette();
+      }
+    });
+
+    if (cmdPalette) {
+      var overlay = cmdPalette.querySelector('.command-palette-overlay');
+      if (overlay) {
+        overlay.addEventListener('click', closeCommandPalette);
+      }
+    }
+
+    if (cmdInput) {
+      cmdInput.addEventListener('input', function() {
+        var all = buildCommands();
+        var q = cmdInput.value.toLowerCase().trim();
+        if (!q) {
+          filteredCommands = all;
+        } else {
+          filteredCommands = all.filter(function(c) {
+            return c.name.toLowerCase().includes(q) || c.desc.toLowerCase().includes(q);
+          });
+        }
+        activeCmdIndex = 0;
+        renderCommandResults(filteredCommands);
+      });
+
+      cmdInput.addEventListener('keydown', function(e) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (filteredCommands.length > 0) {
+            activeCmdIndex = (activeCmdIndex + 1) % filteredCommands.length;
+            renderCommandResults(filteredCommands);
+            ensureCmdVisible();
+          }
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (filteredCommands.length > 0) {
+            activeCmdIndex = (activeCmdIndex - 1 + filteredCommands.length) % filteredCommands.length;
+            renderCommandResults(filteredCommands);
+            ensureCmdVisible();
+          }
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          if (filteredCommands[activeCmdIndex]) {
+            filteredCommands[activeCmdIndex].action();
+            closeCommandPalette();
+          }
+        }
+      });
+    }
+
+    function ensureCmdVisible() {
+      if (!cmdResults) return;
+      var activeEl = cmdResults.querySelector('.command-item.active');
+      if (activeEl) {
+        activeEl.scrollIntoView({ block: 'nearest' });
+      }
+    }
+
+    if (cmdResults) {
+      cmdResults.addEventListener('click', function(e) {
+        var item = e.target.closest('.command-item');
+        if (item) {
+          var idx = parseInt(item.getAttribute('data-idx'), 10);
+          if (filteredCommands[idx]) {
+            filteredCommands[idx].action();
+            closeCommandPalette();
+          }
+        }
+      });
+    }
+  }
+
+  if (document.readyState !== 'loading') onThemeReady();
+  else document.addEventListener('DOMContentLoaded', onThemeReady);
+})(window);

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Newsletter · GEEOOH Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+  <script>
+    (function () {
+      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme');
+      if (theme !== 'dark' && theme !== 'light') {
+        theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+      }
+      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || 'orange';
+      if (accent === 'green') accent = 'emerald';
+      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.setAttribute('data-accent', accent);
+      document.documentElement.classList.remove('dark-theme', 'light-theme');
+      document.documentElement.classList.add(theme + '-theme', 'accent-' + accent);
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/css/theme.css" />
+  <link rel="stylesheet" href="/assets/css/admin.css" />
+</head>
+<body class="admin-body">
+  <div class="admin-ambient" aria-hidden="true"></div>
+  <button class="menu-overlay-admin" id="menuOverlay" aria-hidden="true"></button>
+
+  <aside class="admin-sidebar" id="sidebar">
+    <div class="sidebar-header"><a href="./dashboard.html" class="sidebar-logo-link"><span class="logo-icon">G</span><div class="logo-text-group"><span class="logo-text">GEEOOH</span><span class="logo-subtext">Admin</span></div></a></div>
+    <nav class="sidebar-nav"></nav>
+    <div class="sidebar-footer">
+      <div class="user-info"><div class="user-avatar" id="userAvatar">G</div><div class="user-details"><div class="user-name" id="userName">Ganiyu Usman</div><div class="user-role" id="userRole">Admin</div></div></div>
+      <button class="logout-btn" id="logoutBtn" title="Logout"><span class="material-symbols-outlined">logout</span></button>
+    </div>
+  </aside>
+
+  <main class="admin-main">
+    <header class="admin-topbar">
+      <div class="topbar-greeting">
+        <h1 class="greeting-title">Newsletter Subscribers</h1>
+        <p class="greeting-subtitle">Track verified opt-ins from Stay-in-the-Loop signup forms (isolated from private contact threads).</p>
+      </div>
+      <div class="top-bar-actions">
+        <button class="theme-toggle-admin" id="themeToggleDesk"><span class="material-symbols-outlined light-icon">light_mode</span><span class="material-symbols-outlined dark-icon">dark_mode</span></button>
+        <button type="button" class="btn-admin-secondary" id="exportCsvBtn"><span class="material-symbols-outlined">download</span><span>Export CSV</span></button>
+        <button type="button" class="btn-admin-secondary" id="exportJsonBtn"><span class="material-symbols-outlined">data_object</span><span>Export JSON</span></button>
+      </div>
+    </header>
+
+    <div class="stats-grid-premium">
+      <div class="stat-card-premium"><div class="stat-label">Total Subscribers</div><div class="stat-value" id="nlTotal">0</div></div>
+      <div class="stat-card-premium"><div class="stat-label">Active Opt-ins</div><div class="stat-value nl-active-val" id="nlActive">0</div></div>
+      <div class="stat-card-premium"><div class="stat-label">Unsubscribed</div><div class="stat-value nl-muted-val" id="nlUnsubscribed">0</div></div>
+    </div>
+
+    <div class="filters-bar table-toolbar">
+      <div class="search-wrapper">
+        <span class="material-symbols-outlined search-icon">search</span>
+        <input type="search" id="nlSearch" class="search-input" placeholder="Search email, name, or source..." />
+      </div>
+      <select id="nlStatusFilter" class="filter-select">
+        <option value="all">All Statuses</option>
+        <option value="active">Active</option>
+        <option value="unsubscribed">Unsubscribed</option>
+      </select>
+    </div>
+
+    <div class="data-table-wrapper">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Subscriber</th>
+            <th>Source</th>
+            <th>Status</th>
+            <th>Subscribed</th>
+            <th class="text-right-col">Actions</th>
+          </tr>
+        </thead>
+        <tbody id="nlTableBody">
+          <tr><td colspan="5" class="activity-empty">Loading newsletter subscribers...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </main>
+
+  <div class="toast-container" id="toastContainer"></div>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/theme.js"></script>
+  <script src="/assets/js/admin.js"></script>
+  <script src="/assets/js/admin-shell.js"></script>
+  <script src="/assets/js/admin-newsletter.js"></script>
+</body>
+</html>

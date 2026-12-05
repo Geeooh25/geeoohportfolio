@@ -2,88 +2,45 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dashboard · GEEOOH Admin</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
-    
-  <link rel="stylesheet" href="../../assets/css/admin.css" />
   <script>
-  (function() {
-    var theme = localStorage.getItem('portfolio_theme') || 'dark';
-    document.documentElement.setAttribute('data-theme', theme);
-  })();
-</script>
-
+    (function () {
+      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme');
+      if (theme !== 'dark' && theme !== 'light') {
+        theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+      }
+      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || 'orange';
+      if (accent === 'green') accent = 'emerald';
+      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.setAttribute('data-accent', accent);
+      document.documentElement.classList.remove('dark-theme', 'light-theme');
+      document.documentElement.classList.add(theme + '-theme', 'accent-' + accent);
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/css/theme.css" />
+  <link rel="stylesheet" href="/assets/css/admin.css" />
 </head>
 <body class="admin-body">
-
   <div class="admin-ambient" aria-hidden="true"></div>
-
   <button class="menu-overlay-admin" id="menuOverlay" aria-hidden="true"></button>
 
   <aside class="admin-sidebar" id="sidebar">
     <div class="sidebar-header">
       <a href="./dashboard.html" class="sidebar-logo-link">
-        <img src="../../assets/images/logo.png" alt="GEEOOH" class="logo-icon" style="object-fit: cover; border-radius: 13px;" />
+        <span class="logo-icon">G</span>
         <div class="logo-text-group">
           <span class="logo-text">GEEOOH</span>
           <span class="logo-subtext">Admin</span>
         </div>
       </a>
     </div>
-    <nav class="sidebar-nav">
-      <div class="nav-section">
-        <div class="nav-section-title">Overview</div>
-        <a href="./dashboard.html" class="nav-item active">
-          <span class="material-symbols-outlined nav-icon">dashboard</span>
-          <span>Dashboard</span>
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Content</div>
-        <a href="./projects.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">deployed_code</span>
-          <span>Projects</span>
-        </a>
-        <a href="./blog.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">edit_note</span>
-          <span>Blog</span>
-        </a>
-        <a href="./skills.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">trophy</span>
-          <span>Skills</span>
-        </a>
-        <a href="./experience.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">work_history</span>
-          <span>Experience</span>
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Engagement</div>
-        <a href="./messages.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">chat</span>
-          <span>Messages</span>
-          <span class="nav-badge" id="messageBadge" style="display:none">0</span>
-        </a>
-        <a href="./testimonials.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">reviews</span>
-          <span>Testimonials</span>
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Configuration</div>
-        <a href="./settings.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">settings</span>
-          <span>Settings</span>
-        </a>
-      </div>
-    </nav>
+    <nav class="sidebar-nav"></nav>
     <div class="sidebar-footer">
       <div class="user-info">
-       <div class="user-avatar" id="userAvatar" style="background: none; padding: 0; overflow: hidden;">
-  <img src="../../assets/images/avatar.jpg" alt="Ganiyu" style="width: 100%; height: 100%; object-fit: cover;" />
-</div>
+        <div class="user-avatar" id="userAvatar">G</div>
         <div class="user-details">
           <div class="user-name" id="userName">Ganiyu Usman</div>
           <div class="user-role" id="userRole">Admin</div>
@@ -94,152 +51,86 @@
       </button>
     </div>
   </aside>
-    
-  <main class="admin-main">
-    
-    <div class="mobile-header">
-      <button class="menu-toggle" id="menuToggle">
-        <span class="material-symbols-outlined">menu</span>
-      </button>
-      <span class="mobile-logo">GEEOOH</span>
-      <button class="theme-toggle-admin" id="themeToggleMobile">
-        <span class="material-symbols-outlined light-icon">light_mode</span>
-        <span class="material-symbols-outlined dark-icon">dark_mode</span>
-      </button>
-    </div>
 
+  <main class="admin-main">
     <header class="admin-topbar">
-      <button class="hamburger-admin" id="hamburgerAdmin" aria-label="Menu" aria-expanded="false">
-        <span></span><span></span><span></span>
-      </button>
       <div class="topbar-greeting">
-        <h1 class="greeting-title" id="greetingTitle">Good morning, Ganiyu</h1>
-        <p class="greeting-subtitle">Everything running smoothly. Here's your overview.</p>
+        <h1 class="greeting-title">Command Center</h1>
+        <p class="greeting-subtitle">Unified control over portfolio content, blog engagement, newsletter subscribers, and private AI workflows.</p>
       </div>
-      <div class="topbar-actions">
-        <button class="theme-toggle-admin" id="themeToggle" aria-label="Toggle theme">
-          <span class="material-symbols-outlined theme-icon-light">light_mode</span>
-          <span class="material-symbols-outlined theme-icon-dark">dark_mode</span>
+      <div class="top-bar-actions">
+        <button class="theme-toggle-admin" id="themeToggleDesk" title="Toggle Dark/Light Theme">
+          <span class="material-symbols-outlined light-icon">light_mode</span>
+          <span class="material-symbols-outlined dark-icon">dark_mode</span>
         </button>
-        <a href="/" class="btn-view-site" target="_blank">
+        <a href="/index.html" target="_blank" rel="noopener noreferrer" class="btn-view-site">
           <span class="material-symbols-outlined">open_in_new</span>
-          <span class="btn-view-site-text">View Site</span>
+          <span>Live Site</span>
         </a>
       </div>
     </header>
 
-    <div class="stats-grid">
-      <div class="stat-card">
-        <div class="stat-icon-wrap accent-orange">
-          <span class="material-symbols-outlined">deployed_code</span>
-        </div>
-        <div class="stat-info">
-          <span class="stat-value" id="totalProjects">—</span>
-          <span class="stat-label">Projects</span>
-        </div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon-wrap accent-purple">
-          <span class="material-symbols-outlined">edit_note</span>
-        </div>
-        <div class="stat-info">
-          <span class="stat-value" id="totalBlogs">—</span>
-          <span class="stat-label">Blog Posts</span>
-        </div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon-wrap accent-cyan">
-          <span class="material-symbols-outlined">chat</span>
-        </div>
-        <div class="stat-info">
-          <span class="stat-value" id="totalMessages">—</span>
-          <span class="stat-label">Messages</span>
-        </div>
-        <span class="stat-badge" id="unreadBadge" style="display:none"></span>
-      </div>
-      <div class="stat-card">
-        <div class="stat-icon-wrap accent-green">
-          <span class="material-symbols-outlined">visibility</span>
-        </div>
-        <div class="stat-info">
-          <span class="stat-value" id="totalViews">—</span>
-          <span class="stat-label">Page Views</span>
-        </div>
-      </div>
-    </div>
+    <div id="missingFieldsBanner" class="admin-banner-alert is-hidden"></div>
 
-    <div class="quick-actions">
-      <a href="./projects.html" class="qa-card">
-        <span class="qa-icon">+</span>
-        <span class="qa-label">New Project</span>
-        <span class="qa-sublabel">Add to portfolio</span>
-      </a>
-      <a href="./blog.html" class="qa-card">
-        <span class="qa-icon">✎</span>
-        <span class="qa-label">New Blog Post</span>
-        <span class="qa-sublabel">Write an article</span>
-      </a>
-      <a href="./messages.html" class="qa-card">
-        <span class="qa-icon">✉</span>
-        <span class="qa-label">Messages</span>
-        <span class="qa-sublabel" id="qaMessageDesc">View inbox</span>
-      </a>
-      <a href="./settings.html" class="qa-card">
-        <span class="qa-icon">⚙</span>
-        <span class="qa-label">Settings</span>
-        <span class="qa-sublabel">Configure site</span>
-      </a>
-    </div>
+    <section class="stats-grid" id="dashboardStatsGrid">
+      <div class="stat-card"><div class="stat-icon-wrap accent-orange"><span class="material-symbols-outlined">deployed_code</span></div><div class="stat-value" id="statProjects">0</div><div class="stat-label">Projects (<span id="statIncomplete">0</span> incomplete)</div></div>
+      <div class="stat-card"><div class="stat-icon-wrap accent-purple"><span class="material-symbols-outlined">edit_note</span></div><div class="stat-value" id="statBlogs">0</div><div class="stat-label">Articles · ❤ <span id="statLikes">0</span> · 👁 <span id="statViews">0</span></div></div>
+      <div class="stat-card"><div class="stat-icon-wrap accent-cyan"><span class="material-symbols-outlined">mark_email_unread</span></div><div class="stat-value" id="statSubs">0</div><div class="stat-label">Active Newsletter Subscribers</div></div>
+      <div class="stat-card"><div class="stat-icon-wrap accent-green"><span class="material-symbols-outlined">chat</span></div><div class="stat-value" id="statMsgs">0</div><div class="stat-label">Unread Conversations</div></div>
+    </section>
 
-    <div class="content-grid">
+    <section class="dashboard-quick-section">
+      <div class="quick-actions">
+        <a href="./projects.html" class="qa-card">
+          <div class="qa-icon"><span class="material-symbols-outlined">add_box</span></div>
+          <div class="qa-label">Manage Projects</div>
+          <div class="qa-sublabel">Edit case studies &amp; GitHub imports</div>
+        </a>
+        <a href="./blog.html" class="qa-card">
+          <div class="qa-icon"><span class="material-symbols-outlined">edit_note</span></div>
+          <div class="qa-label">Write Article</div>
+          <div class="qa-sublabel">Publish notes &amp; moderate comments</div>
+        </a>
+        <a href="./themes.html" class="qa-card">
+          <div class="qa-icon"><span class="material-symbols-outlined">palette</span></div>
+          <div class="qa-label">Themes Studio</div>
+          <div class="qa-sublabel">Custom palettes, Dark/Light &amp; live preview</div>
+        </a>
+        <a href="./assistant.html" class="qa-card">
+          <div class="qa-icon"><span class="material-symbols-outlined">neurology</span></div>
+          <div class="qa-label">Private AI Copilot</div>
+          <div class="qa-sublabel">Q&amp;A audit, proposals &amp; saved rules</div>
+        </a>
+      </div>
+    </section>
+
+    <section class="content-grid">
       <div class="content-card">
         <div class="card-header">
-          <h2>Recent Activity</h2>
-          <span class="card-pill" id="activityCount">0</span>
+          <h3>Recent Activity Audit Log</h3>
+          <a href="./settings.html?tab=audit" class="btn-admin-sm">View Full Audit Log</a>
         </div>
-        <div class="activity-list" id="activityList">
-          <p class="empty-state">Loading activity...</p>
+        <div id="activityFeed" class="activity-list">
+          <div class="activity-empty">Loading recent activity...</div>
         </div>
       </div>
 
       <div class="content-card">
         <div class="card-header">
-          <h2>System Status</h2>
+          <h3>Portfolio &amp; Channel Health</h3>
         </div>
-        <div class="status-list">
-          <div class="status-row">
-            <span class="status-indicator" id="apiDot"></span>
-            <div>
-              <span class="status-label">API Server</span>
-              <span class="status-value" id="apiStatus">Checking...</span>
-            </div>
-          </div>
-          <div class="status-row">
-            <span class="status-indicator" id="dbDot"></span>
-            <div>
-              <span class="status-label">Database</span>
-              <span class="status-value" id="dbStatus">Checking...</span>
-            </div>
-          </div>
-          <div class="status-row">
-            <span class="status-indicator" id="socketDot"></span>
-            <div>
-              <span class="status-label">Real-time Chat</span>
-              <span class="status-value" id="socketStatus">Disconnected</span>
-            </div>
-          </div>
+        <div id="healthList" class="status-list">
+          <div class="activity-empty">Checking services...</div>
         </div>
       </div>
-    </div>
-
+    </section>
   </main>
-     
-  <div class="toast-container" id="toastContainer"></div>
 
-  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
-  <script src="../../assets/js/api.js"></script>
- <script src="../../assets/js/theme.js"></script>
-  <script src="../../assets/js/admin.js"></script>
-  <script src="../../assets/js/admin-dashboard.js"></script>
+  <div class="toast-container" id="toastContainer"></div>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/theme.js"></script>
+  <script src="/assets/js/admin.js"></script>
+  <script src="/assets/js/admin-shell.js"></script>
+  <script src="/assets/js/admin-dashboard.js"></script>
 </body>
 </html>

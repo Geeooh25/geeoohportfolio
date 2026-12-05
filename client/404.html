@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>404 · Page Not Found · GEEOOH</title>
+  <meta name="description" content="The page you requested could not be found on GEEOOH Portfolio." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='45' fill='%232b2536'/%3E%3Ctext x='50' y='70' font-size='70' text-anchor='middle' fill='%23e3dddc' font-family='Arial'%3EG%3C/text%3E%3C/svg%3E" />
+  <script>
+    (function () {
+      try {
+        var validAccents = ['orange', 'blue', 'purple', 'emerald', 'rose', 'cyan'];
+        var mode = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || 'dark';
+        if (mode !== 'light' && mode !== 'dark') mode = 'dark';
+        var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || 'orange';
+        if (accent === 'green') accent = 'emerald';
+        if (validAccents.indexOf(accent) === -1) accent = 'orange';
+        var root = document.documentElement;
+        root.setAttribute('data-theme', mode);
+        root.setAttribute('data-accent', accent);
+        root.classList.add(mode === 'dark' ? 'dark-theme' : 'light-theme', 'accent-' + accent);
+      } catch (e) {}
+    })();
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+  <link rel="stylesheet" href="/assets/css/main.css" />
+  <link rel="stylesheet" href="/assets/css/theme.css" />
+  <style>
+    .not-found-shell {
+      min-height: calc(100vh - 160px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 110px 16px 56px;
+      text-align: center;
+    }
+    .not-found-card {
+      max-width: 580px;
+      width: 100%;
+      padding: 40px 28px;
+      border-radius: 24px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      box-shadow: var(--shadow-xl);
+      backdrop-filter: blur(18px);
+    }
+    .not-found-code {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: clamp(4rem, 14vw, 6.5rem);
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.04em;
+      color: var(--accent-primary);
+      margin-bottom: 12px;
+    }
+    .not-found-title {
+      font-family: 'Space Grotesk', sans-serif;
+      font-size: clamp(1.35rem, 4vw, 2rem);
+      font-weight: 700;
+      color: var(--text-primary);
+      margin-bottom: 12px;
+    }
+    .not-found-copy {
+      color: var(--text-secondary);
+      line-height: 1.65;
+      margin-bottom: 26px;
+      font-size: 0.96rem;
+    }
+    .not-found-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+    }
+    @media (max-width: 360px) {
+      .not-found-card { padding: 28px 16px; border-radius: 18px; }
+      .not-found-actions { flex-direction: column; }
+      .not-found-actions a { width: 100%; justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+  <header class="header" id="header">
+    <div class="header-container">
+      <div class="logo">
+        <a href="/index.html?skipboot=true" class="logo-text">GEEOOH</a>
+      </div>
+      <div class="header-actions">
+        <div class="accent-palette-bar" id="accentPaletteBar" data-accent-bar role="radiogroup" aria-label="Color Theme">
+          <button class="accent-swatch swatch-orange active" data-accent="orange" aria-label="Orange theme"></button>
+          <button class="accent-swatch swatch-blue" data-accent="blue" aria-label="Blue theme"></button>
+          <button class="accent-swatch swatch-purple" data-accent="purple" aria-label="Purple theme"></button>
+          <button class="accent-swatch swatch-emerald" data-accent="emerald" aria-label="Emerald theme"></button>
+          <button class="accent-swatch swatch-rose" data-accent="rose" aria-label="Rose theme"></button>
+          <button class="accent-swatch swatch-cyan" data-accent="cyan" aria-label="Cyan theme"></button>
+        </div>
+        <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
+          <span class="material-symbols-outlined theme-icon light-icon">light_mode</span>
+          <span class="material-symbols-outlined theme-icon dark-icon">dark_mode</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="not-found-shell">
+    <section class="not-found-card" aria-labelledby="notFoundTitle">
+      <div class="not-found-code">404</div>
+      <h1 class="not-found-title" id="notFoundTitle">Signal Lost in The Unknown</h1>
+      <p class="not-found-copy">
+        The route or resource you looked for doesn’t exist or may have moved. You can head back to the portfolio homepage or browse published work and notes below.
+      </p>
+      <div class="not-found-actions">
+        <a href="/index.html?skipboot=true" class="btn btn-primary">
+          <span class="material-symbols-outlined">home</span>
+          <span>Back to Home</span>
+        </a>
+        <a href="/projects.html" class="btn btn-outline">
+          <span class="material-symbols-outlined">layers</span>
+          <span>Projects</span>
+        </a>
+        <a href="/blog.html" class="btn btn-outline">
+          <span class="material-symbols-outlined">article</span>
+          <span>Journal</span>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <script src="/assets/js/theme.js"></script>
+</body>
+</html>

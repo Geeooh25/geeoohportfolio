@@ -2,350 +2,252 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Projects · GEEOOH Admin</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
-  <link rel="stylesheet" href="../../assets/css/admin.css" />
   <script>
-  // Prevent the white flash of unstyled content (FOUC)
-  (function() {
-    var theme = localStorage.getItem('portfolio_theme');
-    if (!theme) {
-      theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    }
-    if (theme === 'dark') {
-      document.documentElement.setAttribute('data-theme', 'dark');
-      document.documentElement.classList.add('dark-theme');
-    } else {
-      document.documentElement.setAttribute('data-theme', 'light');
-      document.documentElement.classList.add('light-theme');
-    }
-  })();
-</script>
+    (function () {
+      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme');
+      if (theme !== 'dark' && theme !== 'light') {
+        theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+      }
+      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || 'orange';
+      if (accent === 'green') accent = 'emerald';
+      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.setAttribute('data-accent', accent);
+      document.documentElement.classList.remove('dark-theme', 'light-theme');
+      document.documentElement.classList.add(theme + '-theme', 'accent-' + accent);
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/css/theme.css" />
+  <link rel="stylesheet" href="/assets/css/admin.css" />
 </head>
 <body class="admin-body">
-
   <div class="admin-ambient" aria-hidden="true"></div>
   <button class="menu-overlay-admin" id="menuOverlay" aria-hidden="true"></button>
 
   <aside class="admin-sidebar" id="sidebar">
     <div class="sidebar-header">
       <a href="./dashboard.html" class="sidebar-logo-link">
-       <img src="../../assets/images/logo.png" alt="GEEOOH" class="logo-icon" style="object-fit: cover; border-radius: 13px;" />
-        <div class="logo-text-group">
-          <span class="logo-text">GEEOOH</span>
-          <span class="logo-subtext">Admin</span>
-        </div>
+        <span class="logo-icon">G</span>
+        <div class="logo-text-group"><span class="logo-text">GEEOOH</span><span class="logo-subtext">Admin</span></div>
       </a>
     </div>
-    <nav class="sidebar-nav">
-      <div class="nav-section">
-        <div class="nav-section-title">Overview</div>
-        <a href="./dashboard.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">dashboard</span>
-          <span>Dashboard</span>
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Content</div>
-        <a href="./projects.html" class="nav-item active">
-          <span class="material-symbols-outlined nav-icon">deployed_code</span>
-          <span>Projects</span>
-        </a>
-        <a href="./blog.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">edit_note</span>
-          <span>Blog</span>
-        </a>
-        <a href="./skills.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">trophy</span>
-          <span>Skills</span>
-        </a>
-        <a href="./experience.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">work_history</span>
-          <span>Experience</span>
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Engagement</div>
-        <a href="./messages.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">chat</span>
-          <span>Messages</span>
-        </a>
-        <a href="./testimonials.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">reviews</span>
-          <span>Testimonials</span>
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Configuration</div>
-        <a href="./settings.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">settings</span>
-          <span>Settings</span>
-        </a>
-      </div>
-    </nav>
+    <nav class="sidebar-nav"></nav>
     <div class="sidebar-footer">
       <div class="user-info">
-       <div class="user-avatar" id="userAvatar" style="background: none; padding: 0; overflow: hidden;">
-  <img src="../../assets/images/avatar.jpg" alt="Ganiyu" style="width: 100%; height: 100%; object-fit: cover;" />
-</div>
-        <div class="user-details">
-          <div class="user-name" id="userName">Ganiyu Usman</div>
-          <div class="user-role" id="userRole">Admin</div>
-        </div>
+        <div class="user-avatar" id="userAvatar">G</div>
+        <div class="user-details"><div class="user-name" id="userName">Ganiyu Usman</div><div class="user-role" id="userRole">Admin</div></div>
       </div>
-      <button class="logout-btn" id="logoutBtn" title="Logout">
-        <span class="material-symbols-outlined">logout</span>
-      </button>
+      <button class="logout-btn" id="logoutBtn" title="Logout"><span class="material-symbols-outlined">logout</span></button>
     </div>
   </aside>
-   
-  <main class="admin-main">
-    
-    <div class="mobile-header">
-      <button class="menu-toggle" id="menuToggle">
-        <span class="material-symbols-outlined">menu</span>
-      </button>
-      <span class="mobile-logo">GEEOOH</span>
-      <button class="theme-toggle-admin" id="themeToggleMobile">
-        <span class="material-symbols-outlined light-icon">light_mode</span>
-        <span class="material-symbols-outlined dark-icon">dark_mode</span>
-      </button>
-    </div>
 
-    <div class="admin-topbar">
-      <div class="page-greeting">
-        <h1 class="greeting-title">Projects</h1>
-        <p class="greeting-subtitle">Manage your portfolio projects</p>
+  <main class="admin-main">
+    <header class="admin-topbar">
+      <div class="topbar-greeting">
+        <h1 class="greeting-title">Projects &amp; Case Studies</h1>
+        <p class="greeting-subtitle">Manage published projects, drafts, order, missing details audit, and GitHub repository imports.</p>
       </div>
       <div class="top-bar-actions">
-        <button class="theme-toggle-admin" id="themeToggleDesk" title="Toggle theme">
-          <span class="material-symbols-outlined light-icon">light_mode</span>
-          <span class="material-symbols-outlined dark-icon">dark_mode</span>
+        <button class="theme-toggle-admin" id="themeToggleDesk"><span class="material-symbols-outlined light-icon">light_mode</span><span class="material-symbols-outlined dark-icon">dark_mode</span></button>
+        <button type="button" class="btn-admin-secondary" id="openImportGithubBtn" data-requires-role="editor">
+          <span class="material-symbols-outlined">download</span><span>Import GitHub</span>
         </button>
-        <button class="btn-primary-premium" id="addProjectBtn">
-          <span class="material-symbols-outlined">add</span>
-          New Project
+        <button type="button" class="btn-admin-primary" id="newProjectBtn" data-requires-role="editor">
+          <span class="material-symbols-outlined">add</span><span>New Project</span>
         </button>
       </div>
-    </div>
+    </header>
 
     <div class="table-toolbar">
       <div class="search-wrapper">
         <span class="material-symbols-outlined search-icon">search</span>
-        <input type="search" class="search-input" placeholder="Search projects..." id="projectSearch" />
+        <input type="search" id="projSearchInput" class="search-input" placeholder="Search projects by title, stack, or slug..." />
       </div>
-      <div class="toolbar-filters">
-        <select class="filter-select" id="categoryFilter">
-          <option value="all">All Categories</option>
-          <option value="fullstack">Full Stack</option>
-          <option value="frontend">Frontend</option>
-          <option value="backend">Backend</option>
-          <option value="mobile">Mobile</option>
-          <option value="other">Other</option>
-        </select>
-        <select class="filter-select" id="statusFilter">
-          <option value="all">All Status</option>
-          <option value="published">Published</option>
-          <option value="draft">Draft</option>
-        </select>
-      </div>
+      <select id="projCategoryFilter" class="filter-select">
+        <option value="all">All Categories</option>
+        <option value="fullstack">Fullstack</option>
+        <option value="frontend">Frontend</option>
+        <option value="backend">Backend</option>
+        <option value="ai">AI &amp; Tools</option>
+        <option value="mobile">Mobile</option>
+        <option value="other">Other</option>
+      </select>
+      <select id="projStatusFilter" class="filter-select">
+        <option value="all">All Statuses</option>
+        <option value="published">Published</option>
+        <option value="draft">Draft</option>
+        <option value="archived">Archived</option>
+      </select>
     </div>
 
-    <div class="data-table-wrapper">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Project</th>
-            <th>Category</th>
-            <th>Status</th>
-            <th>Views</th>
-            <th>Updated</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody id="projectsTableBody">
-          <tr><td colspan="6"><div class="activity-empty">Loading projects...</div></td></tr>
-        </tbody>
-      </table>
+    <div class="content-card">
+      <div class="data-table-wrapper">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Project</th>
+              <th>Category</th>
+              <th>Status</th>
+              <th>Completeness</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="projectsTableBody">
+            <tr><td colspan="5" class="activity-empty">Loading projects...</td></tr>
+          </tbody>
+        </table>
+      </div>
     </div>
-
-    <div class="table-pagination" id="projectsPagination" style="display:none;"></div>
-
   </main>
-   
 
+  <!-- Create/Edit Project Modal -->
   <div class="modal-overlay" id="projectModal">
-    <div class="modal-premium">
+    <div class="modal-premium modal-lg">
       <div class="modal-header">
-        <h2 id="projectModalTitle">New Project</h2>
-        <button class="modal-close" id="closeProjectModal">
-          <span class="material-symbols-outlined">close</span>
-        </button>
+        <h2 id="projectModalTitle">Edit Project</h2>
+        <button type="button" class="modal-close" id="closeProjectModal"><span class="material-symbols-outlined">close</span></button>
       </div>
       <form id="projectForm">
-        <input type="hidden" name="projectId" id="projectId" />
-        <div class="form-group">
-          <label>Title *</label>
-          <input type="text" name="title" id="projectTitle" required placeholder="My Awesome Project" />
+        <input type="hidden" id="projId" />
+        <div class="form-row-split admin-form-grid-2">
+          <div class="form-group"><label>Title *</label><input type="text" id="projTitle" required /></div>
+          <div class="form-group"><label>Slug</label><input type="text" id="projSlug" placeholder="auto-from-title" /></div>
         </div>
-        <div class="form-group">
-          <label>Description *</label>
-          <textarea name="description" id="projectDescription" required placeholder="Brief description" rows="2"></textarea>
-        </div>
-        <div class="form-group">
-          <label>Long Description (Case Study)</label>
-          <textarea name="longDescription" id="projectLongDescription" placeholder="Detailed story — HTML supported" rows="5"></textarea>
-        </div>
-        <div class="form-group">
-          <label>Personal Note</label>
-          <input type="text" name="personalNote" id="projectPersonalNote" placeholder='"This project taught me..."' />
-        </div>
-        <div class="form-row-split">
+        <div class="form-row-split admin-form-grid-3">
           <div class="form-group">
-            <label>Category *</label>
-            <select name="category" id="projectCategory" required>
-              <option value="">Select...</option>
-              <option value="fullstack">Full Stack</option>
+            <label>Category</label>
+            <select id="projCategory">
+              <option value="fullstack">Fullstack</option>
               <option value="frontend">Frontend</option>
               <option value="backend">Backend</option>
+              <option value="ai">AI &amp; Tools</option>
               <option value="mobile">Mobile</option>
               <option value="other">Other</option>
             </select>
           </div>
           <div class="form-group">
             <label>Status</label>
-            <select name="status" id="projectStatus">
-              <option value="completed">Completed</option>
-              <option value="in-progress">In Progress</option>
-              <option value="planning">Planning</option>
-              <option value="maintained">Maintained</option>
+            <select id="projStatus">
+              <option value="published">Published</option>
+              <option value="draft">Draft (Hidden)</option>
+              <option value="archived">Archived</option>
             </select>
           </div>
-        </div>
-        <div class="form-group">
-          <label>Technologies (comma separated)</label>
-          <input type="text" name="technologies" id="projectTechnologies" placeholder="React, Node.js, MongoDB" />
-        </div>
-        <div class="form-row-split">
-          <div class="form-group"><label>Live URL</label><input type="url" name="liveUrl" id="projectLiveUrl" placeholder="https://..." /></div>
-          <div class="form-group"><label>GitHub URL</label><input type="url" name="githubUrl" id="projectGithubUrl" placeholder="https://github.com/..." /></div>
-        </div>
-        <div class="form-row-split">
-          <div class="form-group"><label>Demo URL</label><input type="url" name="demoUrl" id="projectDemoUrl" placeholder="https://..." /></div>
-          <div class="form-group"><label>Documentation URL</label><input type="url" name="docUrl" id="projectDocUrl" placeholder="https://..." /></div>
-        </div>
-        <div class="form-group">
-          <label>Timeline Duration</label>
-          <input type="text" name="duration" id="projectDuration" placeholder="3 months / 2024" />
-        </div>
-        <div class="form-row-split">
-          <div class="form-group"><label>Stars</label><input type="number" name="stars" id="projectStars" value="0" min="0" /></div>
-          <div class="form-group"><label>Forks</label><input type="number" name="forks" id="projectForks" value="0" min="0" /></div>
-        </div>
-       <!-- Impact Metrics -->
-<div class="form-section">
-  <h3 style="margin-bottom:12px;font-size:1rem;">📊 Impact & Results</h3>
-  <div class="form-group">
-    <label>Impact Summary</label>
-    <textarea id="projectImpactSummary" rows="2" placeholder="Brief summary of what this project achieved"></textarea>
-  </div>
-  <div class="form-group">
-    <label>Metrics (comma separated: label:value)</label>
-    <input type="text" id="projectImpactMetrics" placeholder="Load Time:1.2s, Sales Increase:40%" />
-  </div>
-</div>
-       <!-- Client Feedback -->
-<div class="form-section">
-  <h3 style="margin-bottom:12px;font-size:1rem;">💬 Client Feedback</h3>
-  <div class="form-group">
-    <label>Quote</label>
-    <textarea id="projectClientQuote" rows="2" placeholder="What did the client say?"></textarea>
-  </div>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-    <div class="form-group">
-      <label>Client Name</label>
-      <input type="text" id="projectClientName" placeholder="Client name" />
-    </div>
-    <div class="form-group">
-      <label>Client Role</label>
-      <input type="text" id="projectClientRole" placeholder="CEO, Founder, etc." />
-    </div>
-  </div>
-</div>
-        <div class="form-group">
-          <label>Hero Image</label>
-          <input type="file" id="projectHeroImage" accept="image/*" />
-          <button type="button" class="btn-cancel upload-btn" id="uploadHeroBtn" style="margin-top:8px;">
-            <span class="material-symbols-outlined" style="font-size:16px;">upload</span>
-            Upload Hero Image
-          </button>
-          <div class="upload-preview" id="projectHeroPreview" style="margin-top:8px;"></div>
-        </div>
-        <div class="form-group">
-          <label>Gallery Images</label>
-          <input type="file" id="projectGalleryImages" accept="image/*" multiple />
-          <button type="button" class="btn-cancel upload-btn" id="uploadGalleryBtn" style="margin-top:8px;">
-            <span class="material-symbols-outlined" style="font-size:16px;">upload</span>
-            Upload Gallery
-          </button>
-          <div class="upload-preview" id="projectGalleryPreview" style="margin-top:8px;"></div>
-        </div>
-        <div class="form-row-split">
-          <div class="form-group"><label>Credentials — Admin URL</label><input type="text" name="credAdminUrl" id="projectCredAdminUrl" placeholder="https://..." /></div>
-          <div class="form-group"><label>Credentials — Username</label><input type="text" name="credUsername" id="projectCredUsername" placeholder="demo@example.com" /></div>
-        </div>
-        <div class="form-row-split">
-          <div class="form-group"><label>Credentials — Password</label><input type="text" name="credPassword" id="projectCredPassword" placeholder="••••••••" /></div>
-          <div class="form-group"><label>Credentials — Note</label><input type="text" name="credNote" id="projectCredNote" placeholder="Use these credentials to log in" /></div>
-        </div>
-        <div class="form-row-split">
-          <div class="form-group">
-            <label class="checkbox-label"><input type="checkbox" name="hasCredentials" id="projectHasCredentials" /><span>Show demo credentials</span></label>
-          </div>
-          <div class="form-group">
-            <label class="checkbox-label"><input type="checkbox" name="featured" id="projectFeatured" /><span>Featured project</span></label>
+          <div class="form-group field-end-check">
+            <label class="checkbox-label">
+              <input type="checkbox" id="projFeatured" /> <span>Featured on Homepage</span>
+            </label>
           </div>
         </div>
-        <div class="form-group">
-          <label class="checkbox-label"><input type="checkbox" name="published" id="projectPublished" checked /><span>Published</span></label>
+
+        <div class="form-group"><label>Short Summary *</label><textarea id="projDescription" rows="2" required></textarea></div>
+        <div class="form-group"><label>Full Story / Architecture Overview</label><textarea id="projLongDesc" rows="3" placeholder="Honest technical story — leave blank if unknown rather than guessing"></textarea></div>
+
+        <div class="form-row-split admin-form-grid-2">
+          <div class="form-group"><label>Purpose</label><textarea id="projPurpose" rows="2"></textarea></div>
+          <div class="form-group"><label>Inspiration</label><textarea id="projInspiration" rows="2"></textarea></div>
         </div>
+
+        <div class="form-group"><label>Personal Note</label><input type="text" id="projPersonalNote" placeholder="Short founder/engineer reflection" /></div>
+
+        <div class="form-row-split admin-form-grid-3">
+          <div class="form-group"><label>Role</label><input type="text" id="projRole" placeholder="Lead Full-Stack Engineer" /></div>
+          <div class="form-group"><label>Timeline</label><input type="text" id="projTimeline" placeholder="Q4 2025" /></div>
+          <div class="form-group"><label>Duration</label><input type="text" id="projDuration" placeholder="6 weeks" /></div>
+        </div>
+
+        <div class="form-row-split admin-form-grid-2">
+          <div class="form-group"><label>GitHub URL</label><input type="url" id="projGithub" placeholder="https://github.com/..." /></div>
+          <div class="form-group"><label>Live URL</label><input type="url" id="projLive" placeholder="https://..." /></div>
+        </div>
+
+        <div class="form-row-split admin-form-grid-2">
+          <div class="form-group"><label>Technologies (comma-separated)</label><input type="text" id="projTech" placeholder="React, Node.js, Socket.IO, PostgreSQL" /></div>
+          <div class="form-group"><label>Tags (comma-separated)</label><input type="text" id="projTags" placeholder="Fintech, Real-Time, SaaS" /></div>
+        </div>
+
+        <div class="form-row-split admin-form-grid-2">
+          <div class="form-group"><label>Features (one per line: Title | Description)</label><textarea id="projFeatures" rows="3" placeholder="Real-Time Sync | WebSocket events delivered under 30ms"></textarea></div>
+          <div class="form-group"><label>Challenges (one per line: Title | Problem | Solution)</label><textarea id="projChallenges" rows="3" placeholder="Rate Spikes | Connection storms | Added backpressure queue"></textarea></div>
+        </div>
+
+        <div class="form-row-split admin-form-grid-2">
+          <div class="form-group"><label>Key Contributions (one per line)</label><textarea id="projContributions" rows="3" placeholder="Designed real-time WebSocket protocol&#10;Built responsive admin dashboard"></textarea></div>
+          <div class="form-group"><label>Build Journey Steps (one per line: Phase | Duration | Description)</label><textarea id="projTimelineSteps" rows="3" placeholder="Discovery &amp; Spec | Week 1 | Scoped core workflows&#10;Core API &amp; Launch | Weeks 2-4 | Deployed production release"></textarea></div>
+        </div>
+
+        <div class="admin-section-fieldset">
+          <h3 class="admin-section-fieldset-title">Results &amp; Impact</h3>
+          <div class="form-row-split admin-form-grid-2">
+            <div class="form-group"><label>Impact Summary</label><textarea id="projImpactSummary" rows="2" placeholder="Concise summary of measurable or qualitative outcome"></textarea></div>
+            <div class="form-group"><label>Impact Metrics (one per line: Value | Label)</label><textarea id="projImpactMetrics" rows="2" placeholder="42% | Faster checkout&#10;99.9% | Uptime"></textarea></div>
+          </div>
+        </div>
+
+        <div class="admin-section-fieldset">
+          <h3 class="admin-section-fieldset-title">Demo Access Credentials (Optional)</h3>
+          <label class="checkbox-label"><input type="checkbox" id="projCredsEnabled" /> <span>Show demo credentials block on case study</span></label>
+          <div class="form-row-split admin-form-grid-3">
+            <div class="form-group"><label>Demo URL</label><input type="url" id="projCredsUrl" placeholder="https://demo.example.com" /></div>
+            <div class="form-group"><label>Username / Email</label><input type="text" id="projCredsUser" placeholder="demo@example.com" /></div>
+            <div class="form-group"><label>Password / Passcode</label><input type="text" id="projCredsPass" placeholder="demo-pass-123" /></div>
+          </div>
+          <div class="form-group"><label>Access Note</label><input type="text" id="projCredsNote" placeholder="Read-only preview account resets daily" /></div>
+        </div>
+
+        <div class="admin-section-fieldset">
+          <h3 class="admin-section-fieldset-title">Client Feedback (Optional)</h3>
+          <div class="form-group"><label>Quote</label><textarea id="projFeedbackQuote" rows="2" placeholder="Client testimonial quote for this specific project"></textarea></div>
+          <div class="form-row-split admin-form-grid-2">
+            <div class="form-group"><label>Client Name</label><input type="text" id="projFeedbackName" placeholder="Alex Rivera" /></div>
+            <div class="form-group"><label>Client Role / Company</label><input type="text" id="projFeedbackRole" placeholder="CTO, Acme Labs" /></div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Gallery &amp; Hero Images</label>
+          <div class="upload-inline-row">
+            <input type="file" id="projImageUpload" accept="image/*" class="form-input-grow" />
+            <span class="activity-meta">Or paste image URLs below (one per line, first image is hero)</span>
+          </div>
+          <textarea id="projImages" rows="2" placeholder="/uploads/media/..."></textarea>
+        </div>
+
         <div class="modal-actions">
-          <button type="button" class="btn-cancel" id="cancelProjectModal">Cancel</button>
-          <button type="button" class="btn-danger-outline" id="deleteProjectBtn" style="display:none;">Delete</button>
-          <button type="submit" class="btn-primary-premium">
-            <span class="material-symbols-outlined">save</span>
-            Save Project
-          </button>
+          <button type="button" class="btn-admin-danger btn-auto-left is-hidden" id="deleteProjectModalBtn" data-requires-role="admin">Delete</button>
+          <button type="button" class="btn-admin-secondary" id="cancelProjectModal">Cancel</button>
+          <button type="submit" class="btn-admin-primary" data-requires-role="editor">Save Project</button>
         </div>
       </form>
     </div>
   </div>
 
-  <div class="modal-overlay" id="deleteConfirmModal">
+  <!-- GitHub Import Modal -->
+  <div class="modal-overlay" id="githubImportModal">
     <div class="modal-premium modal-sm">
       <div class="modal-header">
-        <h2>Delete Project</h2>
-        <button class="modal-close" id="closeDeleteModal">
-          <span class="material-symbols-outlined">close</span>
-        </button>
+        <h2>Import from GitHub Snapshot</h2>
+        <button type="button" class="modal-close" id="closeGithubImportModal"><span class="material-symbols-outlined">close</span></button>
       </div>
-      <div style="padding:24px;text-align:center;">
-        <p style="color:var(--admin-text-secondary);margin-bottom:20px;">Delete this project? This cannot be undone.</p>
-        <div class="modal-actions" style="justify-content:center;">
-          <button class="btn-cancel" id="cancelDelete">Cancel</button>
-          <button class="btn-danger" id="confirmDelete">Delete Project</button>
+      <div class="modal-body-pad">
+        <p class="activity-meta">Select a repository from your synced GitHub snapshot to create a draft case study without fabricating details.</p>
+        <select id="githubRepoSelect" class="filter-select"></select>
+        <div class="modal-actions">
+          <button type="button" class="btn-admin-secondary" id="cancelGithubImportBtn">Cancel</button>
+          <button type="button" class="btn-admin-primary" id="confirmGithubImportBtn" data-requires-role="editor">Import Draft</button>
         </div>
       </div>
     </div>
   </div>
 
   <div class="toast-container" id="toastContainer"></div>
-
-  <script src="../../assets/js/api.js"></script>
-  <script src="../../assets/js/theme.js"></script>
-  <script src="../../assets/js/admin.js"></script>
-  <script src="../../assets/js/admin-projects.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/theme.js"></script>
+  <script src="/assets/js/admin.js"></script>
+  <script src="/assets/js/admin-shell.js"></script>
+  <script src="/assets/js/admin-projects.js"></script>
 </body>
 </html>

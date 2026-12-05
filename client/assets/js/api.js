@@ -1,30 +1,28 @@
 // ===== API CONFIGURATION =====
 const API_CONFIG = {
- BASE_URL: (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-  ? 'http://localhost:5000/api/v1'
-  : '/api/v1',
+  // Use same-origin /api/v1 on all server-backed origins (3000, 5000, 127.0.0.1, production); fall back to 5000 only for static Live Server
+  BASE_URL: (typeof window !== 'undefined' && window.location && /^https?:/i.test(window.location.origin) && !['5500', '5501', '59606'].includes(window.location.port))
+    ? `${window.location.origin}/api/v1`
+    : 'http://localhost:5000/api/v1',
   TIMEOUT: 10000,
   RETRY_ATTEMPTS: 3
 };
+if (typeof window !== 'undefined') {
+  window.API_CONFIG = API_CONFIG;
+}
 
 // ===== API HELPER CLASS =====
 class PortfolioAPI {
   constructor() {
-    this.token = localStorage.getItem('auth_token');
-    this.user = JSON.parse(localStorage.getItem('auth_user') || 'null');
+    this.user = null;
   }
 
-  // Get auth headers
+  // Get auth headers (session relies on HttpOnly cookie; no tokens in localStorage)
   getHeaders() {
-    const headers = {
-      'Content-Type': 'application/json'
+    return {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'XMLHttpRequest'
     };
-    
-    if (this.token) {
-      headers['Authorization'] = `Bearer ${this.token}`;
-    }
-    
-    return headers;
   }
 
   // Generic fetch with retry
@@ -34,6 +32,7 @@ class PortfolioAPI {
 
     try {
       const response = await fetch(`${API_CONFIG.BASE_URL}${endpoint}`, {
+        credentials: 'include',
         ...options,
         headers: {
           ...this.getHeaders(),
@@ -46,14 +45,17 @@ class PortfolioAPI {
 
       // Handle 401 - Unauthorized
       if (response.status === 401) {
-        this.logout();
-        throw new Error('Session expired. Please login again.');
+        this.user = null;
+        throw new Error('Session expired. Please sign in again.');
       }
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || 'Something went wrong');
+        const err = new Error(data.message || 'Something went wrong');
+        err.status = response.status;
+        err.data = data;
+        throw err;
       }
 
       return data;
@@ -62,7 +64,6 @@ class PortfolioAPI {
 
       // Retry logic for network errors
       if (error.name === 'AbortError' && retryCount < API_CONFIG.RETRY_ATTEMPTS) {
-        console.log(`Retrying... Attempt ${retryCount + 1}`);
         return this.fetchAPI(endpoint, options, retryCount + 1);
       }
 
@@ -70,42 +71,77 @@ class PortfolioAPI {
     }
   }
 
-  // Authentication
-  async login(email, password) {
+  // Authentication (HttpOnly cookie managed server-side)
+  async getMe() {
+    try {
+      const response = await fetch(`${API_CONFIG.BASE_URL}/auth/me`, {
+        method: 'GET',
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+      });
+      const data = await response.json();
+      if (data && data.authenticated) {
+        this.user = data.user || null;
+      } else {
+        this.user = null;
+      }
+      return data;
+    } catch (_) {
+      return { success: false, authenticated: false, needsBootstrap: false, user: null };
+    }
+  }
+
+  async bootstrapAdmin(email, password, name) {
+    const data = await this.fetchAPI('/auth/bootstrap', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, name })
+    });
+    if (data.success) {
+      this.user = data.user || null;
+    }
+    return data;
+  }
+
+  async login(email, password, rememberMe = false) {
     const data = await this.fetchAPI('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, password, rememberMe: Boolean(rememberMe) })
     });
 
     if (data.success) {
-      this.token = data.token;
-      this.user = data.user;
-      localStorage.setItem('auth_token', data.token);
-      localStorage.setItem('auth_user', JSON.stringify(data.user));
+      this.user = data.user || null;
     }
 
     return data;
   }
 
   async register(formData) {
-    const data = await this.fetchAPI('/auth/register', {
+    return this.fetchAPI('/auth/register', {
       method: 'POST',
       body: JSON.stringify(formData)
     });
-
-    return data;
   }
 
-  logout() {
-    this.token = null;
+  async logout() {
     this.user = null;
-    localStorage.removeItem('auth_token');
-    localStorage.removeItem('auth_user');
-    window.location.href = '/pages/admin/login';
+    try {
+      await fetch(`${API_CONFIG.BASE_URL}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }
+      });
+    } catch (_) {}
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('auth_token');
+      localStorage.removeItem('auth_user');
+    }
+    if (typeof window !== 'undefined') {
+      window.location.href = '/pages/admin/login.html';
+    }
   }
 
   isAuthenticated() {
-    return !!this.token;
+    return !!this.user;
   }
 
   getCurrentUser() {
@@ -130,7 +166,25 @@ class PortfolioAPI {
   }
 
   async getPublicBlog(slug) {
-    return this.fetchAPI(`/public/blogs/${slug}`);
+    return this.fetchAPI(`/public/blogs/${encodeURIComponent(slug)}`);
+  }
+
+  async getBlogLikeStatus(slug) {
+    return this.fetchAPI(`/public/blogs/${encodeURIComponent(slug)}/like`);
+  }
+
+  async toggleBlogLike(slug, action = 'toggle') {
+    return this.fetchAPI(`/public/blogs/${encodeURIComponent(slug)}/like`, {
+      method: 'POST',
+      body: JSON.stringify({ action })
+    });
+  }
+
+  async postBlogComment(slug, payload) {
+    return this.fetchAPI(`/public/blogs/${encodeURIComponent(slug)}/comments`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
   }
 
   async getSkills() {
@@ -156,6 +210,20 @@ class PortfolioAPI {
     });
   }
 
+  async subscribeNewsletter(payload) {
+    return this.fetchAPI('/public/newsletter/subscribe', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  async unsubscribeNewsletter(email, token) {
+    return this.fetchAPI('/public/newsletter/unsubscribe', {
+      method: 'POST',
+      body: JSON.stringify({ email, token })
+    });
+  }
+
   async searchSite(query) {
     return this.fetchAPI(`/public/search?q=${encodeURIComponent(query)}`);
   }
@@ -165,14 +233,18 @@ class PortfolioAPI {
     return this.fetchAPI('/admin/stats');
   }
 
-  // Projects CRUD
+  async getAdminActivity(limit = 30) {
+    return this.fetchAPI(`/admin/activity?limit=${limit}`);
+  }
+
+  // Projects CRUD & GitHub Import
   async getProjects(params = {}) {
     const queryString = new URLSearchParams(params).toString();
     return this.fetchAPI(`/projects${queryString ? '?' + queryString : ''}`);
   }
 
   async getProject(id) {
-    return this.fetchAPI(`/projects/${id}`);
+    return this.fetchAPI(`/projects/${encodeURIComponent(id)}`);
   }
 
   async createProject(projectData) {
@@ -183,26 +255,40 @@ class PortfolioAPI {
   }
 
   async updateProject(id, projectData) {
-    return this.fetchAPI(`/projects/${id}`, {
+    return this.fetchAPI(`/projects/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(projectData)
     });
   }
 
+  async reorderProjects(orderedIds) {
+    return this.fetchAPI('/projects/reorder', {
+      method: 'PATCH',
+      body: JSON.stringify({ orderedIds })
+    });
+  }
+
   async deleteProject(id) {
-    return this.fetchAPI(`/projects/${id}`, {
+    return this.fetchAPI(`/projects/${encodeURIComponent(id)}`, {
       method: 'DELETE'
     });
   }
 
-  // Blog CRUD
+  async importGithubProject(repoName) {
+    return this.fetchAPI('/admin/projects/import-github', {
+      method: 'POST',
+      body: JSON.stringify({ repoName })
+    });
+  }
+
+  // Blog CRUD & Moderation
   async getBlogs(params = {}) {
     const queryString = new URLSearchParams(params).toString();
     return this.fetchAPI(`/blogs${queryString ? '?' + queryString : ''}`);
   }
 
   async getBlog(id) {
-    return this.fetchAPI(`/blogs/${id}`);
+    return this.fetchAPI(`/blogs/${encodeURIComponent(id)}`);
   }
 
   async createBlog(blogData) {
@@ -213,17 +299,89 @@ class PortfolioAPI {
   }
 
   async updateBlog(id, blogData) {
-    return this.fetchAPI(`/blogs/${id}`, {
+    return this.fetchAPI(`/blogs/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(blogData)
     });
   }
 
   async deleteBlog(id) {
-    return this.fetchAPI(`/blogs/${id}`, {
+    return this.fetchAPI(`/blogs/${encodeURIComponent(id)}`, {
       method: 'DELETE'
     });
   }
+
+  async resetBlogLikes(id) {
+    return this.fetchAPI(`/blogs/${encodeURIComponent(id)}/likes`, { method: 'DELETE' });
+  }
+
+  async getBlogComments(id) {
+    const res = await this.getBlog(id);
+    return { success: Boolean(res?.success), comments: res?.blog?.comments || [] };
+  }
+
+  async moderateBlogComment(blogId, commentId, approved) {
+    return this.fetchAPI(`/blogs/${encodeURIComponent(blogId)}/comments/${encodeURIComponent(commentId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ approved: approved !== false && approved !== 'hide' })
+    });
+  }
+
+  async deleteBlogComment(blogId, commentId) {
+    return this.fetchAPI(`/blogs/${encodeURIComponent(blogId)}/comments/${encodeURIComponent(commentId)}`, {
+      method: 'DELETE'
+    });
+  }
+
+  // Skills CRUD
+  async getAdminSkills() { return this.fetchAPI('/admin/skills'); }
+  async createSkill(data) { return this.fetchAPI('/admin/skills', { method: 'POST', body: JSON.stringify(data) }); }
+  async updateSkill(id, data) { return this.fetchAPI(`/admin/skills/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }); }
+  async deleteSkill(id) { return this.fetchAPI(`/admin/skills/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+
+  // Experiences CRUD
+  async getAdminExperiences() { return this.fetchAPI('/admin/experiences'); }
+  async createExperience(data) { return this.fetchAPI('/admin/experiences', { method: 'POST', body: JSON.stringify(data) }); }
+  async updateExperience(id, data) { return this.fetchAPI(`/admin/experiences/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }); }
+  async deleteExperience(id) { return this.fetchAPI(`/admin/experiences/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+
+  // Testimonials CRUD
+  async getAdminTestimonials() { return this.fetchAPI('/admin/testimonials'); }
+  async createTestimonial(data) { return this.fetchAPI('/admin/testimonials', { method: 'POST', body: JSON.stringify(data) }); }
+  async updateTestimonial(id, data) { return this.fetchAPI(`/admin/testimonials/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }); }
+  async deleteTestimonial(id) { return this.fetchAPI(`/admin/testimonials/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+
+  // Newsletter Admin
+  async getNewsletterSubscribers(params = {}) {
+    const qs = new URLSearchParams(params).toString();
+    return this.fetchAPI(`/admin/newsletter${qs ? '?' + qs : ''}`);
+  }
+  async updateNewsletterSubscriber(id, data) {
+    return this.fetchAPI(`/admin/newsletter/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(data) });
+  }
+  async deleteNewsletterSubscriber(id) {
+    return this.fetchAPI(`/admin/newsletter/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  // Users / RBAC Admin
+  async getAdminUsers() { return this.fetchAPI('/admin/users'); }
+  async createAdminUser(data) { return this.fetchAPI('/admin/users', { method: 'POST', body: JSON.stringify(data) }); }
+  async updateAdminUser(id, data) { return this.fetchAPI(`/admin/users/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }); }
+  async deleteAdminUser(id) { return this.fetchAPI(`/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+
+  // Private Admin AI Copilot
+  async getAdminAiState() { return this.fetchAPI('/admin/ai/state'); }
+  async sendAdminAiMessage(payload) { return this.fetchAPI('/admin/ai/chat', { method: 'POST', body: JSON.stringify(payload) }); }
+  async clearAdminAiHistory() { return this.fetchAPI('/admin/ai/history', { method: 'DELETE' }); }
+  async createAdminAiInstruction(payload) { return this.fetchAPI('/admin/ai/instructions', { method: 'POST', body: JSON.stringify(payload) }); }
+  async updateAdminAiInstruction(id, payload) { return this.fetchAPI(`/admin/ai/instructions/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) }); }
+  async deleteAdminAiInstruction(id) { return this.fetchAPI(`/admin/ai/instructions/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+  async approveAdminAiProposal(id) { return this.fetchAPI(`/admin/ai/proposals/${encodeURIComponent(id)}/approve`, { method: 'POST' }); }
+  async rejectAdminAiProposal(id) { return this.fetchAPI(`/admin/ai/proposals/${encodeURIComponent(id)}/reject`, { method: 'POST' }); }
+
+  // Media Library & Uploads
+  async getAdminMedia() { return this.fetchAPI('/admin/media'); }
+  async deleteAdminMedia(id) { return this.fetchAPI(`/admin/media/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
 
   // Messages
   async getMessages(params = {}) {
@@ -244,20 +402,63 @@ class PortfolioAPI {
     });
   }
 
-  // Upload
-  async uploadFile(file, type = 'general') {
+  // Upload (HttpOnly cookie authenticated)
+  async uploadFile(file, type = 'media') {
     const formData = new FormData();
-    formData.append(type, file);
+    formData.append('file', file);
 
-    const response = await fetch(`${API_CONFIG.BASE_URL}/upload/${type}`, {
+    const response = await fetch(`${API_CONFIG.BASE_URL}/upload/${encodeURIComponent(type)}`, {
       method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${this.token}`
-      },
+      credentials: 'include',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
       body: formData
     });
 
-    return response.json();
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.message || 'Upload failed');
+    }
+    return data;
+  }
+
+  async uploadResume(file) {
+    return this.uploadFile(file, 'resume');
+  }
+
+  // Themes & Settings
+  async getPublicThemes() {
+    return this.fetchAPI('/public/themes');
+  }
+
+  async getAdminThemes() {
+    return this.fetchAPI('/admin/themes');
+  }
+
+  async createAdminTheme(data) {
+    return this.fetchAPI('/admin/themes', {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
+  async updateAdminTheme(id, data) {
+    return this.fetchAPI(`/admin/themes/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(data)
+    });
+  }
+
+  async activateAdminTheme(id, data = {}) {
+    return this.fetchAPI(`/admin/themes/${encodeURIComponent(id)}/activate`, {
+      method: 'PATCH',
+      body: JSON.stringify(data)
+    });
+  }
+
+  async deleteAdminTheme(id) {
+    return this.fetchAPI(`/admin/themes/${encodeURIComponent(id)}`, {
+      method: 'DELETE'
+    });
   }
 
   // Settings
@@ -275,3 +476,8 @@ class PortfolioAPI {
 
 // Create global API instance
 const api = new PortfolioAPI();
+if (typeof window !== 'undefined') {
+  window.api = api;
+  window.API_CONFIG = API_CONFIG;
+  window.PortfolioAPI = PortfolioAPI;
+}

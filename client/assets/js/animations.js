@@ -1,185 +1,123 @@
-// ===== ANIMATION CONTROLLER =====
-class AnimationController {
-  constructor() {
-    this.observer = null;
-    this.animatedElements = new Set();
-    this.init();
+// ===== SCROLL PROGRESS & REVEAL ANIMATIONS =====
+(function () {
+  'use strict';
+
+  const REVEAL_SELECTOR = '.reveal, .reveal-left, .reveal-right, .reveal-scale';
+  let observer = null;
+
+  function updateScrollProgress() {
+    const bar = document.getElementById('scrollProgress');
+    if (!bar) return;
+    const totalHeight = document.documentElement.scrollHeight - window.innerHeight;
+    if (totalHeight > 0) {
+      const progress = (window.scrollY / totalHeight) * 100;
+      bar.style.width = Math.min(100, Math.max(0, progress)) + '%';
+    } else {
+      bar.style.width = '0%';
+    }
   }
 
-  init() {
-    // Initialize Intersection Observer for scroll animations
-    this.observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('revealed');
-            this.observer.unobserve(entry.target);
-          }
-        });
-      },
-      {
-        threshold: 0.1,
-        rootMargin: '0px 0px -50px 0px'
-      }
-    );
-
-    // Observe all reveal elements
-    this.observeElements();
-
-    // Initialize scroll progress
-    this.initScrollProgress();
-
-    // Initialize back to top button
-    this.initBackToTop();
-
-    // Initialize smooth scroll
-    this.initSmoothScroll();
-
-    // Initialize counter animations
-    this.initCounters();
-
-    // Initialize parallax
-    this.initParallax();
-
-    // NOTE: Loading screen is handled by loading.js - DO NOT add initLoadingScreen here
+  function isNearViewport(el, thresholdFactor = 0.96) {
+    if (!el || !el.getBoundingClientRect) return false;
+    const rect = el.getBoundingClientRect();
+    const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+    return rect.height > 0 && rect.top <= vh * thresholdFactor && rect.bottom >= -120;
   }
 
-  observeElements() {
-    const revealElements = document.querySelectorAll('.reveal, .reveal-left, .reveal-right, .reveal-scale');
-    revealElements.forEach((el, index) => {
-      // Add stagger delay
-      if (!el.style.transitionDelay) {
-        el.style.transitionDelay = `${index * 0.1}s`;
-      }
-      this.observer.observe(el);
-    });
+  function revealElement(el) {
+    if (!el || el.classList.contains('revealed')) return;
+    el.classList.add('revealed');
+    if (observer) observer.unobserve(el);
   }
 
-  initScrollProgress() {
-    const progressBar = document.getElementById('scrollProgress');
-    if (!progressBar) return;
+  function sweepHorizontalGalleries() {
+    const gallery = document.getElementById('projectGallery');
+    const projectsSec = document.getElementById('projects');
+    if (gallery && projectsSec && isNearViewport(projectsSec, 1.05)) {
+      gallery.querySelectorAll('.gallery-card.reveal').forEach(revealElement);
+    }
 
-    window.addEventListener('scroll', () => {
-      const windowHeight = document.documentElement.scrollHeight - window.innerHeight;
-      const scrolled = (window.scrollY / windowHeight) * 100;
-      progressBar.style.width = `${scrolled}%`;
-    });
+    const ghStats = document.getElementById('githubStats');
+    if (ghStats && !ghStats.hidden && isNearViewport(ghStats, 1.05)) {
+      ghStats.querySelectorAll('.stat-card.reveal').forEach(revealElement);
+    }
   }
 
-  initBackToTop() {
-    const backToTopBtn = document.getElementById('backToTop');
-    if (!backToTopBtn) return;
+  function sweepReveals() {
+    const reduced = window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const nodes = document.querySelectorAll(REVEAL_SELECTOR);
 
-    window.addEventListener('scroll', () => {
-      if (window.scrollY > 500) {
-        backToTopBtn.classList.add('visible');
-      } else {
-        backToTopBtn.classList.remove('visible');
+    nodes.forEach((el) => {
+      if (el.classList.contains('revealed')) return;
+      if (reduced || isNearViewport(el, 0.98)) {
+        revealElement(el);
+      } else if (observer) {
+        observer.observe(el);
       }
     });
 
-    backToTopBtn.addEventListener('click', () => {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
+    sweepHorizontalGalleries();
   }
 
-  initSmoothScroll() {
-    document.querySelectorAll('a[href^="#"]').forEach(anchor => {
-      anchor.addEventListener('click', function(e) {
-        e.preventDefault();
-        const target = document.querySelector(this.getAttribute('href'));
-        if (target) {
-          const headerOffset = 80;
-          const elementPosition = target.getBoundingClientRect().top;
-          const offsetPosition = elementPosition + window.pageYOffset - headerOffset;
+  function initAnimations() {
+    updateScrollProgress();
 
-          window.scrollTo({
-            top: offsetPosition,
-            behavior: 'smooth'
+    if ('IntersectionObserver' in window) {
+      observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              revealElement(entry.target);
+            }
           });
-        }
-      });
-    });
-  }
+          sweepHorizontalGalleries();
+        },
+        { threshold: 0.05, rootMargin: '0px 0px -20px 0px' }
+      );
+    }
 
-  initCounters() {
-    const counterObserver = new IntersectionObserver(
-      (entries) => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) {
-            const counter = entry.target;
-            const target = parseInt(counter.getAttribute('data-target'));
-            const duration = 2000;
-            const start = parseInt(counter.textContent) || 0;
-            const increment = (target - start) / (duration / 16);
-            let current = start;
+    sweepReveals();
 
-            const updateCounter = () => {
-              current += increment;
-              if (
-                (increment > 0 && current >= target) ||
-                (increment < 0 && current <= target)
-              ) {
-                counter.textContent = target;
-                return;
-              }
-              counter.textContent = Math.round(current);
-              requestAnimationFrame(updateCounter);
-            };
-
-            updateCounter();
-            counterObserver.unobserve(counter);
-          }
+    if ('MutationObserver' in window) {
+      const mainRoot = document.getElementById('main') || document.body;
+      if (mainRoot) {
+        const mo = new MutationObserver(() => {
+          sweepReveals();
         });
-      },
-      { threshold: 0.5 }
-    );
-
-    document.querySelectorAll('.stat-number[data-target]').forEach(counter => {
-      counterObserver.observe(counter);
-    });
+        mo.observe(mainRoot, { childList: true, subtree: true });
+      }
+    }
   }
 
-  initParallax() {
-    const parallaxElements = document.querySelectorAll('.parallax-layer');
-    
-    window.addEventListener('scroll', () => {
-      parallaxElements.forEach(element => {
-        const speed = element.getAttribute('data-speed') || 0.5;
-        const yPos = -(window.scrollY * speed);
-        element.style.transform = `translate3d(0, ${yPos}px, 0)`;
-      });
-    });
-  }
+  window.refreshScrollReveals = sweepReveals;
 
-  // Utility: Animate element
-  animate(element, keyframes, options = {}) {
-    return element.animate(keyframes, {
-      duration: options.duration || 500,
-      easing: options.easing || 'ease',
-      fill: 'forwards',
-      ...options
-    });
-  }
+  window.addEventListener(
+    'scroll',
+    () => {
+      updateScrollProgress();
+      sweepReveals();
+    },
+    { passive: true }
+  );
 
-  // Utility: Add stagger animation
-  staggerAnimation(container, selector, delay = 0.1) {
-    const elements = container.querySelectorAll(selector);
-    elements.forEach((el, index) => {
-      el.style.animationDelay = `${index * delay}s`;
-      el.classList.add('animate');
-    });
-  }
-}
+  window.addEventListener('resize', () => {
+    updateScrollProgress();
+    sweepReveals();
+  }, { passive: true });
 
-// Initialize animations AFTER DOM is ready
-document.addEventListener('DOMContentLoaded', () => {
-  window.animations = new AnimationController();
-});
+  window.addEventListener('content-loaded', () => {
+    setTimeout(sweepReveals, 30);
+    setTimeout(sweepReveals, 350);
+  });
 
-// Re-observe elements when content is dynamically loaded
-window.addEventListener('content-loaded', () => {
-  if (window.animations) {
-    window.animations.observeElements();
+  window.addEventListener('boot-complete', () => {
+    setTimeout(sweepReveals, 30);
+  });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAnimations);
+  } else {
+    initAnimations();
   }
-});
+})();

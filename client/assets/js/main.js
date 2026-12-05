@@ -3,6 +3,9 @@ class PortfolioApp {
   constructor() {
     this.projects = [];
     this.skills = [];
+    this.experiences = [];
+    this.blogs = [];
+    this.testimonials = [];
     this.settings = [];
     this._tmTimer = null;
     this.init();
@@ -11,6 +14,7 @@ class PortfolioApp {
   async init() {
     this.hideLoadingScreen();
     this.initNavigation();
+    this.initExperienceVisibility();
     await this.loadContent();
     this.initComponents();
     this.initExpandClose();
@@ -19,9 +23,25 @@ class PortfolioApp {
 
   hideLoadingScreen() {
     const loadingScreen = document.getElementById('loadingScreen');
-    if (loadingScreen) {
-      setTimeout(() => { loadingScreen.classList.add('hidden'); }, 500);
+    if (!loadingScreen) return;
+
+    // Respect boot.js staged awakening controller; only enforce an emergency failsafe
+    if (window.GeeoohBoot) {
+      setTimeout(() => {
+        if (!window.__geeoohBootDone && loadingScreen.parentNode) {
+          document.body.classList.remove('boot-active');
+          loadingScreen.classList.add('hidden');
+          window.__geeoohBootDone = true;
+          window.dispatchEvent(new CustomEvent('boot-complete'));
+        }
+      }, 34000);
+      return;
     }
+
+    setTimeout(() => {
+      document.body.classList.remove('boot-active');
+      loadingScreen.classList.add('hidden');
+    }, 500);
   }
 
   initNavigation() {
@@ -32,37 +52,60 @@ class PortfolioApp {
     const header = document.querySelector('.header');
     const sections = Array.from(document.querySelectorAll('section[id]'));
 
+    const closeMobileNav = () => {
+      hamburger?.classList.remove('active');
+      navbar?.classList.remove('open');
+      overlay?.classList.remove('active');
+      document.body.classList.remove('menu-open');
+      if (hamburger) hamburger.setAttribute('aria-expanded', 'false');
+    };
+
     if (hamburger) {
       hamburger.addEventListener('click', () => {
-        hamburger.classList.toggle('active');
-        navbar?.classList.toggle('open');
-        overlay?.classList.toggle('active');
-        document.body.classList.toggle('menu-open');
+        const isOpen = navbar?.classList.toggle('open');
+        hamburger.classList.toggle('active', Boolean(isOpen));
+        overlay?.classList.toggle('active', Boolean(isOpen));
+        document.body.classList.toggle('menu-open', Boolean(isOpen));
+        hamburger.setAttribute('aria-expanded', String(Boolean(isOpen)));
       });
     }
 
     if (overlay) {
-      overlay.addEventListener('click', () => {
-        hamburger?.classList.remove('active');
-        navbar?.classList.remove('open');
-        overlay.classList.remove('active');
-        document.body.classList.remove('menu-open');
-      });
+      overlay.addEventListener('click', closeMobileNav);
     }
 
-    window.addEventListener('scroll', () => {
-      let current = '';
-      sections.forEach(section => {
-        const sectionTop = section.offsetTop - 100;
-        if (window.scrollY >= sectionTop) current = section.getAttribute('id');
+    navLinks.forEach(link => {
+      link.addEventListener('click', () => {
+        if (navbar?.classList.contains('open')) {
+          closeMobileNav();
+        }
       });
+    });
+
+    const updateActiveNav = () => {
+      let current = sections[0]?.getAttribute('id') || 'home';
+      const atBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40;
+
+      if (atBottom && sections.length) {
+        current = sections[sections.length - 1].getAttribute('id') || current;
+      } else {
+        sections.forEach(section => {
+          const sectionTop = section.offsetTop - 130;
+          if (window.scrollY >= sectionTop) current = section.getAttribute('id');
+        });
+      }
+
       navLinks.forEach(link => {
-        link.classList.remove('active');
-        if (link.getAttribute('href') === `#${current}`) link.classList.add('active');
+        const href = link.getAttribute('href') || '';
+        const isMatch = href === `#${current}` || href === `/index.html#${current}`;
+        link.classList.toggle('active', isMatch);
       });
       if (window.scrollY > 50) header?.classList.add('scrolled');
       else header?.classList.remove('scrolled');
-    }, { passive: true });
+    };
+
+    window.addEventListener('scroll', updateActiveNav, { passive: true });
+    updateActiveNav();
   }
 
   async loadContent() {
@@ -71,6 +114,7 @@ class PortfolioApp {
         this.loadProjects(),
         this.loadSkills(),
         this.loadExperiences(),
+        this.loadBlogs(),
         this.loadGitHubStats(),
         this.loadSettings(),
         this.loadTestimonials()
@@ -80,7 +124,12 @@ class PortfolioApp {
           console.warn(`[loadContent] loader #${i} failed:`, r.reason);
         }
       });
+      this.updateExperienceMetrics();
+      this.initExperienceVisibility();
       window.dispatchEvent(new CustomEvent('content-loaded'));
+      if (typeof window.refreshScrollReveals === 'function') {
+        window.refreshScrollReveals();
+      }
     } catch (error) {
       console.error('Failed to load content:', error);
       this.useFallbackContent();
@@ -91,14 +140,28 @@ class PortfolioApp {
   async loadProjects() {
     try {
       const data = await api.getPublicProjects();
-      if (data.success && data.projects.length > 0) {
+      if (data.success && Array.isArray(data.projects) && data.projects.length > 0) {
         this.projects = data.projects;
         this.renderProjects(data.projects);
         this.renderProjectFilters(data.projects);
+        return;
       }
     } catch (error) {
       console.log('Using static projects data');
     }
+    this.projects = FALLBACK_CONTENT.projects;
+    this.renderProjects(this.projects);
+    this.renderProjectFilters(this.projects);
+  }
+
+  escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   renderProjects(projects) {
@@ -109,62 +172,60 @@ class PortfolioApp {
     gallery.innerHTML = '';
     if (dotsContainer) dotsContainer.innerHTML = '';
 
-   const getFullImageUrl = (url) => {
-  if (!url) return '';
-  if (url.startsWith('http')) return url;
-  
-  // Environment-aware backend URL
-  const BACKEND_URL = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-    ? 'http://localhost:5000'
-    : 'https://geeoohportfolio-j34k.onrender.com';
+    const getFullImageUrl = (url) => {
+      if (!url) return '';
+      if (url.startsWith('http')) return url;
+      if (url.startsWith('/')) return url;
+      return url;
+    };
 
-  if (url.startsWith('/')) return BACKEND_URL + url;
-  return url;
-};
-
-    const placeholderUrl = 'data:image/svg+xml,' + encodeURIComponent(
-      '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="250" viewBox="0 0 400 250">' +
-      '<rect fill="#f1f5f9" width="400" height="250"/>' +
-      '<text x="200" y="130" text-anchor="middle" fill="#94a3b8" font-size="14" font-family="Arial, sans-serif">No Image Available</text>' +
-      '</svg>'
-    );
+    const escape = this.escapeHtml.bind(this);
 
     projects.forEach((project, index) => {
-      const heroImage = project.images?.find(img => img.isHero) || project.images?.[0];
-      const imgUrl = heroImage?.url ? getFullImageUrl(heroImage.url) : placeholderUrl;
+      const imgs = Array.isArray(project.images) ? project.images : [];
+      const heroObj = imgs.find(img => img && typeof img === 'object' && img.isHero) || imgs[0];
+      const rawImgUrl = (typeof heroObj === 'string' ? heroObj : heroObj?.url) || project.heroImage || project.coverImage || project.image || '';
+      const fallbackCardUrl = `/og-image/project/${encodeURIComponent(project.slug || project._id)}.svg`;
+      const imgUrl = rawImgUrl ? getFullImageUrl(rawImgUrl) : fallbackCardUrl;
 
       const card = document.createElement('div');
       card.className = 'gallery-card reveal';
-      card.style.transitionDelay = `${index * 0.1}s`;
+      card.style.transitionDelay = `${Math.min(index, 4) * 0.08}s`;
       card.setAttribute('data-index', index);
       card.setAttribute('data-project-id', project.slug || project._id);
 
+      const safeTitle = escape(project.title);
+      const safeDesc = escape(project.description || '');
+      const safeCategory = escape(project.category || 'fullstack');
+      const liveLink = project.links?.live && /^https?:\/\//i.test(project.links.live) ? escape(project.links.live) : '';
+      const ghLink = project.links?.github && /^https?:\/\//i.test(project.links.github) ? escape(project.links.github) : '';
+
       card.innerHTML = `
         <div class="gallery-card-image">
-          <img src="${imgUrl}" alt="${project.title}" loading="lazy" onerror="this.src='${placeholderUrl}'" />
+          <img src="${escape(imgUrl)}" alt="${safeTitle}" loading="lazy" onerror="this.src='${escape(fallbackCardUrl)}'" />
           <div class="gallery-card-overlay">
-            ${project.links?.live ? `<a href="${project.links.live}" target="_blank" rel="noopener" class="gallery-overlay-btn live">Live Demo</a>` : ''}
-            ${project.links?.github ? `<a href="${project.links.github}" target="_blank" rel="noopener" class="gallery-overlay-btn github">GitHub</a>` : ''}
+            ${liveLink ? `<a href="${liveLink}" target="_blank" rel="noopener noreferrer" class="gallery-overlay-btn live">Live Demo</a>` : ''}
+            ${ghLink ? `<a href="${ghLink}" target="_blank" rel="noopener noreferrer" class="gallery-overlay-btn github">GitHub</a>` : ''}
           </div>
         </div>
         <div class="gallery-card-body">
-          <span class="gallery-card-category ${project.category || 'fullstack'}">${project.category || 'fullstack'}</span>
-          <h3 class="gallery-card-title" data-id="${project._id}" data-slug="${project.slug}">${project.title}</h3>
-          <p class="gallery-card-desc">${project.description || ''}</p>
+          <span class="gallery-card-category ${safeCategory}">${safeCategory}</span>
+          <h3 class="gallery-card-title" data-id="${escape(project._id)}" data-slug="${escape(project.slug)}">${safeTitle}</h3>
+          <p class="gallery-card-desc">${safeDesc}</p>
           <div class="gallery-card-tech">
-            ${(project.technologies || []).slice(0, 4).map(tech => `<span class="gallery-tech-tag">${tech}</span>`).join('')}
+            ${(project.technologies || []).slice(0, 4).map(tech => `<span class="gallery-tech-tag">${escape(tech)}</span>`).join('')}
             ${(project.technologies || []).length > 4 ? `<span class="gallery-tech-tag">+${project.technologies.length - 4}</span>` : ''}
           </div>
           <div class="gallery-card-stats">
-            <span class="gallery-stat">⭐ ${project.stats?.stars || 0}</span>
-            <span class="gallery-stat">⑂ ${project.stats?.forks || 0}</span>
+            <span class="gallery-stat">⭐ ${Number(project.stats?.stars) || 0}</span>
+            <span class="gallery-stat">⑂ ${Number(project.stats?.forks) || 0}</span>
           </div>
         </div>
       `;
 
       card.addEventListener('click', (e) => {
         if (e.target.closest('.gallery-card-overlay') || e.target.closest('a')) return;
-        window.location.href = './project-detail.html?slug=' + (project.slug || project._id);
+        window.location.href = '/project-detail.html?slug=' + encodeURIComponent(project.slug || project._id);
       });
 
       gallery.appendChild(card);
@@ -178,6 +239,9 @@ class PortfolioApp {
     });
 
     this.initGallery();
+    if (typeof window.refreshScrollReveals === 'function') {
+      window.refreshScrollReveals();
+    }
   }
 
   initGallery() {
@@ -264,10 +328,14 @@ class PortfolioApp {
   async loadTestimonials() {
     try {
       const data = await api.fetchAPI('/public/testimonials');
-      if (data.success && data.testimonials) {
+      if (data.success && Array.isArray(data.testimonials) && data.testimonials.length > 0) {
+        this.testimonials = data.testimonials;
         this.buildTestimonials(data.testimonials);
+        return;
       }
-    } catch (error) { console.log('No testimonials loaded'); }
+    } catch (error) { console.log('Using static testimonials data'); }
+    this.testimonials = FALLBACK_CONTENT.testimonials;
+    this.buildTestimonials(this.testimonials);
   }
 
   buildTestimonials(testimonials) {
@@ -278,27 +346,29 @@ class PortfolioApp {
     const sliderContainer = document.getElementById('tmFloating');
     if (!heroContainer) return;
 
+    const escape = this.escapeHtml.bind(this);
     function renderSlide() {
       const t = testimonials[currentSlide];
-      const companyName = t.company || '';
-      const roleName = t.role || '';
+      const companyName = escape(t.company || '');
+      const roleName = escape(t.role || '');
       const fullTitle = [roleName, companyName].filter(Boolean).join(', ');
+      const quoteSafe = escape(t.quote || '').replace(/(\d+%)/g, '<em>$1</em>');
 
       heroContainer.innerHTML = `
         <div class="tm-hero-card">
           <div class="tm-hero-quote-mark">"</div>
-          <p class="tm-hero-quote">${(t.quote || '').replace(/(\d+%)/g, '<em>$1</em>')}</p>
+          <p class="tm-hero-quote">${quoteSafe}</p>
           <div class="tm-hero-author">
-            <div class="tm-hero-avatar">${(t.name || '?').charAt(0).toUpperCase()}</div>
-            <div class="tm-hero-name">${t.name || 'Anonymous'}</div>
+            <div class="tm-hero-avatar">${escape((t.name || '?').charAt(0).toUpperCase())}</div>
+            <div class="tm-hero-name">${escape(t.name || 'Anonymous')}</div>
             <div class="tm-hero-role">${fullTitle || 'Client'}</div>
           </div>
           ${t.impact && t.impact.metrics && t.impact.metrics.length > 0 ? `
             <div class="tm-hero-metrics">
               ${t.impact.metrics.map(m => `
                 <div>
-                  <div class="tm-hero-metric-value">${m.value}</div>
-                  <div class="tm-hero-metric-label">${m.label}</div>
+                  <div class="tm-hero-metric-value">${escape(m.value)}</div>
+                  <div class="tm-hero-metric-label">${escape(m.label)}</div>
                 </div>
               `).join('')}
             </div>
@@ -357,11 +427,14 @@ class PortfolioApp {
   async loadSkills() {
     try {
       const data = await api.getSkills();
-      if (data.success && data.skills) {
+      if (data.success && Array.isArray(data.skills) && data.skills.length > 0) {
         this.skills = data.skills;
         this.renderSkills(data.skills);
+        return;
       }
     } catch (error) { console.log('Using static skills data'); }
+    this.skills = FALLBACK_CONTENT.skills;
+    this.renderSkills(this.skills);
   }
 
   renderSkills(skills) {
@@ -497,12 +570,68 @@ class PortfolioApp {
   async loadExperiences() {
     try {
       const data = await api.fetchAPI('/public/experiences');
-      if (data.success && data.experiences) {
+      if (data.success && Array.isArray(data.experiences) && data.experiences.length > 0) {
+        this.experiences = data.experiences;
         this.buildLuxuryExperience(data.experiences);
+        return;
       }
     } catch (error) {
       console.log('Using static experience data');
     }
+    this.experiences = FALLBACK_CONTENT.experiences;
+    this.buildLuxuryExperience(this.experiences);
+  }
+
+  initExperienceVisibility() {
+    const expSection = document.getElementById('experience');
+    if (!expSection) return;
+    const targets = expSection.querySelectorAll(
+      '.exp-intro-eyebrow, .exp-intro-headline, .exp-intro-line, .exp-intro-sub, .exp-impact-headline, .exp-prestige-headline, .exp-showcase-item, .exp-impact-card, .exp-prestige-card'
+    );
+    const markAll = () => targets.forEach(el => el.classList.add('visible'));
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((entries) => {
+        if (entries.some(e => e.isIntersecting)) {
+          markAll();
+          io.disconnect();
+        }
+      }, { threshold: 0.02 });
+      io.observe(expSection);
+    } else {
+      markAll();
+    }
+  }
+
+  updateExperienceMetrics() {
+    if (!this.experiences || !this.experiences.length) return;
+    const impactGrid = document.getElementById('expImpactGrid');
+    if (!impactGrid) return;
+    const workExp = this.experiences.filter(e => e && e.type === 'work');
+    let totalYears = '3+';
+    if (workExp.length > 0) {
+      const firstExp = workExp[workExp.length - 1];
+      if (firstExp && firstExp.startDate) {
+        const startYear = new Date(firstExp.startDate).getFullYear();
+        if (!isNaN(startYear)) totalYears = Math.max(1, new Date().getFullYear() - startYear) + '+';
+      }
+    }
+    const certsCount = this.experiences.filter(e => e && e.type === 'certification').length || 2;
+    const projectCount = (this.projects && this.projects.length ? this.projects.length : 3) + '+';
+    const techCount = (this.skills && this.skills.length ? Math.max(this.skills.length, 9) : 15) + '+';
+    const metrics = [
+      { icon: '📅', value: totalYears, label: 'Years Experience' },
+      { icon: '🚀', value: projectCount, label: 'Projects Built' },
+      { icon: '⚡', value: techCount, label: 'Technologies' },
+      { icon: '📜', value: String(certsCount), label: 'Certifications' }
+    ];
+    const escape = this.escapeHtml.bind(this);
+    impactGrid.innerHTML = metrics.map((m, i) => `
+      <div class="exp-impact-card visible" style="transition-delay:${i * 0.08}s">
+        <div class="exp-impact-icon">${m.icon}</div>
+        <div class="exp-impact-value">${escape(m.value)}</div>
+        <div class="exp-impact-label">${escape(m.label)}</div>
+      </div>
+    `).join('');
   }
 
   buildLuxuryExperience(experiences) {
@@ -511,71 +640,103 @@ class PortfolioApp {
     const workExp = experiences.filter(e => e && e.type === 'work');
     const eduExp = experiences.filter(e => e && (e.type === 'education' || e.type === 'certification'));
     const showcase = document.getElementById('expShowcase');
-    const impactGrid = document.getElementById('expImpactGrid');
     const prestigeGrid = document.getElementById('expPrestigeGrid');
 
+    const escape = this.escapeHtml.bind(this);
     if (showcase) {
       showcase.innerHTML = workExp.map((exp, i) => {
         const endDate = exp.current ? 'Present' : (exp.endDate ? new Date(exp.endDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : '');
-        const startDate = new Date(exp.startDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
-        const color = exp.color || '#FF6B00';
+        const startDate = exp.startDate ? new Date(exp.startDate).toLocaleDateString('en-US', { month: 'short', year: 'numeric' }) : '';
+        const borderColor = 'var(--accent-primary)';
+        const iconBg = 'var(--accent-soft)';
         return `
           <div class="exp-showcase-item visible" style="transition-delay:${i * 0.08}s">
             <div class="exp-showcase-visual">
-              <div class="exp-showcase-frame" style="border-left: 4px solid ${color};">
-                <div class="exp-showcase-icon" style="background:${color}15;color:${color};">💼</div>
-                <div class="exp-showcase-org">${startDate} — ${endDate}</div>
-                <h3 class="exp-showcase-role">${exp.title || ''}</h3>
-                ${exp.organization ? '<p class="exp-showcase-company">' + exp.organization + '</p>' : ''}
-                ${exp.description ? '<p class="exp-showcase-desc">' + exp.description + '</p>' : ''}
-                ${exp.skills && exp.skills.length ? '<div class="exp-showcase-skills">' + exp.skills.map(s => '<span class="exp-showcase-skill">' + s + '</span>').join('') + '</div>' : ''}
+              <div class="exp-showcase-frame" style="border-left: 4px solid ${borderColor};">
+                <div class="exp-showcase-icon" style="background:${iconBg};color:${borderColor};">💼</div>
+                <div class="exp-showcase-org">${escape(startDate)}${endDate ? ' — ' + escape(endDate) : ''}</div>
+                <h3 class="exp-showcase-role">${escape(exp.title || '')}</h3>
+                ${exp.organization ? '<p class="exp-showcase-company">' + escape(exp.organization) + '</p>' : ''}
+                ${exp.description ? '<p class="exp-showcase-desc">' + escape(exp.description) + '</p>' : ''}
+                ${exp.skills && exp.skills.length ? '<div class="exp-showcase-skills">' + exp.skills.map(s => '<span class="exp-showcase-skill">' + escape(s) + '</span>').join('') + '</div>' : ''}
               </div>
             </div>
             <div class="exp-showcase-text">
-              ${exp.achievements && exp.achievements.length ? '<div class="exp-showcase-label">Achievements</div><ul class="exp-showcase-achievements">' + exp.achievements.map(a => '<li>' + a + '</li>').join('') + '</ul>' : ''}
+              ${exp.achievements && exp.achievements.length ? '<div class="exp-showcase-label">Achievements</div><ul class="exp-showcase-achievements">' + exp.achievements.map(a => '<li>' + escape(a) + '</li>').join('') + '</ul>' : ''}
             </div>
           </div>
         `;
       }).join('');
     }
 
-    if (impactGrid) {
-      let totalYears = '3+';
-      if (workExp.length > 0) {
-        const firstExp = workExp[workExp.length - 1];
-        if (firstExp && firstExp.startDate) {
-          const startYear = new Date(firstExp.startDate).getFullYear();
-          if (!isNaN(startYear)) totalYears = Math.max(1, new Date().getFullYear() - startYear) + '+';
-        }
-      }
-      const metrics = [
-        { icon: '📅', value: totalYears, label: 'Years Experience' },
-        { icon: '🚀', value: (workExp.length + 3) + '+', label: 'Projects Built' },
-        { icon: '⚡', value: '15+', label: 'Technologies' },
-        { icon: '📜', value: '2', label: 'Certifications' }
-      ];
-      impactGrid.innerHTML = metrics.map((m, i) => `
-        <div class="exp-impact-card visible" style="transition-delay:${i * 0.08}s">
-          <div class="exp-impact-icon">${m.icon}</div>
-          <div class="exp-impact-value">${m.value}</div>
-          <div class="exp-impact-label">${m.label}</div>
-        </div>
-      `).join('');
-    }
+    this.updateExperienceMetrics();
 
     if (prestigeGrid && eduExp.length) {
       prestigeGrid.innerHTML = eduExp.map((exp, i) => `
         <div class="exp-prestige-card visible" style="transition-delay:${i * 0.1}s">
           <div class="exp-prestige-icon">${exp.type === 'certification' ? '📜' : '🎓'}</div>
-          <h4 class="exp-prestige-degree">${exp.title || ''}</h4>
-          ${exp.organization ? '<p class="exp-prestige-school">' + exp.organization + '</p>' : ''}
-          ${exp.description ? '<p class="exp-prestige-desc">' + exp.description + '</p>' : ''}
+          <h4 class="exp-prestige-degree">${escape(exp.title || '')}</h4>
+          ${exp.organization ? '<p class="exp-prestige-school">' + escape(exp.organization) + '</p>' : ''}
+          ${exp.description ? '<p class="exp-prestige-desc">' + escape(exp.description) + '</p>' : ''}
         </div>
       `).join('');
     }
 
     document.querySelectorAll('.exp-intro-eyebrow, .exp-intro-headline, .exp-intro-line, .exp-intro-sub').forEach(el => el.classList.add('visible'));
     document.querySelectorAll('.exp-impact-headline, .exp-prestige-headline').forEach(el => el.classList.add('visible'));
+  }
+
+  // ===== BLOG PREVIEW =====
+  async loadBlogs() {
+    try {
+      const data = await api.getPublicBlogs(1, 3);
+      if (data.success && Array.isArray(data.blogs) && data.blogs.length > 0) {
+        this.blogs = data.blogs;
+        this.renderHomeBlogs(data.blogs);
+        return;
+      }
+    } catch (error) {
+      console.log('Using static blog data');
+    }
+    this.blogs = FALLBACK_CONTENT.blogs;
+    this.renderHomeBlogs(this.blogs);
+  }
+
+  renderHomeBlogs(blogs) {
+    const grid = document.getElementById('homeBlogGrid');
+    if (!grid || !Array.isArray(blogs)) return;
+
+    const escape = this.escapeHtml.bind(this);
+    grid.innerHTML = blogs.slice(0, 3).map((post, idx) => {
+      const slug = post.slug || post._id || '';
+      const fallbackSvg = `/og-image/blog/${encodeURIComponent(slug)}.svg`;
+      const cover = post.coverImage || fallbackSvg;
+      const dateStr = post.publishedAt
+        ? new Date(post.publishedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+        : '';
+      const readTime = Number(post.readTime) || 3;
+
+      return `
+        <a href="/blog-detail.html?slug=${encodeURIComponent(slug)}" class="blog-card reveal" style="transition-delay:${Math.min(idx, 3) * 0.08}s">
+          <div class="blog-card-image">
+            <img src="${escape(cover)}" alt="${escape(post.title || 'Article')}" loading="lazy" onerror="this.src='${escape(fallbackSvg)}'" />
+            <span class="blog-card-category">${escape(post.category || 'engineering')}</span>
+          </div>
+          <div class="blog-card-body">
+            <h3 class="blog-card-title">${escape(post.title || '')}</h3>
+            <p class="blog-card-excerpt">${escape(post.excerpt || '')}</p>
+            <div class="blog-card-meta">
+              <span>${escape(dateStr)}</span>
+              <span>${readTime} min read · ♥ ${Number(post.likes) || 0}</span>
+            </div>
+          </div>
+        </a>
+      `;
+    }).join('');
+
+    if (typeof window.refreshScrollReveals === 'function') {
+      window.refreshScrollReveals();
+    }
   }
   // ===== GITHUB STATS =====
   async loadGitHubStats() {
@@ -738,6 +899,10 @@ class PortfolioApp {
         <div class="stat-label">${m.label}</div>
       </div>
     `).join('');
+
+    if (typeof window.refreshScrollReveals === 'function') {
+      window.refreshScrollReveals();
+    }
   }
 
   // ===== SETTINGS =====
@@ -752,47 +917,394 @@ class PortfolioApp {
   }
 
   applySettings(settings) {
+    if (!settings) return;
+    if (typeof window.geeoohApplyPublicChrome === 'function') {
+      window.geeoohApplyPublicChrome(settings);
+    }
+
+    const seoTitle = settings.seo?.metaTitle || settings.seoTitle;
+    const seoDesc = settings.seo?.metaDescription || settings.siteDescription;
+    if (seoTitle) {
+      document.title = seoTitle;
+    }
+    if (seoDesc) {
+      const metaDesc = document.querySelector('meta[name="description"]');
+      if (metaDesc) metaDesc.setAttribute('content', seoDesc);
+    }
+
     if (settings.heroSection) {
+      const h = settings.heroSection;
       const title = document.querySelector('.title-line');
       const subtitle = document.querySelector('.title-highlight');
       const desc = document.getElementById('heroDescription');
-      if (title && settings.heroSection.title) title.textContent = settings.heroSection.title;
-      if (subtitle && settings.heroSection.subtitle) subtitle.textContent = settings.heroSection.subtitle;
-      if (desc && settings.heroSection.description) desc.textContent = settings.heroSection.description;
+      const badge = document.querySelector('.hero-badge');
+      const heroPhoto = document.querySelector('#idPhoto img');
+      const primaryCta = document.querySelector('.hero-cta .btn-primary span');
+      const secondaryCta = document.querySelector('.hero-cta .btn-outline span');
+      if (title && h.title) title.textContent = h.title;
+      if (subtitle && h.subtitle) subtitle.textContent = h.subtitle;
+      if (desc && h.description) desc.textContent = h.description;
+      const badgeLabel = h.badge || h.badgeText;
+      if (badge && badgeLabel) {
+        const dot = badge.querySelector('.badge-dot');
+        badge.textContent = '';
+        if (dot) badge.appendChild(dot);
+        badge.append(' ' + badgeLabel);
+      }
+      const priLabel = h.primaryCtaLabel || h.ctaPrimaryText;
+      const secLabel = h.secondaryCtaLabel || h.ctaSecondaryText;
+      if (primaryCta && priLabel) primaryCta.textContent = priLabel;
+      if (secondaryCta && secLabel) secondaryCta.textContent = secLabel;
+      if (heroPhoto && h.profileImage) heroPhoto.src = h.profileImage;
+    }
+
+    if (settings.aboutSection) {
+      const ab = settings.aboutSection;
+      const aboutTitle = document.querySelector('.about-section-title');
+      const aboutSig = document.getElementById('aboutSignatureLine');
+      const aboutCaption = document.getElementById('aboutImageReveal');
+      const headingVal = ab.heading || ab.headline;
+      const captionVal = ab.workspaceCaption || ab.caption;
+      if (aboutTitle && headingVal) aboutTitle.textContent = headingVal;
+      if (aboutSig && ab.signatureLine) aboutSig.textContent = ab.signatureLine;
+      if (aboutCaption) {
+        if (captionVal) {
+          aboutCaption.dataset.workspaceCaption = captionVal;
+          aboutCaption.textContent = captionVal;
+        }
+        if (ab.hoverQuote) {
+          aboutCaption.dataset.hoverQuote = ab.hoverQuote;
+        }
+      }
+    }
+
+    const nlSection = document.getElementById('newsletter');
+    const nl = settings.newsletterSection || settings.newsletter;
+    if (nl) {
+      if (nlSection) {
+        nlSection.style.display = nl.enabled === false ? 'none' : '';
+      }
+      const nlEyebrow = document.querySelector('#newsletter .section-eyebrow, #newsletter .newsletter-eyebrow');
+      const nlTitle = document.getElementById('homeNewsletterTitle');
+      const nlText = document.getElementById('homeNewsletterText');
+      const nlBtnLabel = document.getElementById('homeNewsletterBtnLabel');
+      const nlHeading = nl.heading || nl.title;
+      if (nlEyebrow && nl.eyebrow) nlEyebrow.textContent = nl.eyebrow;
+      if (nlTitle && nlHeading) nlTitle.textContent = nlHeading;
+      if (nlText && nl.subtitle) nlText.textContent = nl.subtitle;
+      if (nlBtnLabel && nl.buttonText) nlBtnLabel.textContent = nl.buttonText;
+    }
+
+    if (settings.contactInfo) {
+      const c = settings.contactInfo;
+      const cHeading = document.querySelector('.contact-heading');
+      const cLead = document.querySelector('.contact-lead');
+      if (cHeading && c.heading) cHeading.textContent = c.heading;
+      if (cLead && c.lead) cLead.textContent = c.lead;
+      if (c.email) {
+        document.querySelectorAll('.email-badge a, .contact-detail a[href^="mailto:"]').forEach((a) => {
+          a.href = 'mailto:' + c.email;
+          a.textContent = c.email;
+        });
+        document.querySelectorAll('.contact-copy-btn[data-copy*="@"]').forEach((btn) => {
+          btn.setAttribute('data-copy', c.email);
+        });
+      }
+      if (c.phone) {
+        document.querySelectorAll('.contact-detail a[href^="tel:"]').forEach((a) => {
+          a.href = 'tel:' + c.phone.replace(/\s+/g, '');
+          a.textContent = c.phone;
+        });
+        document.querySelectorAll('.contact-copy-btn[data-copy^="+"]').forEach((btn) => {
+          btn.setAttribute('data-copy', c.phone);
+        });
+      }
+    }
+
+    if (settings.discoveryRing) {
+      const ring = settings.discoveryRing;
+      const ringSub = document.querySelector('.id-space-subtitle');
+      const hintEl = document.getElementById('idHintText');
+      const idHint = document.getElementById('idHint');
+      const idReveal = document.getElementById('idReveal');
+      const idOverlay = document.querySelector('.id-photo-overlay');
+      const idPhoto = document.getElementById('idPhoto');
+      if (ringSub && ring.title) ringSub.textContent = ring.title;
+      if (hintEl && ring.hintText) hintEl.textContent = ring.hintText;
+      const enabled = ring.enabled !== false;
+      if (idHint) idHint.style.display = enabled ? '' : 'none';
+      if (idReveal) idReveal.style.display = enabled ? '' : 'none';
+      if (idOverlay) idOverlay.style.display = enabled ? '' : 'none';
+      if (idPhoto) {
+        idPhoto.style.pointerEvents = enabled ? '' : 'none';
+        idPhoto.setAttribute('aria-disabled', String(!enabled));
+      }
     }
   }
 
   // ===== COMPONENTS =====
   initComponents() {
     this.initContactForm();
+    this.initContactEnhancements();
+    this.initNewsletterForm();
     this.initTiltEffect();
+  }
+
+  initNewsletterForm() {
+    const form = document.getElementById('newsletterForm');
+    if (!form || form.dataset.bound === '1') return;
+    form.dataset.bound = '1';
+
+    const statusEl = document.getElementById('newsletterStatus');
+    const setStatus = (msg, kind) => {
+      if (!statusEl) return;
+      if (!msg) {
+        statusEl.hidden = true;
+        statusEl.textContent = '';
+        statusEl.className = 'contact-form-status';
+        return;
+      }
+      statusEl.hidden = false;
+      statusEl.textContent = msg;
+      statusEl.className = 'contact-form-status ' + (kind || 'is-success');
+    };
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (form.dataset.submitting === '1') return;
+
+      const emailInput = form.querySelector('#newsletterEmail');
+      const hpInput = form.querySelector('#newsletterWebsite');
+      const btn = form.querySelector('button[type="submit"]');
+      const email = (emailInput?.value || '').trim();
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        setStatus('Please enter a valid email address.', 'is-error');
+        emailInput?.focus();
+        return;
+      }
+
+      form.dataset.submitting = '1';
+      setStatus('', '');
+      const prevBtnHTML = btn ? btn.innerHTML : '';
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Subscribing...';
+      }
+
+      try {
+        const res = await api.subscribeNewsletter({
+          email,
+          source: 'homepage',
+          website: hpInput ? hpInput.value : ''
+        });
+        if (res && res.success) {
+          setStatus(res.message || "You're subscribed!", res.alreadySubscribed ? 'is-warning' : 'is-success');
+          toast(res.alreadySubscribed ? 'Already subscribed!' : 'Welcome aboard! Subscribed.', res.alreadySubscribed ? 'info' : 'success');
+          if (!res.alreadySubscribed) form.reset();
+        } else {
+          setStatus((res && res.message) || 'Could not subscribe right now.', 'is-error');
+        }
+      } catch (err) {
+        const msg = (err && err.message) || 'Could not subscribe right now.';
+        setStatus(msg, 'is-error');
+        toast(msg, 'error');
+      } finally {
+        form.dataset.submitting = '0';
+        if (btn) {
+          btn.disabled = false;
+          btn.innerHTML = prevBtnHTML;
+        }
+      }
+    });
   }
 
   initContactForm() {
     const form = document.getElementById('contactForm');
     if (!form) return;
+
+    const statusEl = document.getElementById('contactFormStatus');
+    const setStatus = (msg, kind) => {
+      if (!statusEl) return;
+      if (!msg) {
+        statusEl.hidden = true;
+        statusEl.textContent = '';
+        statusEl.className = 'contact-form-status';
+        return;
+      }
+      statusEl.hidden = false;
+      statusEl.textContent = msg;
+      statusEl.className = 'contact-form-status ' + (kind || 'is-warning');
+    };
+
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (form.dataset.submitting === '1') return;
+
+      const nameVal = (form.querySelector('#name')?.value || '').trim();
+      const emailVal = (form.querySelector('#email')?.value || '').trim();
+      const subjectVal = (form.querySelector('#subject')?.value || '').trim();
+      const contentVal = (form.querySelector('#message')?.value || '').trim();
+      const hpVal = (form.querySelector('#contactWebsite')?.value || '').trim();
+
+      if (nameVal.length < 2) {
+        setStatus('Please enter your name (at least 2 characters).', 'is-error');
+        form.querySelector('#name')?.focus();
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailVal)) {
+        setStatus('Please enter a valid email address.', 'is-error');
+        form.querySelector('#email')?.focus();
+        return;
+      }
+      if (contentVal.length < 5) {
+        setStatus('Please write a short description of your project or inquiry.', 'is-error');
+        form.querySelector('#message')?.focus();
+        return;
+      }
+
       const submitBtn = form.querySelector('.submit-btn');
-      const originalText = submitBtn ? submitBtn.innerHTML : '';
-      if (submitBtn) { submitBtn.disabled = true; submitBtn.innerHTML = 'Sending...'; }
+      const originalHTML = submitBtn ? submitBtn.innerHTML : '';
+      form.dataset.submitting = '1';
+      setStatus('', '');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Sending...';
+      }
+
       try {
         const result = await api.sendContactMessage({
-          name: form.querySelector('#name').value,
-          email: form.querySelector('#email').value,
-          content: form.querySelector('#message').value
+          name: nameVal,
+          email: emailVal,
+          subject: subjectVal,
+          content: contentVal,
+          website: hpVal
         });
         if (result.success) {
-          toast('Message sent! 🎉', 'success');
+          if (result.emailSent) {
+            setStatus(result.message || "Inquiry saved and emailed to Ganiyu Usman. Thank you!", 'is-success');
+            toast('Inquiry sent and emailed!', 'success');
+          } else {
+            setStatus(
+              result.message ||
+              "Your message has been saved to GEEOOH's inbox for follow-up. Direct email relay is not configured on this server yet.",
+              'is-warning'
+            );
+            toast("Saved to GEEOOH's inbox!", 'info');
+          }
           form.reset();
         } else {
-          toast('Failed to send. Try again.', 'error');
+          const errMsg = result.message || 'Could not submit inquiry. Please try again.';
+          setStatus(errMsg, 'is-error');
+          toast(errMsg, 'error');
         }
       } catch (error) {
-        toast('Failed to send. Try again.', 'error');
+        const errMsg = (error && error.message) ? error.message : 'Failed to send. Please try again.';
+        setStatus(errMsg, 'is-error');
+        toast(errMsg, 'error');
+      } finally {
+        form.dataset.submitting = '0';
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.innerHTML = originalHTML;
+        }
       }
-      if (submitBtn) { submitBtn.disabled = false; submitBtn.innerHTML = originalText; }
     });
+  }
+
+  initContactEnhancements() {
+    document.querySelectorAll('.contact-copy-btn[data-copy]').forEach((btn) => {
+      if (btn.dataset.bound === '1') return;
+      btn.dataset.bound = '1';
+      btn.addEventListener('click', async () => {
+        const val = btn.getAttribute('data-copy') || '';
+        if (!val) return;
+        let copied = false;
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(val);
+            copied = true;
+          }
+        } catch (_) {}
+        if (!copied) {
+          try {
+            const ta = document.createElement('textarea');
+            ta.value = val;
+            ta.style.cssText = 'position:fixed;opacity:0;';
+            document.body.appendChild(ta);
+            ta.select();
+            copied = document.execCommand('copy');
+            ta.remove();
+          } catch (_) {}
+        }
+        if (copied) {
+          btn.classList.add('copied');
+          const label = btn.querySelector('span:last-child');
+          const prev = label ? label.textContent : 'Copy';
+          if (label) label.textContent = 'Copied';
+          toast(`Copied ${val}`, 'success', 2000);
+          setTimeout(() => {
+            btn.classList.remove('copied');
+            if (label) label.textContent = prev;
+          }, 2000);
+        } else {
+          toast('Copy failed — please select and copy manually.', 'error');
+        }
+      });
+    });
+
+    const resumeBtn = document.getElementById('resumeDownloadBtn');
+    const resumeNote = document.getElementById('resumeStatusNote');
+    if (resumeBtn && !resumeBtn.dataset.bound) {
+      resumeBtn.dataset.bound = '1';
+      resumeBtn.addEventListener('click', async () => {
+        const apiBase = (window.API_CONFIG && window.API_CONFIG.BASE_URL)
+          ? window.API_CONFIG.BASE_URL.replace(/\/$/, '')
+          : '/api/v1';
+        const prevDisabled = resumeBtn.disabled;
+        resumeBtn.disabled = true;
+        try {
+          const resp = await fetch(`${apiBase}/public/resume`, { method: 'GET' });
+          const ct = (resp.headers.get('content-type') || '').toLowerCase();
+          if (!resp.ok || ct.indexOf('application/json') !== -1) {
+            let msg = 'Résumé PDF has not been uploaded to the site yet.';
+            try {
+              const json = await resp.json();
+              if (json && json.message) msg = json.message;
+            } catch (_) {}
+            if (resumeNote) {
+              resumeNote.hidden = false;
+              resumeNote.textContent = msg;
+            }
+            toast(msg, 'info');
+            return;
+          }
+          const blob = await resp.blob();
+          const blobUrl = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = blobUrl;
+          a.download = 'Ganiyu-Usman-GEEOOH-Resume.pdf';
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+          if (resumeNote) {
+            resumeNote.hidden = true;
+            resumeNote.textContent = '';
+          }
+          toast('Downloading Résumé PDF...', 'success');
+        } catch (_) {
+          const msg = 'Could not check résumé file right now.';
+          if (resumeNote) {
+            resumeNote.hidden = false;
+            resumeNote.textContent = msg;
+          }
+          toast(msg, 'error');
+        } finally {
+          resumeBtn.disabled = prevDisabled;
+        }
+      });
+    }
   }
 
   initTiltEffect() {
@@ -833,8 +1345,161 @@ class PortfolioApp {
     });
   }
 
-  useFallbackContent() { console.log('Using static fallback content'); }
+  useFallbackContent() {
+    if (!this.projects.length) {
+      this.projects = FALLBACK_CONTENT.projects;
+      this.renderProjects(this.projects);
+      this.renderProjectFilters(this.projects);
+    }
+    if (!this.skills.length) {
+      this.skills = FALLBACK_CONTENT.skills;
+      this.renderSkills(this.skills);
+    }
+    if (!this.experiences.length) {
+      this.experiences = FALLBACK_CONTENT.experiences;
+      this.buildLuxuryExperience(this.experiences);
+    }
+    if (!this.blogs.length) {
+      this.blogs = FALLBACK_CONTENT.blogs;
+      this.renderHomeBlogs(this.blogs);
+    }
+    if (!this.testimonials.length) {
+      this.testimonials = FALLBACK_CONTENT.testimonials;
+      this.buildTestimonials(this.testimonials);
+    }
+    if (typeof window.refreshScrollReveals === 'function') {
+      window.refreshScrollReveals();
+    }
+  }
 }
+
+const FALLBACK_CONTENT = {
+  projects: [
+    {
+      _id: 'p1',
+      title: 'Institutional Crypto & Stock Analytics Engine',
+      slug: 'fintech-analytics-engine',
+      category: 'fullstack',
+      description: 'Ultra-low-latency financial dashboard with streaming order book, real-time depth charts, and automated portfolio rebalancing.',
+      technologies: ['React 19', 'TypeScript', 'Node.js', 'Socket.IO', 'Tailwind CSS'],
+      images: [],
+      stats: { stars: 142, forks: 28 },
+      links: { live: '#', github: 'https://github.com/geeooh25' }
+    },
+    {
+      _id: 'p2',
+      title: 'Collaborative Real-time Canvas & Whiteboard',
+      slug: 'collab-canvas-whiteboard',
+      category: 'frontend',
+      description: 'Multi-user infinite vector workspace with CRDT-based shape syncing, peer cursor tracking, and instant export.',
+      technologies: ['TypeScript', 'Konva', 'WebSockets', 'Tailwind CSS'],
+      images: [],
+      stats: { stars: 98, forks: 19 },
+      links: { live: '#', github: 'https://github.com/geeooh25' }
+    },
+    {
+      _id: 'p3',
+      title: 'AI Code Intelligence & Telemetry Platform',
+      slug: 'ai-telemetry-platform',
+      category: 'backend',
+      description: 'Distributed event processing system analyzing AST telemetry, crash logs, and developer productivity metrics.',
+      technologies: ['Node.js', 'Express', 'PostgreSQL', 'Docker'],
+      images: [],
+      stats: { stars: 215, forks: 44 },
+      links: { live: '#', github: 'https://github.com/geeooh25' }
+    }
+  ],
+  blogs: [
+    {
+      _id: 'blog_realtime_handover',
+      title: 'Designing Privacy-First AI to Human Chat Handover',
+      slug: 'privacy-first-ai-human-handover',
+      excerpt: 'How I structured visitor consent, selective transcript sharing, and multi-channel WebSocket sync so visitors stay in control before speaking with a real human.',
+      category: 'architecture',
+      coverImage: '/og-image/blog/privacy-first-ai-human-handover.svg',
+      readTime: 3,
+      likes: 4,
+      publishedAt: '2026-11-25T09:09:29.910Z'
+    },
+    {
+      _id: 'blog_details_feel',
+      title: 'Why the 200ms Details Shape How Software Feels',
+      slug: 'why-200ms-details-shape-software',
+      excerpt: 'Notes on debugging root causes instead of guessing, tightening theme consistency, and caring about the tiny interaction edges users feel.',
+      category: 'engineering',
+      coverImage: '/og-image/blog/why-200ms-details-shape-software.svg',
+      readTime: 2,
+      likes: 2,
+      publishedAt: '2026-11-25T09:09:29.910Z'
+    }
+  ],
+  skills: [
+    { _id: 'sk1', name: 'React / Next.js', level: 95, category: 'frontend' },
+    { _id: 'sk2', name: 'TypeScript', level: 92, category: 'frontend' },
+    { _id: 'sk3', name: 'Tailwind CSS', level: 96, category: 'frontend' },
+    { _id: 'sk4', name: 'Node.js & Express', level: 90, category: 'backend' },
+    { _id: 'sk5', name: 'Socket.IO / WebSockets', level: 94, category: 'backend' },
+    { _id: 'sk6', name: 'PostgreSQL / SQL', level: 85, category: 'database' },
+    { _id: 'sk7', name: 'REST & GraphQL APIs', level: 88, category: 'backend' },
+    { _id: 'sk8', name: 'System Architecture', level: 86, category: 'tools' },
+    { _id: 'sk9', name: 'Docker & CI/CD', level: 80, category: 'tools' }
+  ],
+  experiences: [
+    {
+      _id: 'exp1',
+      type: 'work',
+      title: 'Lead Full-Stack Engineer',
+      organization: 'Apex Digital Labs',
+      startDate: '2023-01-15',
+      current: true,
+      description: 'Architecting high-scale web platforms, real-time messaging subsystems, and design systems for enterprise clients.',
+      skills: ['React', 'Node.js', 'Socket.IO', 'TypeScript', 'System Architecture'],
+      achievements: [
+        'Engineered real-time notification engine processing 50k+ events/sec with zero packet loss.',
+        'Reduced web app interaction latency by 45% through predictive state updates.'
+      ]
+    },
+    {
+      _id: 'exp2',
+      type: 'work',
+      title: 'Senior Frontend Developer',
+      organization: 'Nova Cloud Systems',
+      startDate: '2021-06-01',
+      endDate: '2022-12-30',
+      current: false,
+      description: 'Developed responsive client dashboards, interactive data visualizers, and offline PWA workflows.',
+      skills: ['TypeScript', 'React', 'Tailwind CSS', 'WebSockets'],
+      achievements: [
+        'Led migration of monolithic frontend to modular micro-frontends with zero downtime.'
+      ]
+    },
+    {
+      _id: 'exp3',
+      type: 'education',
+      title: 'B.Sc. in Computer Science',
+      organization: 'Federal University of Technology',
+      description: 'Specialized in Software Engineering, Distributed Systems, and Human-Computer Interaction.'
+    }
+  ],
+  testimonials: [
+    {
+      _id: 'tm1',
+      name: 'Elena Rostova',
+      role: 'VP of Product',
+      company: 'FintechStream Global',
+      quote: 'Ganiyu transformed our dashboard performance. Message synchronization and real-time updates are flawlessly responsive, delivering a 40% boost in user retention.',
+      impact: { metrics: [{ value: '40%', label: 'Retention Boost' }, { value: '<30ms', label: 'Message Latency' }] }
+    },
+    {
+      _id: 'tm2',
+      name: 'Marcus Vance',
+      role: 'Chief Technology Officer',
+      company: 'CloudPulse Technologies',
+      quote: 'Working with Ganiyu is a breath of fresh air. High engineering standards, meticulous UI detail, and deep understanding of real-time multi-user synchronization.',
+      impact: { metrics: [{ value: '99.99%', label: 'Uptime' }, { value: '3x', label: 'Dev Velocity' }] }
+    }
+  ]
+};
 
 // ===== TOAST HELPER (self-contained, no CSS dependency) =====
 function toast(message, type = 'info', duration = 3200) {
@@ -892,6 +1557,10 @@ document.addEventListener('mousemove', function(e) {
 }, { passive: true });
 
 // ===== INITIALIZE =====
-document.addEventListener('DOMContentLoaded', () => {
-  window.portfolioApp = new PortfolioApp();
-});
+function initPortfolioApp() {
+  if (!window.portfolioApp) {
+    window.portfolioApp = new PortfolioApp();
+  }
+}
+if (document.readyState !== 'loading') initPortfolioApp();
+else document.addEventListener('DOMContentLoaded', initPortfolioApp);

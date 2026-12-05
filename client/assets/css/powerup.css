@@ -1,0 +1,294 @@
+/* ===========================================
+   GEEOOH POWER-UP — ENTER ANOTHER REALITY
+   Fullscreen 3D Three.js Viewport + Accessible Fallback
+   =========================================== */
+
+#loadingScreen.powerup-screen {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  z-index: 100050 !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 1.5rem;
+  background: var(--bg-primary, #05070e);
+  color: var(--text-primary, #F9FAFB);
+  font-family: var(--font-sans, 'Inter', sans-serif);
+  clip-path: circle(150% at 50% 50%);
+  opacity: 1;
+  transition:
+    clip-path 0.75s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.55s ease;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+html[data-theme="light"] #loadingScreen.powerup-screen,
+body.light-theme #loadingScreen.powerup-screen {
+  background: var(--bg-primary, #f8fafc);
+  color: var(--text-primary, #0f172a);
+}
+
+#loadingScreen.powerup-screen.is-pulse {
+  transition:
+    clip-path 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.42s ease;
+}
+
+#loadingScreen.powerup-screen.stage-transition {
+  pointer-events: none;
+  clip-path: circle(0% at 50% 48%);
+  opacity: 0;
+}
+
+#loadingScreen.powerup-screen.has-webgl.stage-transition {
+  clip-path: none;
+  transform: scale(1.06);
+  opacity: 0;
+  transition:
+    opacity 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.65s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0.65s ease;
+}
+
+#loadingScreen.powerup-screen.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+body.boot-active .chat-widget {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* Fullscreen Three.js WebGL Mount Container */
+.powerup-webgl-host {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+  opacity: 1;
+  transition: opacity 0.4s ease;
+}
+
+.powerup-webgl-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+/* When WebGL is mounted, keep center 3D scene completely unobstructed */
+#loadingScreen.has-webgl .powerup-fallback-core,
+#loadingScreen.has-webgl .powerup-canvas,
+#loadingScreen.has-webgl .powerup-grid {
+  display: none !important;
+}
+
+/* Skip Button — Solid translucent surface (no backdrop-blur over WebGL) */
+.powerup-skip-btn {
+  position: fixed;
+  top: max(18px, env(safe-area-inset-top));
+  right: max(18px, env(safe-area-inset-right));
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(11, 15, 25, 0.82);
+  color: #F9FAFB;
+  font-family: var(--font-sans, 'Inter', sans-serif);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
+}
+
+html[data-theme="light"] .powerup-skip-btn,
+body.light-theme .powerup-skip-btn {
+  border-color: rgba(15, 23, 42, 0.18);
+  background: rgba(255, 255, 255, 0.88);
+  color: #0f172a;
+}
+
+.powerup-skip-btn:hover,
+.powerup-skip-btn:focus-visible {
+  border-color: var(--accent-primary, #FF6B00);
+  color: var(--accent-primary, #FF6B00);
+  transform: translateY(-1px);
+  outline: 2px solid var(--accent-primary, #FF6B00);
+  outline-offset: 2px;
+}
+
+.powerup-skip-key {
+  font-size: 0.68rem;
+  font-weight: 600;
+  opacity: 0.65;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+/* Accessible Keyboard Trigger for the 3D Core (visible on keyboard focus) */
+.powerup-awaken-a11y {
+  position: fixed;
+  bottom: max(58px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 10px 20px;
+  border-radius: 9999px;
+  border: 1px solid var(--accent-primary, #FF6B00);
+  background: rgba(11, 15, 25, 0.92);
+  color: #F9FAFB;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+}
+
+html[data-theme="light"] .powerup-awaken-a11y,
+body.light-theme .powerup-awaken-a11y {
+  background: rgba(255, 255, 255, 0.95);
+  color: #0f172a;
+}
+
+.powerup-awaken-a11y:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+  outline: 2px solid var(--accent-primary, #FF6B00);
+  outline-offset: 3px;
+}
+
+/* Subtle Unboxed Spatial Whisper (auto-fades on activation) */
+.powerup-whisper {
+  position: fixed;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  width: calc(100vw - 2rem);
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #cbd5e1);
+  opacity: 0.82;
+  pointer-events: none;
+  transition: opacity 0.45s ease, transform 0.45s ease;
+}
+
+#loadingScreen:not(.has-webgl) .powerup-whisper,
+.powerup-whisper.is-hidden {
+  opacity: 0;
+  transform: translateX(-50%) translateY(6px);
+}
+
+/* Canvas 2D / Reduced-Motion Fallback Styling */
+.powerup-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.powerup-grid {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(var(--border-color, rgba(255, 255, 255, 0.06)) 1px, transparent 1px),
+    linear-gradient(90deg, var(--border-color, rgba(255, 255, 255, 0.06)) 1px, transparent 1px);
+  background-size: 56px 56px;
+  opacity: 0.25;
+  mask-image: radial-gradient(circle at 50% 48%, black 15%, transparent 72%);
+  -webkit-mask-image: radial-gradient(circle at 50% 48%, black 15%, transparent 72%);
+}
+
+.powerup-fallback-core {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  max-width: min(620px, 94vw);
+  pointer-events: none;
+}
+
+.powerup-wordmark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.18rem, 0.8vw, 0.48rem);
+  margin: 0;
+  font-family: var(--font-display, 'Space Grotesk', sans-serif);
+  font-size: clamp(2.1rem, 7vw, 4.35rem);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  color: var(--text-primary, #F9FAFB);
+}
+
+.powerup-letter {
+  display: inline-block;
+}
+
+.powerup-letter:first-child,
+.powerup-letter:last-child {
+  color: var(--accent-primary, #FF6B00);
+}
+
+.powerup-tagline {
+  margin-top: 0.75rem;
+  font-family: 'Fraunces', Georgia, serif;
+  font-style: italic;
+  font-size: clamp(0.95rem, 2.2vw, 1.18rem);
+  color: var(--text-secondary, #9CA3AF);
+}
+
+.powerup-status-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .powerup-skip-key {
+    display: none;
+  }
+
+  .powerup-whisper {
+    font-size: 0.65rem;
+    letter-spacing: 0.07em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #loadingScreen.powerup-screen {
+    transition-duration: 0.15s !important;
+  }
+}

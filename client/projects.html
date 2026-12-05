@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Projects · GEEOOH Portfolio</title>
+  <meta name="description" content="Explore full-stack applications, real-time systems, and engineering case studies built by Ganiyu Usman (GEEOOH)." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://geeooh.dev/projects" />
+  <meta property="og:title" content="Projects · GEEOOH Portfolio" />
+  <meta property="og:description" content="Explore full-stack applications, real-time systems, and engineering case studies built by Ganiyu Usman (GEEOOH)." />
+  <meta property="og:image" content="/og-image/site.svg" />
+  <meta property="twitter:card" content="summary_large_image" />
+  <meta property="twitter:title" content="Projects · GEEOOH Portfolio" />
+  <meta property="twitter:description" content="Explore full-stack applications, real-time systems, and engineering case studies built by Ganiyu Usman (GEEOOH)." />
+  <meta property="twitter:image" content="/og-image/site.svg" />
+  <link rel="canonical" href="https://geeooh.dev/projects" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='45' fill='%232b2536'/%3E%3Ctext x='50' y='70' font-size='70' text-anchor='middle' fill='%23e3dddc' font-family='Arial'%3EG%3C/text%3E%3C/svg%3E" />
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+  <script>
+    (function () {
+      try {
+        var validAccents = ['orange', 'blue', 'purple', 'emerald', 'rose', 'cyan'];
+        var mode = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || 'dark';
+        if (mode !== 'light' && mode !== 'dark') mode = 'dark';
+        var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || 'orange';
+        if (accent === 'green') accent = 'emerald';
+        if (validAccents.indexOf(accent) === -1) accent = 'orange';
+        var root = document.documentElement;
+        root.setAttribute('data-theme', mode);
+        root.setAttribute('data-accent', accent);
+        root.classList.add(mode === 'dark' ? 'dark-theme' : 'light-theme', 'accent-' + accent);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/css/main.css" />
+  <link rel="stylesheet" href="/assets/css/theme.css" />
+  <link rel="stylesheet" href="/assets/css/blog.css" />
+  <link rel="stylesheet" href="/assets/css/projects.css" />
+  <link rel="stylesheet" href="/assets/css/chat.css" />
+</head>
+<body>
+  <div class="scroll-progress" id="scrollProgress"></div>
+
+  <header class="header" id="header">
+    <div class="header-container">
+      <div class="logo">
+        <a href="/index.html?skipboot=true" class="logo-icon-link" aria-hidden="true" tabindex="-1">
+          <svg class="logo-mark" viewBox="0 0 40 40" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="geeoohLogoGrad" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#3B82F6"/>
+                <stop offset="50%" stop-color="#8B5CF6"/>
+                <stop offset="100%" stop-color="#06B6D4"/>
+              </linearGradient>
+            </defs>
+            <rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="#0B1021" stroke="url(#geeoohLogoGrad)" stroke-width="2"/>
+            <path d="M27 14.5C25.2 12.6 22.8 11.5 20 11.5C14.75 11.5 10.5 15.53 10.5 20.5C10.5 25.47 14.75 29.5 20 29.5C24.85 29.5 28.65 26.2 29.35 21.5H20.5V18.2H32.5V20.5C32.5 27.4 26.9 32.5 20 32.5C13.1 32.5 7.5 27.13 7.5 20.5C7.5 13.87 13.1 8.5 20 8.5C23.8 8.5 27.15 10.05 29.4 12.65L27 14.5Z" fill="url(#geeoohLogoGrad)"/>
+          </svg>
+        </a>
+        <div class="logo-text-group">
+          <a href="/index.html?skipboot=true" class="logo-text">GEEOOH</a>
+          <span class="logo-subtext">BUILT DIFFERENT</span>
+        </div>
+      </div>
+      <button class="hamburger" id="hamburgerBtn" aria-label="Menu" aria-expanded="false">
+        <span></span><span></span><span></span>
+      </button>
+      <nav class="navigation" id="navbar">
+        <ul>
+          <li><a href="/index.html?skipboot=true#home" class="nav-link">Home</a></li>
+          <li><a href="/index.html?skipboot=true#about" class="nav-link">About</a></li>
+          <li><a href="/projects.html" class="nav-link active">Projects</a></li>
+          <li><a href="/index.html?skipboot=true#skills" class="nav-link">Skills</a></li>
+          <li><a href="/index.html?skipboot=true#experience" class="nav-link">Experience</a></li>
+          <li><a href="/index.html?skipboot=true#testimonials" class="nav-link">Testimonials</a></li>
+          <li><a href="/blog.html" class="nav-link">Blog</a></li>
+          <li><a href="/index.html?skipboot=true#contact" class="nav-link">Contact</a></li>
+        </ul>
+      </nav>
+      <div class="header-actions">
+        <div class="accent-palette-bar" id="accentPaletteBar" data-accent-bar role="radiogroup" aria-label="Color Theme">
+          <button class="accent-swatch swatch-orange active" data-accent="orange" title="Brand Orange (#FF6B00)" aria-label="Orange theme"></button>
+          <button class="accent-swatch swatch-blue" data-accent="blue" title="Sapphire Blue (#3B82F6)" aria-label="Blue theme"></button>
+          <button class="accent-swatch swatch-purple" data-accent="purple" title="Royal Purple (#8B5CF6)" aria-label="Purple theme"></button>
+          <button class="accent-swatch swatch-emerald" data-accent="emerald" title="Emerald Green (#10B981)" aria-label="Emerald theme"></button>
+          <button class="accent-swatch swatch-rose" data-accent="rose" title="Vivid Rose (#F43F5E)" aria-label="Rose theme"></button>
+          <button class="accent-swatch swatch-cyan" data-accent="cyan" title="Electric Cyan (#06B6D4)" aria-label="Cyan theme"></button>
+        </div>
+        <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
+          <span class="material-symbols-outlined theme-icon light-icon">light_mode</span>
+          <span class="material-symbols-outlined theme-icon dark-icon">dark_mode</span>
+        </button>
+        <button class="cmd-btn" id="cmdBtn" aria-label="Command palette" title="Press Ctrl+K">
+          <span class="material-symbols-outlined">more_horiz</span>
+        </button>
+      </div>
+    </div>
+    <div class="menu-overlay" id="overlay"></div>
+  </header>
+
+  <main class="blog-page">
+    <section class="projects-catalog-hero">
+      <div class="blog-hero-content">
+        <span class="blog-eyebrow">SELECTED ENGINEERING</span>
+        <h1 class="blog-hero-title">Projects &amp; Case Studies</h1>
+        <p class="blog-hero-subtitle">Full-stack products, real-time architecture, and interactive interfaces crafted with precision.</p>
+
+        <div class="projects-catalog-controls">
+          <div class="blog-search">
+            <span class="material-symbols-outlined search-icon">search</span>
+            <input type="search" id="projectSearchInput" class="blog-search-input" placeholder="Search projects, technologies, or keywords..." />
+          </div>
+          <div class="blog-filters" id="projectCategoryFilters" role="tablist" aria-label="Filter by category">
+            <button type="button" class="filter-pill active" data-category="all">All</button>
+            <button type="button" class="filter-pill" data-category="fullstack">Fullstack</button>
+            <button type="button" class="filter-pill" data-category="frontend">Frontend</button>
+            <button type="button" class="filter-pill" data-category="backend">Backend</button>
+            <button type="button" class="filter-pill" data-category="ai">AI &amp; Tools</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="projects-catalog-inner">
+      <div id="projectsLoading" class="blog-skeleton-grid" aria-live="polite">
+        <div class="blog-skeleton-card"><div class="skeleton-image"></div><div class="skeleton-body"><div class="skeleton-line short"></div><div class="skeleton-line long"></div><div class="skeleton-line medium"></div></div></div>
+        <div class="blog-skeleton-card"><div class="skeleton-image"></div><div class="skeleton-body"><div class="skeleton-line short"></div><div class="skeleton-line long"></div><div class="skeleton-line medium"></div></div></div>
+        <div class="blog-skeleton-card"><div class="skeleton-image"></div><div class="skeleton-body"><div class="skeleton-line short"></div><div class="skeleton-line long"></div><div class="skeleton-line medium"></div></div></div>
+      </div>
+
+      <div id="projectsEmpty" class="blog-status" style="display:none;">
+        <span class="material-symbols-outlined blog-status-icon">deployed_code</span>
+        <h3>No matching projects</h3>
+        <p>Try clearing your search filter or exploring a different category.</p>
+        <button type="button" class="btn btn-outline" id="resetProjectFiltersBtn">Reset Filters</button>
+      </div>
+
+      <div id="projectsCatalogGrid" class="projects-catalog-grid"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <h3>GEEOOH</h3>
+          <p>Building premium digital experiences</p>
+        </div>
+        <div class="footer-links">
+          <h4>Quick Links</h4>
+          <a href="/index.html?skipboot=true#home">Home</a>
+          <a href="/index.html?skipboot=true#about">About</a>
+          <a href="/projects.html">Projects</a>
+          <a href="/blog.html">Blog</a>
+          <a href="/index.html?skipboot=true#contact">Contact</a>
+        </div>
+        <div class="footer-social">
+          <h4>Connect</h4>
+          <div class="footer-social-icons">
+            <a href="https://github.com/geeooh25" target="_blank" rel="noopener">GitHub</a>
+            <a href="https://linkedin.com/in/geeooh" target="_blank" rel="noopener">LinkedIn</a>
+            <a href="https://twitter.com/geeooh_dev" target="_blank" rel="noopener">X</a>
+          </div>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <p>© 2026 Ganiyu Usman — Fullstack Portfolio. All rights reserved.</p>
+        <p class="footer-tagline">Built with ❤️ and lots of ☕</p>
+      </div>
+    </div>
+  </footer>
+
+  <div class="chat-widget" id="chatWidget">
+    <button class="chat-toggle" id="chatToggle" aria-label="Open Chat">
+      <svg class="chat-icon" viewBox="0 0 24 24" width="24" height="24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+      <span class="chat-badge" id="chatBadge" style="display:none">0</span>
+    </button>
+    <div class="chat-window" id="chatWindow">
+      <div class="chat-header">
+        <div class="chat-header-info">
+          <div class="chat-avatar">G</div>
+          <div><h4>Chat with Ganiyu</h4><span class="chat-status online">Online</span></div>
+        </div>
+        <button class="chat-close" id="chatClose">×</button>
+      </div>
+      <div class="chat-messages" id="chatMessages">
+        <div class="chat-message admin"><div class="message-content">Hi! I'm Ganiyu's virtual assistant. How can I help you today?</div></div>
+      </div>
+      <div class="chat-input">
+        <input type="text" id="chatInput" placeholder="Type your message..." />
+        <button id="chatSend"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" stroke="currentColor" stroke-width="2" fill="none"/></svg></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="command-palette" id="commandPalette">
+    <div class="command-palette-overlay"></div>
+    <div class="command-palette-content">
+      <div class="command-input-wrapper">
+        <svg viewBox="0 0 24 24" width="20" height="20"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+        <input type="text" id="commandInput" placeholder="Type a command..." />
+        <kbd>Esc</kbd>
+      </div>
+      <div class="command-results" id="commandResults"></div>
+    </div>
+  </div>
+
+  <div class="pd-copy-toast" id="pdCopyToast">Link copied to clipboard</div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/theme.js"></script>
+  <script src="/assets/js/chat-markdown.js"></script>
+  <script src="/assets/js/chat-widget.js"></script>
+  <script src="/assets/js/projects-list.js"></script>
+</body>
+</html>

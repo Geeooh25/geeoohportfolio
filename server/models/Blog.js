@@ -1,102 +1,38 @@
-const mongoose = require('mongoose');
+let mongoose;
+try {
+  mongoose = require('mongoose');
+} catch (_) {
+  mongoose = null;
+}
 
-const commentSchema = new mongoose.Schema({
-  name: { type: String, required: true },
-  email: { type: String, required: true },
-  content: { type: String, required: true },
-  approved: { type: Boolean, default: false },
-  createdAt: { type: Date, default: Date.now }
-});
+if (!mongoose) {
+  module.exports = null;
+} else {
+  const blogSchema = new mongoose.Schema(
+    {
+      title: { type: String, required: true, trim: true },
+      slug: { type: String, trim: true, index: true },
+      excerpt: { type: String, default: '' },
+      content: { type: String, default: '' },
+      category: { type: String, default: 'engineering' },
+      tags: [String],
+      coverImage: { type: String, default: '' },
+      readTime: { type: Number, default: 2 },
+      author: mongoose.Schema.Types.Mixed,
+      status: { type: String, default: 'published' },
+      published: { type: Boolean, default: true },
+      featured: { type: Boolean, default: false },
+      views: { type: Number, default: 0 },
+      likes: { type: Number, default: 0 },
+      comments: [mongoose.Schema.Types.Mixed],
+      publishedAt: Date
+    },
+    {
+      timestamps: true,
+      strict: false,
+      collection: 'blogs'
+    }
+  );
 
-const mediaSchema = new mongoose.Schema({
-  url: { type: String, required: true },
-  type: { 
-    type: String, 
-    enum: ['image', 'video'], 
-    default: 'image' 
-  },
-  caption: String,
-  isHero: { type: Boolean, default: false },
-  fit: {
-    type: String,
-    enum: ['cover', 'contain', 'fill', 'none'],
-    default: 'cover'
-  },
-  videoPlatform: {
-    type: String,
-    enum: ['youtube', 'vimeo', 'direct', 'none'],
-    default: 'none'
-  },
-  videoId: String,
-  order: { type: Number, default: 0 }
-});
-
-const blogSchema = new mongoose.Schema({
-  title: {
-    type: String,
-    required: [true, 'Title is required'],
-    trim: true,
-    maxlength: [200, 'Title cannot exceed 200 characters']
-  },
-  slug: {
-    type: String,
-    unique: true,
-    sparse: true
-  },
-  subtitle: {
-    type: String,
-    maxlength: [300, 'Subtitle cannot exceed 300 characters']
-  },
-  excerpt: {
-    type: String,
-    maxlength: [300, 'Excerpt cannot exceed 300 characters'],
-    default: ''
-  },
-  content: {
-    type: String,
-    required: [true, 'Content is required']
-  },
-  media: [mediaSchema],
-  category: {
-    type: String,
-    required: [true, 'Category is required'],
-    default: 'Other',
-    enum: ['Frontend', 'Backend', 'Database', 'DevOps', 'JavaScript', 'Tutorial', 'Career', 'Other']
-  },
-  tags: [{
-    type: String,
-    trim: true
-  }],
-  status: {
-    type: String,
-    enum: ['draft', 'published', 'archived'],
-    default: 'draft'
-  },
-  featured: {
-    type: Boolean,
-    default: false
-  },
-  readTime: {
-    type: Number,
-    default: 5
-  },
-  views: {
-    type: Number,
-    default: 0
-  },
-  likes: {
-    type: Number,
-    default: 0
-  },
-  comments: [commentSchema],
-  author: {
-    type: mongoose.Schema.Types.ObjectId,
-    ref: 'User',
-    required: true
-  },
-  publishedAt: Date
-}, {
-  timestamps: true
-});
-
-module.exports = mongoose.model('Blog', blogSchema);
+  module.exports = mongoose.models.Blog || mongoose.model('Blog', blogSchema);
+}

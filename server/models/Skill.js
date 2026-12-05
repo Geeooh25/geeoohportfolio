@@ -1,35 +1,31 @@
-const mongoose = require('mongoose');
+let mongoose;
+try {
+  mongoose = require('mongoose');
+} catch (_) {
+  mongoose = null;
+}
 
-const skillSchema = new mongoose.Schema({
-  name: {
-    type: String,
-    required: true,
-    trim: true
-  },
-  category: {
-    type: String,
-    enum: ['frontend', 'backend', 'database', 'fullstack', 'devops', 'tools', 'other'],
-    required: true
-  },
-  level: {
-    type: Number,
-    min: 0,
-    max: 100,
-    default: 80,
-    required: true
-  },
-  icon: String,
-  color: String,
-  featured: {
-    type: Boolean,
-    default: false
-  },
-  order: {
-    type: Number,
-    default: 0
-  }
-}, {
-  timestamps: true
-});
+if (!mongoose) {
+  module.exports = null;
+} else {
+  const skillSchema = new mongoose.Schema(
+    {
+      name: { type: String, trim: true },
+      title: { type: String, trim: true },
+      level: { type: Number, default: 80 },
+      proficiency: { type: Number },
+      category: { type: String, default: 'frontend' },
+      icon: { type: String, default: 'code' },
+      order: { type: Number, default: 0 },
+      visible: { type: Boolean, default: true },
+      published: { type: Boolean, default: true }
+    },
+    {
+      timestamps: true,
+      strict: false,
+      collection: 'skills'
+    }
+  );
 
-module.exports = mongoose.model('Skill', skillSchema);
+  module.exports = mongoose.models.Skill || mongoose.model('Skill', skillSchema);
+}

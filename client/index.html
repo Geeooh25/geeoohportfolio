@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Ganiyu Usman · Fullstack Developer Portfolio</title>
   
   <!-- SEO Meta Tags -->
@@ -28,80 +28,87 @@
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='45' fill='%232b2536'/%3E%3Ctext x='50' y='70' font-size='70' text-anchor='middle' fill='%23e3dddc' font-family='Arial'%3EG%3C/text%3E%3C/svg%3E" />
   
   <!-- Fonts -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+  <script>
+    (function () {
+      try {
+        var validAccents = ['orange', 'blue', 'purple', 'emerald', 'rose', 'cyan'];
+        var mode = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || 'dark';
+        if (mode !== 'light' && mode !== 'dark') mode = 'dark';
+        var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || 'orange';
+        if (accent === 'green') accent = 'emerald';
+        if (validAccents.indexOf(accent) === -1) accent = 'orange';
+        var root = document.documentElement;
+        root.setAttribute('data-theme', mode);
+        root.setAttribute('data-accent', accent);
+        root.classList.add(mode === 'dark' ? 'dark-theme' : 'light-theme', 'accent-' + accent);
+        var params = new URLSearchParams(window.location.search);
+        var h = window.location.hash || '';
+        if (params.get('skipboot') === 'true' || params.get('skipBoot') === '1' || (h && h !== '#' && h !== '#home')) {
+          root.classList.add('geeooh-skip-boot');
+        }
+      } catch (e) {}
+    })();
+  </script>
   <!-- Styles -->
   <link rel="stylesheet" href="./assets/css/main.css" />
+  <link rel="stylesheet" href="./assets/css/powerup.css" />
   <link rel="stylesheet" href="./assets/css/theme.css" />
+  <link rel="stylesheet" href="./assets/css/identity-reveal.css" />
   <link rel="stylesheet" href="./assets/css/animations.css" />
   <link rel="stylesheet" href="./assets/css/3d-effects.css" />
   <link rel="stylesheet" href="./assets/css/chat.css" />
-
   <link rel="stylesheet" href="./assets/css/experience.css" />
   <link rel="stylesheet" href="./assets/css/testimonials.css" />
-   <script>
-  // Prevent the white flash of unstyled content (FOUC)
-  (function() {
-    var theme = localStorage.getItem('portfolio_theme');
-    if (!theme) {
-      theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    }
-    if (theme === 'dark') {
-      document.documentElement.setAttribute('data-theme', 'dark');
-      document.documentElement.classList.add('dark-theme');
-    } else {
-      document.documentElement.setAttribute('data-theme', 'light');
-      document.documentElement.classList.add('light-theme');
-    }
-  })();
-</script>
+  <link rel="stylesheet" href="./assets/css/blog.css" />
 </head>
 <body>
 
   <!-- Scroll Progress Bar -->
   <div class="scroll-progress" id="scrollProgress"></div>
 
- <!-- BOOT SCREEN - GEEOOH OS AWAKENING -->
-<div class="boot-screen" id="loadingScreen">
-  <div class="boot-scanlines"></div>
-  <div class="boot-glow" id="bootGlow"></div>
-  <div class="boot-particles" id="bootParticles"></div>
-  
-  <div class="terminal-window" id="terminalWindow">
-    <div class="terminal-header">
-      <div class="terminal-dots">
-        <span class="dot red"></span>
-        <span class="dot yellow"></span>
-        <span class="dot green"></span>
-      </div>
-      <div class="terminal-title">GEEOOH_OS — SYSTEM AWAKENING</div>
-      <div class="terminal-actions">□ ×</div>
+  <!-- POWER-UP SCREEN - GEEOOH ENTER ANOTHER REALITY -->
+  <div class="boot-screen powerup-screen" id="loadingScreen" role="dialog" aria-modal="true" aria-label="GEEOOH — Enter Another Reality">
+    <div class="powerup-webgl-host" id="powerupWebglHost"></div>
+    <canvas class="powerup-canvas" id="powerupCanvas" aria-hidden="true"></canvas>
+    <div class="powerup-grid" aria-hidden="true"></div>
+    <button type="button" class="powerup-skip-btn" id="powerupSkipBtn" aria-label="Skip introduction">
+      <span>Skip</span>
+      <span class="powerup-skip-key" aria-hidden="true">Esc</span>
+    </button>
+    <div class="powerup-fallback-core">
+      <h1 class="powerup-wordmark" aria-label="GEEOOH">
+        <span class="powerup-letter">G</span><span class="powerup-letter">E</span><span class="powerup-letter">E</span><span class="powerup-letter">O</span><span class="powerup-letter">O</span><span class="powerup-letter">H</span>
+      </h1>
+      <p class="powerup-tagline">Building Beyond Limits</p>
     </div>
-    <div class="terminal-body" id="terminalBody"></div>
+    <button type="button" class="powerup-awaken-a11y" id="powerupAwakenTrigger">Awaken the Artifact</button>
+    <div class="powerup-whisper" id="powerupWhisper" aria-hidden="true">Drag to explore · Hold or tap the artifact to awaken</div>
+    <div class="powerup-status-sr" id="powerupStatus" aria-live="polite">Entering the GEEOOH Sanctum…</div>
   </div>
-  
-  <div class="boot-progress-container">
-    <div class="boot-progress-bar">
-      <div class="boot-progress-fill" id="bootProgressFill"></div>
-    </div>
-    <div class="boot-progress-info">
-      <span id="bootStatus">Awakening...</span>
-      <span id="bootPercent">0%</span>
-    </div>
-  </div>
-  
-  <div class="boot-hint" id="bootHint">click anywhere to skip</div>
-</div>
 
 
   <!-- HEADER -->
   <header class="header" id="header">
     <div class="header-container">
       <div class="logo">
-        <img src="./assets/images/logo.png" alt=""> 
+        <a href="#home" class="logo-icon-link" aria-hidden="true" tabindex="-1">
+          <svg class="logo-mark" viewBox="0 0 40 40" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="geeoohLogoGrad" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#3B82F6"/>
+                <stop offset="50%" stop-color="#8B5CF6"/>
+                <stop offset="100%" stop-color="#06B6D4"/>
+              </linearGradient>
+            </defs>
+            <rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="#0B1021" stroke="url(#geeoohLogoGrad)" stroke-width="2"/>
+            <path d="M27 14.5C25.2 12.6 22.8 11.5 20 11.5C14.75 11.5 10.5 15.53 10.5 20.5C10.5 25.47 14.75 29.5 20 29.5C24.85 29.5 28.65 26.2 29.35 21.5H20.5V18.2H32.5V20.5C32.5 27.4 26.9 32.5 20 32.5C13.1 32.5 7.5 27.13 7.5 20.5C7.5 13.87 13.1 8.5 20 8.5C23.8 8.5 27.15 10.05 29.4 12.65L27 14.5Z" fill="url(#geeoohLogoGrad)"/>
+          </svg>
+        </a>
         <div class="logo-text-group">
-        <a href="#home" class="logo-text">GEEOOH</a>
-        <span class="logo-subtext">BUILT DIFFERENT</span>
+          <a href="#home" class="logo-text">GEEOOH</a>
+          <span class="logo-subtext">BUILT DIFFERENT</span>
         </div>
       </div>
       
@@ -125,16 +132,24 @@
       </nav>
       
       <div class="header-actions">
+        <!-- Accent Palette Bar -->
+        <div class="accent-palette-bar" id="accentPaletteBar" role="radiogroup" aria-label="Color Theme">
+          <button class="accent-swatch swatch-orange active" data-accent="orange" title="Brand Orange (#FF6B00)" aria-label="Orange theme"></button>
+          <button class="accent-swatch swatch-blue" data-accent="blue" title="Sapphire Blue (#3B82F6)" aria-label="Blue theme"></button>
+          <button class="accent-swatch swatch-purple" data-accent="purple" title="Royal Purple (#8B5CF6)" aria-label="Purple theme"></button>
+          <button class="accent-swatch swatch-emerald" data-accent="emerald" title="Emerald Green (#10B981)" aria-label="Emerald theme"></button>
+          <button class="accent-swatch swatch-rose" data-accent="rose" title="Vivid Rose (#F43F5E)" aria-label="Rose theme"></button>
+          <button class="accent-swatch swatch-cyan" data-accent="cyan" title="Electric Cyan (#06B6D4)" aria-label="Cyan theme"></button>
+        </div>
+
         <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
-  <span class="material-symbols-outlined theme-icon light-icon">light_mode</span>
-  <span class="material-symbols-outlined theme-icon dark-icon">dark_mode</span>
-</button>
+          <span class="material-symbols-outlined theme-icon light-icon">light_mode</span>
+          <span class="material-symbols-outlined theme-icon dark-icon">dark_mode</span>
+        </button>
         
         <!-- Command Palette Button -->
         <button class="cmd-btn" id="cmdBtn" aria-label="Command palette" title="Press Ctrl+K">
-        <span class="material-symbols-outlined">
-more_horiz
-</span>
+          <span class="material-symbols-outlined">more_horiz</span>
         </button>
       </div>
     </div>
@@ -150,36 +165,110 @@ more_horiz
     <div class="gradient-sphere sphere-2"></div>
     <div class="gradient-sphere sphere-3"></div>
     <div class="grid-pattern"></div>
+    <canvas class="id-space-canvas" id="idSpaceCanvas" aria-hidden="true"></canvas>
   </div>
   
   <div class="container">
     <div class="hero-content">
-      
-     <!-- Profile Image with 3D effect -->
-<div class="profile-wrapper" data-tilt data-tilt-max="10" data-tilt-speed="400">
-  <div class="profile-ring"></div>
-  <div class="profile-image-container">
-    <img src="./assets/images/ganiyu usman.png" alt="Ganiyu Usman" class="profile-image" />
-  </div>
-  <div class="profile-glow"></div>
-</div>
-      
+
+      <!-- Profile Portrait + GEEOOH THE UNKNOWN Discovery Ring -->
+      <div class="id-orbit-stage" id="idOrbitStage">
+        <!-- Dedicated Space Top Bar (visible when Orbit is open) -->
+        <div class="id-space-bar" id="idSpaceBar" aria-hidden="true">
+          <div class="id-space-crumb">
+            <span class="id-space-brand">GEEOOH</span>
+            <span aria-hidden="true">·</span>
+            <span class="id-space-subtitle">THE UNKNOWN</span>
+          </div>
+          <div class="id-space-actions">
+            <div class="id-tracker" id="idTracker" aria-live="polite" title="Unique discoveries explored">
+              <div class="id-tracker-pips" id="idTrackerPips" aria-hidden="true"></div>
+              <span class="id-space-counter" id="idSpaceCounter">00 / 05 DISCOVERED</span>
+            </div>
+            <button type="button" class="id-space-exit" id="idOrbitClose" aria-label="Close The Unknown and return to hero">
+              <span class="material-symbols-outlined" aria-hidden="true">close</span>
+              <span>Close</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="id-space-body">
+          <div class="id-constellation" id="idConstellation">
+            <div class="id-wrapper profile-wrapper" id="idWrapper">
+              <div class="id-ambient" id="idAmbient"></div>
+              <div class="id-ring profile-ring" id="idRing"></div>
+              <div class="id-orbit-track" id="idOrbitTrack" aria-hidden="true"></div>
+
+              <!-- Constellation SVG lines connecting central portrait & discovered objects -->
+              <svg class="id-constellation-svg" id="idConstellationSvg" viewBox="-220 -220 440 440" aria-hidden="true"></svg>
+
+              <button type="button" class="id-photo profile-image-container" id="idPhoto" aria-expanded="false" aria-controls="idOrbitPanel" aria-label="Enter GEEOOH The Unknown interactive discovery ring">
+                <img src="./assets/images/ganiyu usman.png" alt="Ganiyu Usman" class="profile-image" />
+                <span class="id-photo-overlay" aria-hidden="true">
+                  <span class="material-symbols-outlined">explore</span>
+                  <span id="idPhotoLabel">Enter The Unknown</span>
+                </span>
+              </button>
+
+              <div class="id-reveal" id="idReveal" aria-hidden="true">
+                <div class="id-orbit-nodes" id="idOrbitNodes" role="tablist" aria-label="GEEOOH The Unknown Discoveries">
+                  <button type="button" class="id-orbit-node" data-node="anomaly" role="tab" aria-selected="false" style="--node-angle: -90deg;" aria-label="Discovery 01">
+                    <span class="id-node-glyph" aria-hidden="true">◇</span>
+                    <span class="id-node-label" data-mystery="01 · ?">01 · ?</span>
+                  </button>
+                  <button type="button" class="id-orbit-node" data-node="archive" role="tab" aria-selected="false" style="--node-angle: -18deg;" aria-label="Discovery 02">
+                    <span class="id-node-glyph" aria-hidden="true">▣</span>
+                    <span class="id-node-label" data-mystery="02 · ?">02 · ?</span>
+                  </button>
+                  <button type="button" class="id-orbit-node" data-node="lab" role="tab" aria-selected="false" style="--node-angle: 54deg;" aria-label="Discovery 03">
+                    <span class="id-node-glyph" aria-hidden="true">△</span>
+                    <span class="id-node-label" data-mystery="03 · ?">03 · ?</span>
+                  </button>
+                  <button type="button" class="id-orbit-node" data-node="frequency" role="tab" aria-selected="false" style="--node-angle: 126deg;" aria-label="Discovery 04">
+                    <span class="id-node-glyph" aria-hidden="true">∿</span>
+                    <span class="id-node-label" data-mystery="04 · ?">04 · ?</span>
+                  </button>
+                  <button type="button" class="id-orbit-node" data-node="beyond" role="tab" aria-selected="false" style="--node-angle: 198deg;" aria-label="Discovery 05">
+                    <span class="id-node-glyph" aria-hidden="true">◎</span>
+                    <span class="id-node-label" data-mystery="05 · ?">05 · ?</span>
+                  </button>
+                  <button type="button" class="id-orbit-node id-secret-node" data-node="unknown" role="tab" aria-selected="false" style="--node-angle: -144deg;" aria-label="Secret Discovery: The Unknown Within" hidden>
+                    <span class="id-node-glyph" aria-hidden="true">✦</span>
+                    <span class="id-node-label">The Unknown Within</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="profile-glow"></div>
+            </div>
+
+            <button type="button" class="id-hint" id="idHint">
+              <span class="id-hint-dot" aria-hidden="true"></span>
+              <span id="idHintText">Tap portrait · Enter The Unknown</span>
+            </button>
+          </div>
+
+          <!-- Dedicated Interactive Experience Viewport -->
+          <aside class="id-orbit-panel" id="idOrbitPanel" aria-hidden="true" aria-live="polite"></aside>
+        </div>
+      </div>
+
       <!-- Hero Text -->
       <div class="hero-text">
         <div class="hero-badge">
           <span class="badge-dot"></span>
           Available for Projects
         </div>
-        
+
         <h1 class="hero-title">
           <span class="title-line">Ganiyu Usman</span>
           <span class="title-highlight">Fullstack Developer</span>
         </h1>
-        
+
         <p class="hero-description" id="heroDescription">
           Building Scalable Applications, Real-Time Systems, and Premium Digital Experiences
         </p>
-        
+
         <!-- CTA Buttons -->
         <div class="hero-cta">
           <a href="#projects" class="btn btn-primary">
@@ -192,7 +281,7 @@ more_horiz
             <span>Contact Me</span>
           </a>
         </div>
-        
+
         <!-- Social Links -->
         <div class="social-links">
           <a href="https://github.com/geeooh25" target="_blank" rel="noopener" class="social-link" data-tooltip="GitHub">
@@ -205,7 +294,7 @@ more_horiz
             <svg viewBox="0 0 24 24" width="22" height="22"><path d="M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.827 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-7.496 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z"/></svg>
           </a>
         </div>
-        
+
         <!-- Email Badge -->
         <div class="email-badge">
           <a href="mailto:ganiyuusman43@gmail.com">
@@ -214,13 +303,8 @@ more_horiz
           </a>
         </div>
       </div>
-      
+
     </div>
-    
-   <div class="geeooh-os" id="geeoohOs"></div>
-    
-    <!-- Stats Cards -->
-    <div class="stats-grid" id="statsGrid"></div>
   </div>
 </section>
 
@@ -322,9 +406,12 @@ more_horiz
       </div>
     </div>
     
-    <div style="text-align:center; margin-top: 3rem;">
-      <a href="https://github.com/geeooh25?tab=repositories" target="_blank" rel="noopener" class="btn btn-outline">
-        Explore the full archive →
+    <div style="display:flex;justify-content:center;gap:14px;flex-wrap:wrap;margin-top:3rem;">
+      <a href="/projects.html" class="btn btn-primary">
+        <span>Explore All Projects →</span>
+      </a>
+      <a href="https://github.com/geeooh25?tab=repositories" target="_blank" rel="noopener noreferrer" class="btn btn-outline">
+        GitHub Repositories ↗
       </a>
     </div>
   </div>
@@ -420,12 +507,28 @@ more_horiz
   <div class="container" style="position:relative;z-index:1;">
     <div class="tm-header">
       <div class="tm-eyebrow">Client Stories</div>
-      <h2 class="tm-headline">Trusted by <em style="font-style:normal;">Innovators</em></h2>
+      <h2 class="tm-headline">Trusted by <em>Innovators</em></h2>
       <p class="tm-subtitle">Real impact, real results, real partnerships</p>
     </div>
 
     <div class="tm-hero" id="tmHero"></div>
     <div class="tm-floating" id="tmFloating"></div>
+  </div>
+</section>
+
+<!-- JOURNAL & ENGINEERING NOTES -->
+<section id="blog" class="section section-alt">
+  <div class="container">
+    <h2 class="section-title">Journal &amp; Engineering Notes</h2>
+    <p class="home-blog-subtitle">Deep dives on real-time architecture, debugging craft, and the tiny details that shape how software feels.</p>
+    <div class="home-blog-grid" id="homeBlogGrid">
+      <!-- Populated dynamically by main.js -->
+    </div>
+    <div class="home-blog-cta">
+      <a href="/blog.html" class="btn btn-primary">
+        <span>Read All Articles →</span>
+      </a>
+    </div>
   </div>
 </section>
    
@@ -476,46 +579,144 @@ more_horiz
         </div>
       </div>
     </div>
-   <!-- CONTACT SECTION -->
-<section id="contact" class="section">
-  <div class="container">
-    <h2 class="section-title">Let's Work Together</h2>
-    <div class="contact-grid">
-      
-      <!-- Left Side: Live Chat CTA -->
-      <div class="contact-form-wrapper">
-        <div class="contact-live-chat-card">
-          <div class="chat-icon-wrapper">
-            <span class="material-symbols-outlined">forum</span>
-          </div>
-          <h3>Prefer a quick chat?</h3>
-          <p>Skip the form. Click below to start a real-time conversation with me right now.</p>
-          <button onclick="window.chatWidget.openChat()" class="btn btn-primary chat-trigger-btn">
-            <span class="material-symbols-outlined">chat_bubble</span>
-            Start Live Chat
-          </button>
+    <!-- CONTACT SECTION -->
+     <section id="contact" class="section">
+      <div class="container">
+        <div class="contact-header-block">
+          <span class="contact-eyebrow">CONNECTION_PROTOCOL // 01</span>
+          <h2 class="section-title contact-heading">LET'S WORK TOGETHER</h2>
+          <p class="contact-lead">Have an idea, project, or problem? Let's connect and turn your vision into something amazing.</p>
         </div>
-      </div>
-      
-      <!-- Right Side: Contact Info -->
-      <div class="contact-info-side">
-        <h3>Get In Touch</h3>
-        <div class="contact-detail">
-          <svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z" fill="currentColor"/></svg>
-          <a href="mailto:ganiyuusman43@gmail.com">ganiyuusman43@gmail.com</a>
-        </div>
-        <div class="contact-detail">
-          <svg viewBox="0 0 24 24" width="20" height="20"><path d="M6.62 10.79a15.053 15.053 0 006.59 6.59l2.2-2.2a1.003 1.003 0 011.01-.24c1.12.37 2.33.57 3.58.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.46.57 3.58.1.34.02.71-.24 1.01l-2.2 2.2z" fill="currentColor"/></svg>
-          <span>+234 903 659 6606</span>
-        </div>
-        <a href="./assets/documents/resume.pdf" class="btn btn-outline resume-btn" download>
-          📄 Download Resume (PDF)
-        </a>
-      </div>
 
-    </div>
-  </div>
-</section>
+        <div class="contact-grid">
+          <div class="contact-form-wrapper">
+            <div class="contact-card-head">
+              <h3>Send a Direct Inquiry</h3>
+              <p>Saved directly to GEEOOH's inbox for follow-up.</p>
+            </div>
+            <form id="contactForm" class="contact-form" novalidate>
+              <div class="contact-form-row">
+                <div class="form-group">
+                  <label for="name">Your Name</label>
+                  <input type="text" id="name" name="name" placeholder="Jane Doe" autocomplete="name" required />
+                </div>
+                <div class="form-group">
+                  <label for="email">Email Address</label>
+                  <input type="email" id="email" name="email" placeholder="jane@company.com" autocomplete="email" required />
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="subject">Subject / Project Type</label>
+                <input type="text" id="subject" name="subject" placeholder="Fullstack product build, UI overhaul, consulting..." />
+              </div>
+              <div class="form-group">
+                <label for="message">Tell me about your project</label>
+                <textarea id="message" name="content" rows="5" placeholder="Share your goals, timeline, or question..." required></textarea>
+              </div>
+              <div class="contact-hp" aria-hidden="true">
+                <label for="contactWebsite">Website</label>
+                <input type="text" id="contactWebsite" name="website" tabindex="-1" autocomplete="off" />
+              </div>
+              <div class="contact-form-status" id="contactFormStatus" role="status" aria-live="polite" hidden></div>
+              <button type="submit" class="btn btn-primary submit-btn" id="contactSubmitBtn">
+                <span class="submit-btn-label">Send Message</span>
+                <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+              </button>
+            </form>
+          </div>
+
+          <div class="contact-right-column">
+            <div class="contact-quick-chat-card">
+              <div class="chat-icon-wrapper" aria-hidden="true">
+                <span class="material-symbols-outlined">forum</span>
+              </div>
+              <h3>Quick Chat with GEEOOH</h3>
+              <p>Ask questions privately with GEEOOH's AI assistant, or request a live two-way handover anytime.</p>
+              <button type="button" class="chat-trigger-btn" id="contactQuickChatBtn" data-open-chat="true">
+                <span class="material-symbols-outlined" aria-hidden="true">chat_bubble</span>
+                <span>Open Chat Workspace</span>
+              </button>
+            </div>
+
+            <div class="contact-info-side">
+              <h3>Direct Channels</h3>
+              <div class="contact-detail">
+                <div class="contact-detail-main">
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z" fill="currentColor"/></svg>
+                  <div class="contact-detail-copy">
+                    <span class="contact-detail-label">Email</span>
+                    <a href="mailto:ganiyuusman43@gmail.com">ganiyuusman43@gmail.com</a>
+                  </div>
+                </div>
+                <button type="button" class="contact-copy-btn" data-copy="ganiyuusman43@gmail.com" aria-label="Copy email address">
+                  <span class="material-symbols-outlined" aria-hidden="true">content_copy</span>
+                  <span>Copy</span>
+                </button>
+              </div>
+              <div class="contact-detail">
+                <div class="contact-detail-main">
+                  <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6.62 10.79a15.053 15.053 0 006.59 6.59l2.2-2.2a1.003 1.003 0 011.01-.24c1.12.37 2.33.57 3.58.57.55 0 1 .45 1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 .45 1 1 0 1.25.2 2.46.57 3.58.1.34.02.71-.24 1.01l-2.2 2.2z" fill="currentColor"/></svg>
+                  <div class="contact-detail-copy">
+                    <span class="contact-detail-label">Phone / WhatsApp</span>
+                    <a href="tel:+2349036596606">+234 903 659 6606</a>
+                  </div>
+                </div>
+                <button type="button" class="contact-copy-btn" data-copy="+234 903 659 6606" aria-label="Copy phone number">
+                  <span class="material-symbols-outlined" aria-hidden="true">content_copy</span>
+                  <span>Copy</span>
+                </button>
+              </div>
+
+              <button type="button" class="btn btn-outline resume-btn" id="resumeDownloadBtn">
+                <span class="material-symbols-outlined" aria-hidden="true">description</span>
+                <span>Download Résumé (PDF)</span>
+              </button>
+              <p class="contact-resume-note" id="resumeStatusNote" role="status" hidden></p>
+
+              <div class="contact-social-row" aria-label="Verified social profiles">
+                <a href="https://github.com/geeooh25" target="_blank" rel="noopener noreferrer" class="contact-social-link">
+                  <span>GitHub</span>
+                </a>
+                <a href="https://linkedin.com/in/geeooh" target="_blank" rel="noopener noreferrer" class="contact-social-link">
+                  <span>LinkedIn</span>
+                </a>
+                <a href="https://twitter.com/geeooh_dev" target="_blank" rel="noopener noreferrer" class="contact-social-link">
+                  <span>X / Twitter</span>
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+    <!-- STAY IN THE LOOP NEWSLETTER -->
+    <section id="newsletter" class="blog-newsletter" aria-labelledby="homeNewsletterTitle">
+      <div class="newsletter-card">
+        <div class="newsletter-content">
+          <span class="material-symbols-outlined newsletter-icon" aria-hidden="true">mark_email_unread</span>
+          <h2 class="newsletter-title" id="homeNewsletterTitle">Stay in the Loop</h2>
+          <p class="newsletter-text" id="homeNewsletterText">Get notified when I publish new projects, deep-dive engineering articles, or tools I build. No spam, ever.</p>
+          <form id="newsletterForm" class="newsletter-form" novalidate>
+            <label for="newsletterEmail" class="sr-only">Email address</label>
+            <input type="email" id="newsletterEmail" name="email" class="newsletter-input" placeholder="you@domain.com" autocomplete="email" required />
+            <div class="contact-hp" aria-hidden="true">
+              <label for="newsletterWebsite">Website</label>
+              <input type="text" id="newsletterWebsite" name="website" tabindex="-1" autocomplete="off" />
+            </div>
+            <button type="submit" class="newsletter-btn" id="homeNewsletterBtn">
+              <span id="homeNewsletterBtnLabel">Subscribe</span>
+              <span class="material-symbols-outlined" aria-hidden="true">arrow_forward</span>
+            </button>
+          </form>
+          <div class="contact-form-status" id="newsletterStatus" role="status" aria-live="polite" hidden style="margin-top:0.85rem;"></div>
+        </div>
+        <div class="newsletter-decoration" aria-hidden="true">
+          <div class="decoration-circle"></div>
+          <div class="decoration-circle small"></div>
+          <div class="decoration-dots"></div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- FOOTER -->
@@ -530,7 +731,8 @@ more_horiz
           <h4>Quick Links</h4>
           <a href="#home">Home</a>
           <a href="#about">About</a>
-          <a href="#projects">Projects</a>
+          <a href="/projects.html">Projects</a>
+          <a href="/blog.html">Blog</a>
           <a href="#contact">Contact</a>
         </div>
         <div class="footer-social">
@@ -555,7 +757,10 @@ more_horiz
     </div>
   </footer>
 
-
+  <!-- Back to Top Button -->
+  <!--<button class="back-to-top" id="backToTop" aria-label="Back to top">
+    <svg viewBox="0 0 24 24" width="24" height="24"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+  </button>-->
 
   <!-- CHAT WIDGET -->
   <div class="chat-widget" id="chatWidget">
@@ -609,17 +814,20 @@ more_horiz
       </div>
     </div>
   </div>
-<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
   <!-- Scripts -->
   <script src="./assets/js/api.js"></script>
   <script src="./assets/js/theme.js"></script>
+  <script src="./assets/js/identity-orbit.js"></script>
+  <script type="module" src="./src/powerup/entry.js"></script>
+  <script src="./assets/js/powerup-engine.js"></script>
   <script src="./assets/js/boot.js"></script>
   <script src="./assets/js/animations.js"></script>
+  <script src="./assets/js/chat-markdown.js"></script>
   <script src="./assets/js/chat-widget.js"></script>
   <script src="./assets/js/terminal.js"></script>
   <script src="./assets/js/main.js"></script>
    <script src="./assets/js/about.js"></script>
-  <script src="./assets/js/geeooh-os.js"></script>
  
 </body>
 </html>

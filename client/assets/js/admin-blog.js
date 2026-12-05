@@ -1,309 +1,323 @@
 (function () {
   'use strict';
 
-  if (!Admin.checkAuth()) return;
+  const esc = (v) => (window.Admin ? window.Admin.escapeHTML(v) : String(v || ''));
+  let allBlogs = [];
+  let currentRole = 'admin';
+  let activeCommentsBlogId = null;
 
-  let blogs = [];
-  let currentBlogId = null;
-  let deleteTargetId = null;
-  let currentHeroImageUrl = '';
+  function sanitizePreviewHtml(raw) {
+    const str = String(raw || '');
+    const looksHtml = /<\/?(?:p|h[1-6]|ul|ol|li|pre|code|blockquote|a|strong|em|br|hr|table|img)\b/i.test(str);
+    if (!looksHtml && window.GeeoohMarkdown && typeof window.GeeoohMarkdown.render === 'function') {
+      return window.GeeoohMarkdown.render(str);
+    }
+    if (!looksHtml) {
+      return `<p>${esc(str).replace(/\n/g, '<br>')}</p>`;
+    }
+    const allowedTags = new Set([
+      'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li',
+      'pre', 'code', 'blockquote', 'a', 'strong', 'b', 'em', 'i',
+      'br', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'img', 'span', 'div'
+    ]);
+    const doc = new DOMParser().parseFromString(str, 'text/html');
+    const cleanNode = (node) => {
+      Array.from(node.children).forEach((child) => {
+        const tag = child.tagName.toLowerCase();
+        if (!allowedTags.has(tag)) {
+          child.replaceWith(...Array.from(child.childNodes));
+          return;
+        }
+        Array.from(child.attributes).forEach((attr) => {
+          const name = attr.name.toLowerCase();
+          if (name.startsWith('on') || name === 'style') {
+            child.removeAttribute(attr.name);
+            return;
+          }
+          if ((name === 'href' || name === 'src') && !/^(https?:\/\/|\/|#)/i.test(attr.value.trim())) {
+            child.removeAttribute(attr.name);
+          }
+        });
+        if (tag === 'a') {
+          child.setAttribute('target', '_blank');
+          child.setAttribute('rel', 'noopener noreferrer');
+        }
+        cleanNode(child);
+      });
+    };
+    cleanNode(doc.body);
+    return doc.body.innerHTML;
+  }
 
-  const DOM = {
-    tableBody: document.getElementById('blogsTableBody'),
-    search: document.getElementById('blogSearch'),
-    categoryFilter: document.getElementById('categoryFilter'),
-    statusFilter: document.getElementById('statusFilter'),
-    addBtn: document.getElementById('addBlogBtn'),
-    modal: document.getElementById('blogModal'),
-    modalTitle: document.getElementById('blogModalTitle'),
-    closeModal: document.getElementById('closeBlogModal'),
-    cancelModal: document.getElementById('cancelBlogModal'),
-    form: document.getElementById('blogForm'),
-    blogId: document.getElementById('blogId'),
-    blogTitle: document.getElementById('blogTitle'),
-    blogExcerpt: document.getElementById('blogExcerpt'),
-    blogCategory: document.getElementById('blogCategory'),
-    blogReadTime: document.getElementById('blogReadTime'),
-    blogTags: document.getElementById('blogTags'),
-    
-    // Editor Nodes
-    blogContent: document.getElementById('blogContent'), 
-    blogContentEditor: document.getElementById('blogContentEditor'), 
-    
-    blogFeatured: document.getElementById('blogFeatured'),
-    blogStatus: document.getElementById('blogStatus'),
-    deleteBtn: document.getElementById('deleteBlogBtn'),
-    deleteConfirm: document.getElementById('deleteBlogConfirm'),
-    closeDelete: document.getElementById('closeDeleteBlog'),
-    cancelDelete: document.getElementById('cancelDeleteBlog'),
-    confirmDelete: document.getElementById('confirmDeleteBlog'),
-    
-    // Image upload nodes
-    heroImageInput: document.getElementById('heroImageInput'),
-    heroImagePreview: document.getElementById('heroImagePreview'),
-    heroImageDropArea: document.getElementById('heroImageDropArea')
-  };
+  function setBlogEditorMode(mode) {
+    const writeBtn = document.getElementById('blogModeWriteBtn');
+    const prevBtn = document.getElementById('blogModePreviewBtn');
+    const textarea = document.getElementById('blogContent');
+    const preview = document.getElementById('blogContentPreview');
+    if (!textarea || !preview) return;
+    const isPreview = mode === 'preview';
+    writeBtn?.classList.toggle('active', !isPreview);
+    prevBtn?.classList.toggle('active', isPreview);
+    textarea.classList.toggle('is-hidden', isPreview);
+    preview.classList.toggle('is-hidden', !isPreview);
+    if (isPreview) {
+      const content = textarea.value.trim();
+      preview.innerHTML = content
+        ? sanitizePreviewHtml(content)
+        : '<div class="activity-empty">Nothing to preview yet.</div>';
+      if (window.GeeoohMarkdown && typeof window.GeeoohMarkdown.wireInteractive === 'function') {
+        window.GeeoohMarkdown.wireInteractive(preview);
+      }
+    }
+  }
 
   async function loadBlogs() {
-    try {
-      const data = await Admin.request(Admin.API_BASE + '/blogs');
-      if (data.success) { blogs = data.blogs || data.data || []; renderTable(); }
-    } catch (err) {
-      Admin.showToast('Failed to load posts', 'error');
-      DOM.tableBody.innerHTML = '<tr><td colspan="6"><div class="activity-empty">Failed to load posts</div></td></tr>';
-    }
+    const res = await window.api.getBlogs({ limit: 100 });
+    allBlogs = res?.success && Array.isArray(res.blogs) ? res.blogs : [];
+    renderTable();
   }
 
   function renderTable() {
-    let filtered = [...blogs];
-    const q = DOM.search ? DOM.search.value.toLowerCase() : '';
-    const cat = DOM.categoryFilter ? DOM.categoryFilter.value : 'all';
-    const st = DOM.statusFilter ? DOM.statusFilter.value : 'all';
-    if (q) filtered = filtered.filter(function (b) { return b.title.toLowerCase().includes(q); });
-    if (cat !== 'all') filtered = filtered.filter(function (b) { return b.category === cat; });
-    if (st === 'published') filtered = filtered.filter(function (b) { return b.status === 'published'; });
-    if (st === 'draft') filtered = filtered.filter(function (b) { return b.status === 'draft'; });
+    const tbody = document.getElementById('blogsTableBody');
+    if (!tbody) return;
+    const q = (document.getElementById('blogAdminSearch')?.value || '').trim().toLowerCase();
+    const st = document.getElementById('blogStatusFilter')?.value || 'all';
 
-    if (!filtered.length) { DOM.tableBody.innerHTML = '<tr><td colspan="6"><div class="activity-empty">No posts found</div></td></tr>'; return; }
+    const list = allBlogs.filter((b) => {
+      if (st !== 'all' && b.status !== st) return false;
+      if (q && !`${b.title} ${b.slug} ${(b.tags || []).join(' ')}`.toLowerCase().includes(q)) return false;
+      return true;
+    });
 
-    DOM.tableBody.innerHTML = filtered.map(function (b) {
-      return '<tr>' +
-        '<td><div class="table-title">' + Admin.escapeHTML(b.title) + '</div><div class="table-subtitle">' + Admin.escapeHTML((b.excerpt || '').substring(0, 60)) + '</div></td>' +
-        '<td><span class="table-badge">' + Admin.escapeHTML(b.category || '—') + '</span></td>' +
-        '<td><span class="table-status ' + (b.status === 'published' ? 'published' : 'draft') + '">' + (b.status === 'published' ? 'Published' : 'Draft') + '</span></td>' +
-        '<td>' + (b.views || 0) + '</td>' +
-        '<td>' + Admin.formatDate(b.createdAt) + '</td>' +
-        '<td><div class="table-actions">' +
-          '<button class="table-action-btn" onclick="window.editBlog(\'' + b._id + '\')" title="Edit"><span class="material-symbols-outlined">edit</span></button>' +
-          '<button class="table-action-btn danger" onclick="window.confirmDeleteBlog(\'' + b._id + '\')" title="Delete"><span class="material-symbols-outlined">delete</span></button>' +
-        '</div></td>' +
-      '</tr>';
-    }).join('');
-  }
-
-  function resetImagePreview() {
-    currentHeroImageUrl = '';
-    DOM.heroImagePreview.style.display = 'none';
-    DOM.heroImagePreview.src = '';
-    DOM.heroImageInput.value = '';
-  }
-
-  function openCreateModal() {
-    currentBlogId = null;
-    DOM.modalTitle.textContent = 'New Post';
-    DOM.form.reset();
-    DOM.blogId.value = '';
-    DOM.blogStatus.checked = true;
-    DOM.deleteBtn.style.display = 'none';
-    if (DOM.blogContentEditor) DOM.blogContentEditor.innerHTML = '';
-    if (DOM.blogContent) DOM.blogContent.value = '';
-    resetImagePreview();
-    showModal('blogModal');
-  }
-
-  window.editBlog = function (id) {
-    var b = blogs.find(function (x) { return x._id === id; });
-    if (!b) return;
-    currentBlogId = id;
-    DOM.modalTitle.textContent = 'Edit Post';
-    
-    if (DOM.blogId) DOM.blogId.value = b._id;
-    if (DOM.blogTitle) DOM.blogTitle.value = b.title || '';
-    if (DOM.blogExcerpt) DOM.blogExcerpt.value = b.excerpt || '';
-    if (DOM.blogCategory) DOM.blogCategory.value = b.category || '';
-    if (DOM.blogReadTime) DOM.blogReadTime.value = b.readTime || 5;
-    if (DOM.blogTags) DOM.blogTags.value = (b.tags || []).join(', ');
-    if (DOM.blogFeatured) DOM.blogFeatured.checked = b.featured || false;
-    if (DOM.blogStatus) DOM.blogStatus.checked = b.status === 'published';
-    if (DOM.deleteBtn) DOM.deleteBtn.style.display = 'inline-flex';
-    
-    // Load Content into the visual editor
-    if (DOM.blogContentEditor) DOM.blogContentEditor.innerHTML = b.content || '';
-    if (DOM.blogContent) DOM.blogContent.value = b.content || '';
-    
-    // Set Hero Image
-    resetImagePreview();
-    if (b.coverImage && b.coverImage.url) {
-      currentHeroImageUrl = b.coverImage.url;
-      DOM.heroImagePreview.src = b.coverImage.url;
-      DOM.heroImagePreview.style.display = 'block';
+    if (!list.length) {
+      tbody.innerHTML = '<tr><td colspan="5" class="activity-empty">No articles found.</td></tr>';
+      return;
     }
 
-    showModal('blogModal');
-  };
+    tbody.innerHTML = list
+      .map((b) => {
+        const cmts = Array.isArray(b.comments) ? b.comments.length : Number(b.commentsCount || 0);
+        return `
+          <tr>
+            <td>
+              <div class="table-title">${esc(b.title)}</div>
+              <div class="table-subtitle">/${esc(b.slug)} ${b.featured ? '· ★ Featured' : ''}</div>
+            </td>
+            <td><span class="table-badge">${esc(b.category)}</span></td>
+            <td><span class="table-status ${b.status === 'published' ? 'published' : ''}">${esc(b.status)}</span></td>
+            <td class="activity-meta">❤ ${Number(b.likes || 0)} · 👁 ${Number(b.views || 0)} · 💬 ${cmts}</td>
+            <td>
+              <div class="table-actions-wrap">
+                <a href="/blog-detail.html?slug=${encodeURIComponent(b.slug)}" target="_blank" class="btn-admin-sm">Read</a>
+                <button type="button" class="btn-admin-sm js-mod-cmt" data-id="${esc(b._id)}">Engage (${cmts})</button>
+                ${
+                  currentRole !== 'viewer'
+                    ? `<button type="button" class="btn-admin-sm js-toggle-blog-status" data-id="${esc(b._id)}" title="Toggle Published / Draft">${b.status === 'published' ? 'Unpublish' : 'Publish'}</button>
+                       <button type="button" class="btn-admin-sm js-toggle-blog-feat" data-id="${esc(b._id)}" title="Toggle Featured">${b.featured ? '★' : '☆'}</button>
+                       <button type="button" class="btn-admin-sm js-edit-blog" data-id="${esc(b._id)}">Edit</button>`
+                    : ''
+                }
+              </div>
+            </td>
+          </tr>
+        `;
+      })
+      .join('');
 
-  // Handle Hero Image Upload Selection
-  if (DOM.heroImageDropArea) {
-    DOM.heroImageDropArea.addEventListener('click', function() {
-      DOM.heroImageInput.click();
+    tbody.querySelectorAll('.js-edit-blog').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const b = allBlogs.find((x) => x._id === btn.getAttribute('data-id'));
+        if (b) openBlogModal(b);
+      });
+    });
+
+    tbody.querySelectorAll('.js-toggle-blog-status').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const b = allBlogs.find((x) => x._id === btn.getAttribute('data-id'));
+        if (!b) return;
+        const nextStatus = b.status === 'published' ? 'draft' : 'published';
+        const res = await window.api.updateBlog(b._id, { status: nextStatus });
+        if (res?.success) {
+          window.Admin.showToast(`Article marked ${nextStatus}`, 'success');
+          await loadBlogs();
+        }
+      });
+    });
+
+    tbody.querySelectorAll('.js-toggle-blog-feat').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const b = allBlogs.find((x) => x._id === btn.getAttribute('data-id'));
+        if (!b) return;
+        const res = await window.api.updateBlog(b._id, { featured: !b.featured });
+        if (res?.success) {
+          window.Admin.showToast(b.featured ? 'Unfeatured article' : 'Marked as Featured', 'success');
+          await loadBlogs();
+        }
+      });
+    });
+
+    tbody.querySelectorAll('.js-mod-cmt').forEach((btn) => {
+      btn.addEventListener('click', () => openCommentsModal(btn.getAttribute('data-id')));
     });
   }
 
-  if (DOM.heroImageInput) {
-    DOM.heroImageInput.addEventListener('change', async function() {
-      if (!this.files || !this.files.length) return;
-      var file = this.files[0];
-      
-      // Show local preview instantly
-      var reader = new FileReader();
-      reader.onload = function(e) { 
-        DOM.heroImagePreview.src = e.target.result; 
-        DOM.heroImagePreview.style.display = 'block'; 
-      };
-      reader.readAsDataURL(file);
+  function openBlogModal(b = null) {
+    document.getElementById('blogForm')?.reset();
+    document.getElementById('blogId').value = b?._id || '';
+    document.getElementById('blogTitle').value = b?.title || '';
+    document.getElementById('blogSlug').value = b?.slug || '';
+    document.getElementById('blogCategory').value = b?.category || 'engineering';
+    document.getElementById('blogStatus').value = b?.status || 'draft';
+    document.getElementById('blogFeatured').checked = Boolean(b?.featured);
+    document.getElementById('blogExcerpt').value = b?.excerpt || '';
+    document.getElementById('blogTags').value = (b?.tags || []).join(', ');
+    document.getElementById('blogCoverImage').value = b?.coverImage || '';
+    document.getElementById('blogContent').value = b?.content || '';
+    document.getElementById('blogModalTitle').textContent = b ? `Edit: ${b.title}` : 'Write New Article';
+    document.getElementById('deleteBlogModalBtn')?.classList.toggle('is-hidden', !(b && currentRole === 'admin'));
+    setBlogEditorMode('write');
+    document.getElementById('blogModal')?.classList.add('open');
+  }
 
-      // Upload to server
-      var fd = new FormData();
-      fd.append('file', file);
+  async function openCommentsModal(blogId) {
+    activeCommentsBlogId = blogId;
+    const modal = document.getElementById('commentsModal');
+    const listEl = document.getElementById('modCommentsList');
+    modal?.classList.add('open');
+    listEl.innerHTML = '<div class="activity-empty">Loading...</div>';
+
+    const res = await window.api.getBlog(blogId);
+    const blog = res?.blog;
+    if (!blog) return;
+    document.getElementById('commentsModalTitle').textContent = `Engagement: ${blog.title}`;
+    document.getElementById('modLikesCount').textContent = String(blog.likes || 0);
+    const comments = Array.isArray(blog.comments) ? blog.comments : [];
+    if (!comments.length) {
+      listEl.innerHTML = '<div class="activity-empty">No comments on this post yet.</div>';
+      return;
+    }
+    listEl.innerHTML = comments
+      .map(
+        (c) => `
+      <div class="comment-mod-card">
+        <div class="comment-mod-head">
+          <strong>${esc(c.name)} ${c.email ? `(${esc(c.email)})` : ''}</strong>
+          <span class="admin-role-pill">${c.approved !== false ? 'Visible' : 'Hidden'}</span>
+        </div>
+        <p class="comment-mod-body">${esc(c.content)}</p>
+        ${
+          currentRole !== 'viewer'
+            ? `<div class="table-actions-wrap">
+                <button type="button" class="btn-admin-sm js-toggle-cmt" data-cid="${esc(c._id)}" data-approved="${c.approved !== false ? '1' : '0'}">
+                  ${c.approved !== false ? 'Hide' : 'Approve'}
+                </button>
+                <button type="button" class="btn-admin-sm is-danger js-del-cmt" data-cid="${esc(c._id)}">Delete</button>
+              </div>`
+            : ''
+        }
+      </div>
+    `
+      )
+      .join('');
+
+    listEl.querySelectorAll('.js-toggle-cmt').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const cid = btn.getAttribute('data-cid');
+        const currentlyApproved = btn.getAttribute('data-approved') === '1';
+        await window.api.moderateBlogComment(blogId, cid, !currentlyApproved);
+        window.Admin.showToast(currentlyApproved ? 'Comment hidden' : 'Comment approved', 'success');
+        await openCommentsModal(blogId);
+        await loadBlogs();
+      });
+    });
+
+    listEl.querySelectorAll('.js-del-cmt').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const cid = btn.getAttribute('data-cid');
+        if (!cid || !window.confirm('Delete this comment permanently?')) return;
+        await window.api.deleteBlogComment(blogId, cid);
+        window.Admin.showToast('Comment deleted', 'success');
+        await openCommentsModal(blogId);
+        await loadBlogs();
+      });
+    });
+  }
+
+  async function init() {
+    const user = await window.AdminShell.ready();
+    currentRole = user?.role || 'admin';
+    await loadBlogs();
+
+    document.getElementById('blogAdminSearch')?.addEventListener('input', renderTable);
+    document.getElementById('blogStatusFilter')?.addEventListener('change', renderTable);
+    document.getElementById('newBlogBtn')?.addEventListener('click', () => openBlogModal(null));
+    document.getElementById('closeBlogModal')?.addEventListener('click', () => document.getElementById('blogModal')?.classList.remove('open'));
+    document.getElementById('cancelBlogModal')?.addEventListener('click', () => document.getElementById('blogModal')?.classList.remove('open'));
+    document.getElementById('closeCommentsModal')?.addEventListener('click', () => document.getElementById('commentsModal')?.classList.remove('open'));
+
+    document.getElementById('blogModeWriteBtn')?.addEventListener('click', () => setBlogEditorMode('write'));
+    document.getElementById('blogModePreviewBtn')?.addEventListener('click', () => setBlogEditorMode('preview'));
+
+    document.getElementById('blogCoverUpload')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
       try {
-        DOM.heroImageDropArea.style.opacity = '0.5';
-        var res = await fetch(Admin.API_BASE + '/upload/public', { method: 'POST', body: fd });
-        var data = await res.json();
-        
-        if (data.success && data.url) {
-          currentHeroImageUrl = data.url;
-          Admin.showToast('Cover Image uploaded!', 'success');
-        } else {
-          Admin.showToast('Image upload failed', 'error');
-          resetImagePreview();
+        const res = await window.api.uploadFile(file, 'blogs');
+        if (res?.url) {
+          document.getElementById('blogCoverImage').value = res.url;
+          window.Admin.showToast('Cover image uploaded!', 'success');
         }
       } catch (err) {
-        Admin.showToast('Image upload error', 'error');
-        resetImagePreview();
-      } finally {
-        DOM.heroImageDropArea.style.opacity = '1';
+        window.Admin.showToast(err.message || 'Upload failed', 'error');
+      }
+      e.target.value = '';
+    });
+
+    document.getElementById('blogForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('blogId').value.trim();
+      const payload = {
+        title: document.getElementById('blogTitle').value.trim(),
+        slug: document.getElementById('blogSlug').value.trim() || undefined,
+        category: document.getElementById('blogCategory').value.trim() || 'engineering',
+        status: document.getElementById('blogStatus').value,
+        featured: document.getElementById('blogFeatured').checked,
+        excerpt: document.getElementById('blogExcerpt').value.trim(),
+        tags: document.getElementById('blogTags').value.split(',').map((t) => t.trim()).filter(Boolean),
+        coverImage: document.getElementById('blogCoverImage').value.trim(),
+        content: document.getElementById('blogContent').value.trim()
+      };
+      const res = id ? await window.api.updateBlog(id, payload) : await window.api.createBlog(payload);
+      if (res?.success) {
+        window.Admin.showToast(id ? 'Article updated!' : 'Article saved!', 'success');
+        document.getElementById('blogModal')?.classList.remove('open');
+        await loadBlogs();
+      } else {
+        window.Admin.showToast(res?.message || 'Save failed', 'error');
+      }
+    });
+
+    document.getElementById('deleteBlogModalBtn')?.addEventListener('click', async () => {
+      const id = document.getElementById('blogId').value.trim();
+      if (!id || !window.confirm('Delete this article permanently?')) return;
+      const res = await window.api.deleteBlog(id);
+      if (res?.success) {
+        window.Admin.showToast('Article deleted', 'success');
+        document.getElementById('blogModal')?.classList.remove('open');
+        await loadBlogs();
+      }
+    });
+
+    document.getElementById('resetBlogLikesBtn')?.addEventListener('click', async () => {
+      if (!activeCommentsBlogId || !window.confirm('Reset persistent likes on this article to 0?')) return;
+      const res = await window.api.resetBlogLikes(activeCommentsBlogId);
+      if (res?.success) {
+        window.Admin.showToast('Likes reset to 0', 'success');
+        await openCommentsModal(activeCommentsBlogId);
+        await loadBlogs();
       }
     });
   }
 
-  async function saveBlog(e) {
-    e.preventDefault();
-    
-    // 1. Clean up the HTML from the visual editor
-    var rawHTML = DOM.blogContentEditor ? DOM.blogContentEditor.innerHTML : '';
-    // Removes empty <br> and empty <p> tags
-    var cleanHTML = rawHTML.replace(/<br\s*[\/]?>/gi, '').replace(/<p><\/p>/gi, '').replace(/<div><br><\/div>/gi, '');
-
-    // 2. Build the payload EXACTLY matching your seed file structure
-    var payload = {
-      title: DOM.blogTitle ? DOM.blogTitle.value.trim() : '',
-      excerpt: DOM.blogExcerpt ? DOM.blogExcerpt.value.trim() : '',
-      category: DOM.blogCategory ? DOM.blogCategory.value : '',
-      readTime: DOM.blogReadTime ? (parseInt(DOM.blogReadTime.value) || 5) : 5,
-      tags: DOM.blogTags ? DOM.blogTags.value.split(',').map(function (t) { return t.trim(); }).filter(Boolean) : [],
-      content: cleanHTML, 
-      featured: DOM.blogFeatured ? DOM.blogFeatured.checked : false,
-      status: (DOM.blogStatus && DOM.blogStatus.checked) ? 'published' : 'draft'
-    };
-
-    // 3. Attach Hero Image using the frontend's expected format
-    if (currentHeroImageUrl) {
-      payload.coverImage = { url: currentHeroImageUrl };
-    }
-
-    try {
-      var url = currentBlogId ? Admin.API_BASE + '/blogs/' + currentBlogId : Admin.API_BASE + '/blogs';
-      var method = currentBlogId ? 'PUT' : 'POST';
-      var data = await Admin.request(url, { method: method, body: JSON.stringify(payload) });
-      if (data.success) { 
-        Admin.showToast(currentBlogId ? 'Post updated!' : 'Post published!', 'success'); 
-        closeModal('blogModal'); 
-        loadBlogs(); 
-      }
-    } catch (err) { 
-      Admin.showToast(err.message || 'Failed to save post', 'error'); 
-    }
-  }
-
-  window.confirmDeleteBlog = function (id) { deleteTargetId = id; showModal('deleteBlogConfirm'); };
-
-  async function deleteBlog() {
-    if (!deleteTargetId) return;
-    try { await Admin.request(Admin.API_BASE + '/blogs/' + deleteTargetId, { method: 'DELETE' }); Admin.showToast('Post deleted', 'success'); closeModal('deleteBlogConfirm'); deleteTargetId = null; loadBlogs(); }
-    catch (err) { Admin.showToast('Failed to delete post', 'error'); }
-  }
-
-  function showModal(id) { document.getElementById(id).classList.add('active'); document.body.style.overflow = 'hidden'; }
-  function closeModal(id) { document.getElementById(id).classList.remove('active'); document.body.style.overflow = ''; }
-
-  function bindEvents() {
-    if (DOM.addBtn) DOM.addBtn.addEventListener('click', openCreateModal);
-    if (DOM.closeModal) DOM.closeModal.addEventListener('click', function () { closeModal('blogModal'); });
-    if (DOM.cancelModal) DOM.cancelModal.addEventListener('click', function () { closeModal('blogModal'); });
-    if (DOM.form) DOM.form.addEventListener('submit', saveBlog);
-    if (DOM.deleteBtn) DOM.deleteBtn.addEventListener('click', function () { closeModal('blogModal'); window.confirmDeleteBlog(currentBlogId); });
-    if (DOM.closeDelete) DOM.closeDelete.addEventListener('click', function () { closeModal('deleteBlogConfirm'); });
-    if (DOM.cancelDelete) DOM.cancelDelete.addEventListener('click', function () { closeModal('deleteBlogConfirm'); });
-    if (DOM.confirmDelete) DOM.confirmDelete.addEventListener('click', deleteBlog);
-    
-    if (DOM.search) DOM.search.addEventListener('input', Admin.debounce(renderTable, 300));
-    if (DOM.categoryFilter) DOM.categoryFilter.addEventListener('change', renderTable);
-    if (DOM.statusFilter) DOM.statusFilter.addEventListener('change', renderTable);
-    
-    document.querySelectorAll('.modal-overlay').forEach(function (o) { o.addEventListener('click', function (e) { if (e.target === o) closeModal(o.id); }); });
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.active').forEach(function (m) { closeModal(m.id); }); });
-
-    // ── RICH TEXT EDITOR LOGIC ──
-    function formatDoc(cmd, val = null) {
-      document.execCommand(cmd, false, val);
-      DOM.blogContentEditor.focus();
-      updateHiddenContent();
-    }
-
-    function updateHiddenContent() {
-      if (DOM.blogContent && DOM.blogContentEditor) {
-        DOM.blogContent.value = DOM.blogContentEditor.innerHTML;
-      }
-    }
-
-    if (document.getElementById('btn-h2')) {
-      document.getElementById('btn-h2').onclick = () => formatDoc('formatBlock', 'h2');
-      document.getElementById('btn-h3').onclick = () => formatDoc('formatBlock', 'h3');
-      document.getElementById('btn-p').onclick = () => formatDoc('formatBlock', 'p');
-      document.getElementById('btn-bold').onclick = () => formatDoc('bold');
-      document.getElementById('btn-italic').onclick = () => formatDoc('italic');
-      document.getElementById('btn-code').onclick = () => formatDoc('formatBlock', 'pre');
-      document.getElementById('btn-quote').onclick = () => formatDoc('formatBlock', 'blockquote');
-      
-      // ── IMAGE UPLOAD FROM DEVICE (Inside Editor) ──
-      document.getElementById('btn-img').onclick = () => {
-        const fileInput = document.createElement('input');
-        fileInput.type = 'file';
-        fileInput.accept = 'image/*';
-        
-        fileInput.onchange = async (e) => {
-          const file = e.target.files[0];
-          if (!file) return;
-
-          const fd = new FormData();
-          fd.append('file', file);
-          
-          try {
-            Admin.showToast('Uploading image...', 'info');
-            const res = await fetch(Admin.API_BASE + '/upload/public', { method: 'POST', body: fd });
-            const data = await res.json();
-            
-            if (data.success && data.url) {
-              formatDoc('insertImage', data.url);
-              Admin.showToast('Image inserted!', 'success');
-            } else {
-              Admin.showToast('Upload failed', 'error');
-            }
-          } catch (err) {
-            Admin.showToast('Upload error', 'error');
-          }
-        };
-        
-        fileInput.click();
-      };
-      
-      // Sync hidden textarea when typing
-      DOM.blogContentEditor.addEventListener('input', updateHiddenContent);
-      DOM.blogContentEditor.addEventListener('keyup', updateHiddenContent);
-      DOM.blogContentEditor.addEventListener('blur', updateHiddenContent);
-    }
-  }
-
-  bindEvents();
-  loadBlogs();
+  document.addEventListener('DOMContentLoaded', init);
 })();

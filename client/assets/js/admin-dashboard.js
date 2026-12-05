@@ -1,124 +1,109 @@
-/* ===========================================
-   ADMIN-DASHBOARD.JS — Dashboard Logic
-   =========================================== */
 (function () {
   'use strict';
 
-  if (!Admin.checkAuth()) return;
+  function esc(v) {
+    return window.Admin ? window.Admin.escapeHTML(v) : String(v || '');
+  }
 
-  // ── DOM Refs ──
-  const DOM = {
-    totalProjects: document.getElementById('totalProjects'),
-    totalBlogs: document.getElementById('totalBlogs'),
-    totalMessages: document.getElementById('totalMessages'),
-    totalViews: document.getElementById('totalViews'),
-    messageBadge: document.getElementById('messageBadge'),
-    unreadBadge: document.getElementById('unreadBadge'),
-    qaMessageDesc: document.getElementById('qaMessageDesc'),
-    activityList: document.getElementById('activityList'),
-    activityCount: document.getElementById('activityCount'),
-    apiDot: document.getElementById('apiDot'),
-    apiStatus: document.getElementById('apiStatus'),
-    dbDot: document.getElementById('dbDot'),
-    dbStatus: document.getElementById('dbStatus'),
-  };
+  function relTime(iso) {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
 
-  // ── Load Stats ──
-  async function loadStats() {
-    try {
-      const data = await Admin.request(Admin.API_BASE + '/admin/stats');
+  async function loadDashboard() {
+    const user = await window.AdminShell.ready();
+    const role = String(user?.role || 'viewer').toLowerCase();
 
-      if (data.success && data.stats) {
-        const s = data.stats;
-        if (DOM.totalProjects) DOM.totalProjects.textContent = s.totalProjects || 0;
-        if (DOM.totalBlogs) DOM.totalBlogs.textContent = s.totalBlogs || 0;
-        if (DOM.totalMessages) DOM.totalMessages.textContent = s.totalMessages || 0;
-        if (DOM.totalViews) DOM.totalViews.textContent = Admin.formatNumber(s.totalViews || 1247);
+    const [statsRes, actRes, aiRes, healthRes] = await Promise.allSettled([
+      window.api.getAdminStats(),
+      window.api.getAdminActivity(15),
+      role !== 'viewer' ? window.api.getAdminAiState() : Promise.resolve(null),
+      window.api.fetchAPI('/admin/health')
+    ]);
 
-        const unread = s.unreadMessages || 0;
-        if (unread > 0) {
-          if (DOM.messageBadge) { DOM.messageBadge.textContent = unread; DOM.messageBadge.style.display = 'inline-block'; }
-          if (DOM.unreadBadge) { DOM.unreadBadge.textContent = unread + ' unread'; DOM.unreadBadge.style.display = 'inline-block'; }
-          if (DOM.qaMessageDesc) DOM.qaMessageDesc.textContent = unread + ' unread';
-        }
+    const stats = statsRes.status === 'fulfilled' && statsRes.value?.stats ? statsRes.value.stats : {};
+    document.getElementById('statProjects').textContent = String(stats.projects || 0);
+    document.getElementById('statIncomplete').textContent = String(stats.incompleteProjects || 0);
+    document.getElementById('statBlogs').textContent = String(stats.blogs || 0);
+    document.getElementById('statLikes').textContent = String(stats.blogLikes || 0);
+    document.getElementById('statViews').textContent = String(stats.blogViews || 0);
+    document.getElementById('statSubs').textContent = String(stats.subscribers || 0);
+    document.getElementById('statMsgs').textContent = String(stats.unreadMessages || 0);
 
-        setStatus(DOM.apiDot, DOM.apiStatus, true, 'Online');
-        setStatus(DOM.dbDot, DOM.dbStatus, true, 'Connected');
+    if (aiRes.status === 'fulfilled' && aiRes.value?.incompleteProjects?.length) {
+      const inc = aiRes.value.incompleteProjects;
+      const banner = document.getElementById('missingFieldsBanner');
+      if (banner) {
+        banner.classList.remove('is-hidden');
+        banner.innerHTML = `
+          <div class="banner-content">
+            <strong>${inc.length} project(s) have incomplete case-study details</strong>
+            <div>Missing story/purpose/gallery fields stay hidden publicly instead of being guessed. Review with Private AI or edit manually.</div>
+          </div>
+          <div class="banner-actions">
+            <a href="./assistant.html?project=${encodeURIComponent(inc[0]._id)}" class="btn-admin-sm btn-admin-primary">Complete with AI</a>
+            <a href="./projects.html" class="btn-admin-sm">Open Projects</a>
+          </div>
+        `;
       }
-    } catch (err) {
-      setStatus(DOM.apiDot, DOM.apiStatus, false, 'Offline');
-      setStatus(DOM.dbDot, DOM.dbStatus, false, 'Disconnected');
+    }
+
+    const feed = document.getElementById('activityFeed');
+    if (feed) {
+      const list = actRes.status === 'fulfilled' && Array.isArray(actRes.value?.activity) ? actRes.value.activity : [];
+      if (!list.length) {
+        feed.innerHTML = '<div class="activity-empty">No recent CMS edits logged yet.</div>';
+      } else {
+        feed.innerHTML = list
+          .map(
+            (item) => `
+          <div class="activity-item">
+            <div class="activity-info">
+              <div class="activity-title">${esc(item.summary || item.action)}</div>
+              <div class="activity-meta">${esc(item.actorEmail || 'admin')} · ${esc(item.actorRole || 'admin')} · ${esc(item.resourceType || '')}</div>
+            </div>
+            <span class="activity-time">${relTime(item.createdAt)}</span>
+          </div>
+        `
+          )
+          .join('');
+      }
+    }
+
+    const healthEl = document.getElementById('healthList');
+    if (healthEl) {
+      const h = healthRes.status === 'fulfilled' ? healthRes.value : null;
+      const integrations = h?.integrations || {};
+      const geminiOk = Boolean(integrations.gemini?.configured);
+      const groqOk = Boolean(integrations.groq?.configured);
+      const smtpOk = Boolean(integrations.emailSmtp?.configured);
+      const tgOk = Boolean(integrations.telegram?.configured);
+      const waOk = Boolean(integrations.whatsapp?.configured);
+      const ghCount = Number(integrations.github?.repoCount || 0);
+      const rows = [
+        { label: 'Portfolio CMS & Themes', ok: true, detail: `JSON Atomic · ${Number(stats.themes || 6)} themes · ${ghCount} cached repos` },
+        { label: 'Public & Private AI Providers', ok: geminiOk || groqOk, detail: geminiOk ? 'Gemini Ready' : groqOk ? 'Groq Ready' : 'Audit Fallback (No LLM Key)' },
+        { label: 'Email (SMTP)', ok: smtpOk, detail: smtpOk ? 'Configured' : 'Not configured in env' },
+        { label: 'Telegram Bridge', ok: tgOk, detail: tgOk ? 'Connected' : 'Not configured in env' },
+        { label: 'WhatsApp Bridge', ok: waOk, detail: waOk ? 'Connected' : 'Not configured in env' }
+      ];
+      healthEl.innerHTML = rows
+        .map(
+          (r) => `
+        <div class="status-item">
+          <div>
+            <div class="status-label">${esc(r.label)}</div>
+            <div class="activity-meta">${esc(r.detail)}</div>
+          </div>
+          <span class="status-indicator ${r.ok ? 'online' : 'offline'}"></span>
+        </div>
+      `
+        )
+        .join('');
     }
   }
 
-  function setStatus(dot, text, online, label) {
-    if (dot) dot.className = 'status-dot ' + (online ? 'online' : 'offline');
-    if (text) text.textContent = label;
-  }
-
-  // ── Load Activity ──
-  async function loadActivity() {
-    try {
-      const data = await Admin.request(Admin.API_BASE + '/admin/activity');
-
-      if (data.success && data.activity) {
-        var items = [];
-
-        (data.activity.projects || []).forEach(function (p) {
-          items.push({
-            type: 'project',
-            title: 'Project: ' + p.title,
-            time: new Date(p.updatedAt).toLocaleString()
-          });
-        });
-
-        (data.activity.blogs || []).forEach(function (b) {
-          items.push({
-            type: 'blog',
-            title: 'Blog: ' + b.title,
-            time: new Date(b.updatedAt).toLocaleString()
-          });
-        });
-
-        items.sort(function (a, b) { return new Date(b.time) - new Date(a.time); });
-        items = items.slice(0, 8);
-
-        if (DOM.activityCount) DOM.activityCount.textContent = items.length;
-
-        if (items.length === 0) {
-          if (DOM.activityList) DOM.activityList.innerHTML = '<div class="activity-empty">No recent activity</div>';
-          return;
-        }
-
-        if (DOM.activityList) {
-          DOM.activityList.innerHTML = items.map(function (a) {
-            return '<div class="activity-item">' +
-              '<div class="activity-dot ' + a.type + '"></div>' +
-              '<div class="activity-content">' +
-              '<div class="activity-title">' + Admin.escapeHTML(a.title) + '</div>' +
-              '<div class="activity-time">' + a.time + '</div>' +
-              '</div></div>';
-          }).join('');
-        }
-      }
-    } catch (err) {
-      if (DOM.activityList) DOM.activityList.innerHTML = '<div class="activity-empty">Unable to load activity</div>';
-    }
-  }
-
-  // ── Real-time Updates ──
-  window.onNewMessage = function () {
-    loadStats();
-    loadActivity();
-  };
-
-  // ── Init ──
-  loadStats();
-  loadActivity();
-
-  setInterval(function () {
-    loadStats();
-    loadActivity();
-  }, 30000);
-
+  document.addEventListener('DOMContentLoaded', loadDashboard);
 })();

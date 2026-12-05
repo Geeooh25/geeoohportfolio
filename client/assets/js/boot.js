@@ -1,216 +1,418 @@
-// ===== GEEOOH OS AWAKENING SEQUENCE =====
-(function() {
+// ===== GEEOOH POWER-UP CONTROLLER (3D SANCTUM + ACCESSIBLE FALLBACK) =====
+(function () {
   'use strict';
 
-  // 1. Check if the user clicked the "Back" button OR came from a link (like the Navbar)
-  const navEntries = performance.getEntriesByType("navigation");
-  const navType = navEntries.length > 0 ? navEntries[0].type : "navigate";
-  
-  // 2. Check if the URL has our special flag (?skipboot=true)
-  const urlParams = new URLSearchParams(window.location.search);
-  const skipBoot = urlParams.get('skipboot');
+  var SEEN_STORAGE_KEY = 'geeooh_powerup_seen_v2';
+  window.GeeoohBoot = true;
+  window.__geeoohBootDone = false;
 
-  // If they clicked "Back" OR the flag is present, kill the boot sequence instantly.
-  if (navType === "back_forward" || skipBoot === "true") {
-    const bootScreen = document.getElementById('loadingScreen');
-    if (bootScreen) bootScreen.remove();
-    document.body.classList.remove('boot-active');
-    document.querySelectorAll('.hero-content, .stats-grid').forEach(el => {
-      el.classList.remove('boot-hidden');
-    });
-    return; // Stop the script
+  var moduleSpecifierFailed = false;
+  var bundleLoadedOrRequested = false;
+  window.addEventListener('error', function (ev) {
+    var msg = ev && ev.message ? String(ev.message) : '';
+    if (msg.indexOf('module specifier') !== -1 || msg.indexOf('three') !== -1) {
+      moduleSpecifierFailed = true;
+    }
+  });
+
+  function onReady(fn) {
+    if (document.readyState !== 'loading') fn();
+    else document.addEventListener('DOMContentLoaded', fn, { once: true });
   }
-  
-  // 3. Otherwise, run the boot sequence (on refresh or direct visit)
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', startBoot);
-  } else {
-    startBoot();
+
+  function isSkipBootRequested() {
+    if (document.documentElement.classList.contains('geeooh-skip-boot')) return true;
+    try {
+      var params = new URLSearchParams(window.location.search);
+      if (params.get('skipboot') === 'true' || params.get('skipBoot') === '1') return true;
+      var hash = window.location.hash || '';
+      if (hash && hash !== '#' && hash !== '#home') {
+        return true;
+      }
+    } catch (_) {}
+    return false;
   }
-  
-  function startBoot() {
-    const bootScreen = document.getElementById('loadingScreen');
-    const terminal = document.getElementById('terminalBody');
-    const progressFill = document.getElementById('bootProgressFill');
-    const statusText = document.getElementById('bootStatus');
-    const percentText = document.getElementById('bootPercent');
-    const bootGlow = document.getElementById('bootGlow');
-    const bootHint = document.getElementById('bootHint');
-    const terminalWindow = document.getElementById('terminalWindow');
-    
-    if (!bootScreen || !terminal) return;
 
-    // Mark this session as booted so it never runs again while they browse
-    sessionStorage.setItem('geeooh_booted', 'true');
+  function hasSeenIntro() {
+    try {
+      return localStorage.getItem(SEEN_STORAGE_KEY) === '1';
+    } catch (_) {
+      return false;
+    }
+  }
 
-    // Only prevent scrolling and hide hero content – header stays untouched
+  function markIntroSeen() {
+    try {
+      localStorage.setItem(SEEN_STORAGE_KEY, '1');
+    } catch (_) {}
+  }
+
+  function buildPowerUpMarkup() {
+    var letters = 'GEEOOH'.split('').map(function (ch) {
+      return '<span class="powerup-letter">' + ch + '</span>';
+    }).join('');
+
+    return (
+      '<div class="powerup-webgl-host" id="powerupWebglHost"></div>' +
+      '<canvas class="powerup-canvas" id="powerupCanvas" aria-hidden="true"></canvas>' +
+      '<div class="powerup-grid" aria-hidden="true"></div>' +
+      '<button type="button" class="powerup-skip-btn" id="powerupSkipBtn" aria-label="Skip introduction">' +
+        '<span>Skip</span>' +
+        '<span class="powerup-skip-key" aria-hidden="true">Esc</span>' +
+      '</button>' +
+      '<div class="powerup-fallback-core">' +
+        '<h1 class="powerup-wordmark" aria-label="GEEOOH">' + letters + '</h1>' +
+        '<p class="powerup-tagline">Building Beyond Limits</p>' +
+      '</div>' +
+      '<button type="button" class="powerup-awaken-a11y" id="powerupAwakenTrigger">Awaken the Artifact</button>' +
+      '<div class="powerup-whisper" id="powerupWhisper" aria-hidden="true">Drag to explore · Hold or tap the artifact to awaken</div>' +
+      '<div class="powerup-status-sr" id="powerupStatus" aria-live="polite">Entering the GEEOOH Astral Observatory…</div>'
+    );
+  }
+
+  function createScreenElement() {
+    var existing = document.getElementById('loadingScreen');
+    if (existing) {
+      existing.className = 'boot-screen powerup-screen';
+      if (!existing.querySelector('#powerupWebglHost')) {
+        existing.innerHTML = buildPowerUpMarkup();
+      }
+      return existing;
+    }
+    var el = document.createElement('div');
+    el.id = 'loadingScreen';
+    el.className = 'boot-screen powerup-screen';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-label', 'GEEOOH — Enter Another Reality');
+    el.innerHTML = buildPowerUpMarkup();
+    document.body.appendChild(el);
+    return el;
+  }
+
+  var activeCleanup = null;
+
+  function runPowerUpSequence(options) {
+    options = options || {};
+    var forceFull = Boolean(options.forceFull);
+    var isReplay = Boolean(options.isReplay);
+
+    if (typeof activeCleanup === 'function') {
+      activeCleanup();
+      activeCleanup = null;
+    }
+
+    var screen = createScreenElement();
+    if (!screen) return;
+
+    var reducedMotion = window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var isPulse = !forceFull && hasSeenIntro();
+
+    var webglHost = document.getElementById('powerupWebglHost');
+    var canvas2d = document.getElementById('powerupCanvas');
+    var skipBtn = document.getElementById('powerupSkipBtn');
+    var awakenBtn = document.getElementById('powerupAwakenTrigger');
+    var whisperEl = document.getElementById('powerupWhisper');
+    var statusEl = document.getElementById('powerupStatus');
+
+    var finished = false;
+    var used3D = false;
+    var timers = [];
+    var sceneCtrl = null;
+    var engine2d = null;
+    var sceneReadyHandler = null;
+    var moduleScriptEl = null;
+    var onModuleError = null;
+
+    document.documentElement.classList.remove('geeooh-skip-boot');
     document.body.classList.add('boot-active');
-    document.querySelectorAll('.hero-content, .stats-grid').forEach(el => {
-      el.classList.add('boot-hidden');
-    });
-    
-    let skipped = false;
-    let currentIndex = 0;
-    let currentPhase = 1;
-    const startTime = Date.now();
-    
-    createParticles();
-    
-    const sequence = [
-      { delay: 800, html: '', phase: 1, status: 'Awakening...' },
-      { delay: 600, html: '<span class="phase-label">PHASE 1 — AWAKENING</span>', phase: 1 },
-      { delay: 600, html: '<span class="terminal-prompt">⟡</span> <span class="terminal-command">Initializing consciousness...</span>', phase: 1 },
-      { delay: 500, html: '<span class="terminal-output">  └─ Loading curiosity .................. </span><span class="status-ok">OK</span>', phase: 1 },
-      { delay: 450, html: '<span class="terminal-output">  └─ Loading empathy .................... </span><span class="status-ok">OK</span>', phase: 1 },
-      { delay: 450, html: '<span class="terminal-output">  └─ Loading obsession with detail ...... </span><span class="status-ok">OK</span>', phase: 1 },
-      { delay: 500, html: '<span class="terminal-output">  └─ Loading taste ...................... </span><span class="status-ok">OK</span>', phase: 1 },
-      { delay: 800, html: '<span class="terminal-output highlight">Consciousness online.</span>', phase: 1 },
-      { delay: 1200, html: '', phase: 1 },
-      
-      { delay: 800, html: '<span class="phase-label">PHASE 2 — IDENTITY COMPILATION</span>', phase: 2, status: 'Compiling identity...' },
-      { delay: 600, html: '<span class="terminal-prompt">◈</span> <span class="terminal-command">Compiling identity...</span>', phase: 2 },
-      { delay: 550, html: '<span class="terminal-output">  Designer ............................. </span><span class="status-ready">READY</span>', phase: 2 },
-      { delay: 450, html: '<span class="terminal-output">  Developer ............................ </span><span class="status-ready">READY</span>', phase: 2 },
-      { delay: 450, html: '<span class="terminal-output">  Systems Thinker ...................... </span><span class="status-ready">READY</span>', phase: 2 },
-      { delay: 450, html: '<span class="terminal-output">  Storyteller .......................... </span><span class="status-ready">READY</span>', phase: 2 },
-      { delay: 500, html: '<span class="terminal-output">  Problem Solver ....................... </span><span class="status-ready">READY</span>', phase: 2 },
-      { delay: 700, html: '<span class="terminal-output highlight">Identity compiled. Integrity: 100%</span>', phase: 2 },
-      { delay: 1200, html: '', phase: 2 },
-      
-      { delay: 800, html: '<span class="phase-label">PHASE 3 — PURPOSE DISCOVERY</span>', phase: 3, status: 'Discovering purpose...' },
-      { delay: 600, html: '<span class="terminal-prompt">◉</span> <span class="terminal-command">Searching purpose...</span>', phase: 3 },
-      { delay: 500, html: '<span class="terminal-output">  └─ Money .............................. </span><span class="status-not-found">NOT FOUND</span>', phase: 3 },
-      { delay: 450, html: '<span class="terminal-output">  └─ Fame ............................... </span><span class="status-not-found">NOT FOUND</span>', phase: 3 },
-      { delay: 550, html: '<span class="terminal-output">  └─ Building things people remember ... </span><span class="status-found">FOUND</span>', phase: 3 },
-      { delay: 700, html: '<span class="terminal-output highlight">Purpose located. Locked.</span>', phase: 3 },
-      { delay: 1200, html: '', phase: 3 },
-      
-      { delay: 800, html: '<span class="phase-label">PHASE 4 — REALITY SHIFT</span>', phase: 4, status: 'Shifting reality...' },
-      { delay: 600, html: '<span class="terminal-prompt">◈</span> <span class="terminal-command">Initializing experience...</span>', phase: 4 },
-      { delay: 450, html: '<span class="terminal-output">  └─ Preparing environment .............. </span><span class="status-done">DONE</span>', phase: 4 },
-      { delay: 450, html: '<span class="terminal-output">  └─ Calibrating attention to detail .... </span><span class="status-done">DONE</span>', phase: 4 },
-      { delay: 450, html: '<span class="terminal-output">  └─ Loading personal obsession ......... </span><span class="status-done">DONE</span>', phase: 4 },
-      { delay: 500, html: '<span class="terminal-output">  └─ Removing ego from equation ......... </span><span class="status-done">DONE</span>', phase: 4 },
-      { delay: 700, html: '<span class="terminal-output highlight">Reality ready.</span>', phase: 4 },
-      
-      { delay: 1500, html: '<div style="height:20px"></div>', phase: 5, status: '...' },
-      
-      { delay: 400, html: '<div class="signature-reveal"><div class="signature-name">G E E O O H</div><div class="signature-tagline">Welcome to Geeooh\'s world.</div></div>', phase: 5, status: 'Ready' },
-    ];
-    
-    const totalSteps = sequence.length;
-    
-    function updatePhase(phase) {
-      if (currentPhase === phase) return;
-      currentPhase = phase;
-      bootScreen.classList.remove('phase-1', 'phase-2', 'phase-3', 'phase-4', 'phase-5');
-      if (bootGlow) bootGlow.classList.remove('phase-1', 'phase-2', 'phase-3', 'phase-4', 'phase-5');
-      bootScreen.classList.add('phase-' + phase);
-      if (bootGlow && phase >= 2) bootGlow.classList.add('phase-' + phase);
-    }
-    
-    function showNext() {
-      if (skipped || currentIndex >= sequence.length) return;
-      const step = sequence[currentIndex];
-      if (step.phase) updatePhase(step.phase);
-      if (step.status && statusText) statusText.textContent = step.status;
-      if (step.html) {
-        const div = document.createElement('div');
-        div.className = 'terminal-line';
-        div.innerHTML = step.html;
-        terminal.appendChild(div);
-        terminal.scrollTop = terminal.scrollHeight;
-      }
-      currentIndex++;
-      const percent = Math.floor((currentIndex / totalSteps) * 100);
-      if (progressFill) progressFill.style.width = percent + '%';
-      if (percentText) percentText.textContent = percent + '%';
-      if (currentIndex < sequence.length) {
-        setTimeout(showNext, step.delay);
-      } else {
-        finishBoot();
-      }
-    }
-    
-    function finishBoot() {
-      if (progressFill) progressFill.style.width = '100%';
-      if (percentText) percentText.textContent = '100%';
-      if (statusText) statusText.textContent = 'Ready';
-      setTimeout(transitionToPortfolio, 2500);
-    }
-    
-    function transitionToPortfolio() {
-      if (terminalWindow) {
-        terminalWindow.style.borderColor = 'rgba(255,107,0,0.3)';
-        terminalWindow.style.boxShadow = '0 0 80px rgba(255,107,0,0.2)';
-      }
-      setTimeout(() => {
-        bootScreen.style.opacity = '0';
-        bootScreen.style.transition = 'opacity 0.8s cubic-bezier(0.4, 0, 0.2, 1)';
-        document.body.classList.remove('boot-active');
-        document.querySelectorAll('.boot-hidden').forEach(el => el.classList.remove('boot-hidden'));
-        setTimeout(() => {
-          if (bootScreen.parentNode) bootScreen.parentNode.removeChild(bootScreen);
-        }, 800);
-      }, 400);
-    }
-    
-    function skipAll() {
-      if (skipped) return;
-      skipped = true;
-      if (progressFill) progressFill.style.width = '100%';
-      if (percentText) percentText.textContent = '100%';
-      if (statusText) statusText.textContent = 'Ready';
-      terminal.innerHTML = '<div class="signature-reveal"><div class="signature-name">G E E O O H</div><div class="signature-tagline">He already thought about you.</div></div>';
-      terminal.scrollTop = terminal.scrollHeight;
-      setTimeout(() => {
-        bootScreen.style.opacity = '0';
-        bootScreen.style.transition = 'opacity 0.5s ease';
-        document.body.classList.remove('boot-active');
-        document.querySelectorAll('.boot-hidden').forEach(el => el.classList.remove('boot-hidden'));
-        setTimeout(() => {
-          if (bootScreen.parentNode) bootScreen.parentNode.removeChild(bootScreen);
-        }, 500);
-      }, 800);
-    }
-    
-    function createParticles() {
-      const container = document.getElementById('bootParticles');
-      if (!container) return;
-      for (let i = 0; i < 30; i++) {
-        const particle = document.createElement('div');
-        particle.className = 'boot-particle';
-        particle.style.left = Math.random() * 100 + '%';
-        particle.style.animationDelay = Math.random() * 8 + 's';
-        particle.style.animationDuration = (6 + Math.random() * 10) + 's';
-        particle.style.width = (1 + Math.random() * 3) + 'px';
-        particle.style.height = particle.style.width;
-        container.appendChild(particle);
-      }
-    }
-    
-    if (bootHint) bootHint.addEventListener('click', e => { e.stopPropagation(); skipAll(); });
 
-    document.addEventListener('click', e => {
-      if (!document.body.classList.contains('boot-active')) return;
-      const t = e.target;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-      if (e.target !== bootHint && Date.now() - startTime > 2000) skipAll();
-    });
+    if (isPulse) {
+      screen.classList.add('is-pulse');
+      if (whisperEl) whisperEl.classList.add('is-hidden');
+    }
 
-    document.addEventListener('keydown', e => {
-      if (!document.body.classList.contains('boot-active')) return;
-      const t = e.target;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-      if ((e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') && Date.now() - startTime > 2000) {
+    function updatePhaseHUD(state) {
+      if (!state) return;
+      if (state.phase === 'dormant') {
+        if (whisperEl) {
+          if (state.holdingCore) {
+            whisperEl.textContent = 'Charging resonance — release or hold to awaken';
+          } else if (state.hoveringCore) {
+            whisperEl.textContent = 'Hold or tap to awaken the artifact';
+          } else {
+            whisperEl.textContent = 'Drag to explore · Hold or tap the artifact to awaken';
+          }
+          whisperEl.classList.remove('is-hidden');
+        }
+      } else if (state.phase === 'awakening') {
+        if (whisperEl) whisperEl.classList.add('is-hidden');
+        if (awakenBtn) awakenBtn.setAttribute('aria-hidden', 'true');
+        if (statusEl) statusEl.textContent = 'Artifact awakened — charging dimension…';
+      } else if (state.phase === 'portal_climax') {
+        if (whisperEl) whisperEl.classList.add('is-hidden');
+        if (statusEl) statusEl.textContent = 'GEEOOH — Portal opening…';
+      } else if (state.phase === 'portal_warp') {
+        if (whisperEl) whisperEl.classList.add('is-hidden');
+        if (statusEl) statusEl.textContent = 'Entering GEEOOH portfolio…';
+      }
+    }
+
+    function cleanupListenersAndEngines() {
+      timers.forEach(function (t) { clearTimeout(t); });
+      timers = [];
+      if (sceneReadyHandler) {
+        window.removeEventListener('geeooh-powerup-scene-ready', sceneReadyHandler);
+        sceneReadyHandler = null;
+      }
+      if (moduleScriptEl && onModuleError) {
+        moduleScriptEl.removeEventListener('error', onModuleError);
+        moduleScriptEl = null;
+        onModuleError = null;
+      }
+      if (sceneCtrl) {
+        sceneCtrl.destroy();
+        sceneCtrl = null;
+      }
+      if (engine2d) {
+        engine2d.destroy();
+        engine2d = null;
+      }
+      document.removeEventListener('keydown', onKeyDown, true);
+      if (skipBtn) skipBtn.removeEventListener('click', onSkipClick);
+      if (awakenBtn) awakenBtn.removeEventListener('click', onAwakenBtnClick);
+    }
+
+    function completeAndUnmount(immediate) {
+      if (finished) return;
+      finished = true;
+      if (used3D || immediate) {
+        markIntroSeen();
+      }
+      cleanupListenersAndEngines();
+      document.body.classList.remove('boot-active');
+      window.__geeoohBootDone = true;
+      window.dispatchEvent(new CustomEvent('boot-complete', { detail: { replay: isReplay } }));
+
+      if (immediate || reducedMotion) {
+        screen.classList.add('hidden');
+        if (screen.parentNode) screen.parentNode.removeChild(screen);
+        return;
+      }
+
+      screen.classList.add('stage-transition');
+      var exitDelay = isPulse ? 480 : 720;
+      setTimeout(function () {
+        screen.classList.add('hidden');
+        if (screen.parentNode) screen.parentNode.removeChild(screen);
+      }, exitDelay);
+    }
+
+    function onSkipClick(e) {
+      if (e) {
         e.preventDefault();
-        skipAll();
+        e.stopPropagation();
       }
-    });
-    
-    if (progressFill) progressFill.style.width = '0%';
-    if (percentText) percentText.textContent = '0%';
-    if (statusText) statusText.textContent = 'Awakening...';
-    setTimeout(showNext, 600);
+      completeAndUnmount(true);
+    }
+
+    function onAwakenBtnClick(e) {
+      if (e) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      if (sceneCtrl && typeof sceneCtrl.awaken === 'function') {
+        sceneCtrl.awaken();
+      }
+    }
+
+    function onKeyDown(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        completeAndUnmount(true);
+      } else if ((e.key === ' ' || e.key === 'Enter') && document.activeElement !== awakenBtn) {
+        if (sceneCtrl && sceneCtrl.getPhase && sceneCtrl.getPhase() === 'dormant') {
+          // Allow Enter/Space when focused on canvas/body to skip immediately if user wants
+          e.preventDefault();
+          completeAndUnmount(true);
+        }
+      }
+    }
+
+    if (skipBtn) skipBtn.addEventListener('click', onSkipClick);
+    if (awakenBtn) awakenBtn.addEventListener('click', onAwakenBtnClick);
+    document.addEventListener('keydown', onKeyDown, true);
+
+    activeCleanup = cleanupListenersAndEngines;
+
+    function ensureAmbient2DRunning() {
+      if (finished || sceneCtrl || engine2d) return;
+      if (window.GeeoohPowerUpEngine && canvas2d) {
+        engine2d = window.GeeoohPowerUpEngine.create(canvas2d);
+        engine2d.start({
+          reducedMotion: reducedMotion,
+          pulse: isPulse,
+          stage: 2,
+          energy: 0.7
+        });
+      }
+    }
+
+    function start2DFallback() {
+      if (finished || sceneCtrl) return;
+      screen.classList.remove('has-webgl');
+      if (whisperEl) whisperEl.classList.add('is-hidden');
+      ensureAmbient2DRunning();
+      var fallbackDuration = reducedMotion ? 420 : (isPulse ? 620 : 1800);
+      timers.push(setTimeout(function () {
+        completeAndUnmount(false);
+      }, fallbackDuration));
+    }
+
+    function tryMount3D() {
+      if (finished || sceneCtrl || !window.GeeoohPowerUpScene || !webglHost) return false;
+      try {
+        sceneCtrl = window.GeeoohPowerUpScene.mount(webglHost, {
+          pulse: isPulse,
+          onStateChange: updatePhaseHUD,
+          onWarpProgress: function (warpT) {
+            if (warpT > 0.84 && !finished) {
+              var fade = Math.max(0, Math.min(1, 1 - (warpT - 0.84) / 0.16));
+              screen.style.opacity = String(fade);
+            }
+          },
+          onComplete: function () {
+            completeAndUnmount(false);
+          }
+        });
+      } catch (err) {
+        console.warn('[PowerUp] 3D mount error:', err);
+        sceneCtrl = null;
+      }
+      if (sceneCtrl) {
+        if (engine2d) {
+          engine2d.destroy();
+          engine2d = null;
+        }
+        used3D = true;
+        screen.classList.add('has-webgl');
+        // Emergency ceiling if WebGL stalls unexpectedly (30s ceiling vs ~15s natural discovery+awakening arc)
+        timers.push(setTimeout(function () {
+          if (!finished) completeAndUnmount(false);
+        }, isPulse ? 4500 : 30000));
+        return true;
+      }
+      return false;
+    }
+
+    if (reducedMotion) {
+      start2DFallback();
+      return;
+    }
+
+    if (!tryMount3D()) {
+      // Keep canvas visually alive while Three.js ESM downloads over remote proxies
+      timers.push(setTimeout(function () {
+        if (!sceneCtrl && !finished) {
+          ensureAmbient2DRunning();
+        }
+      }, 280));
+
+      sceneReadyHandler = function () {
+        if (!tryMount3D()) {
+          start2DFallback();
+        }
+      };
+      window.addEventListener('geeooh-powerup-scene-ready', sceneReadyHandler, { once: true });
+
+      function loadClassic3DBundle() {
+        if (sceneCtrl || finished || window.GeeoohPowerUpScene) {
+          tryMount3D();
+          return;
+        }
+        if (bundleLoadedOrRequested) return;
+        bundleLoadedOrRequested = true;
+        var s = document.createElement('script');
+        s.src = new URL('./assets/js/powerup-bundle.js', window.location.href).href;
+        s.async = true;
+        s.onload = function () {
+          if (!sceneCtrl && !finished) {
+            if (!tryMount3D()) {
+              start2DFallback();
+            }
+          }
+        };
+        s.onerror = function () {
+          if (!sceneCtrl && !finished) {
+            start2DFallback();
+          }
+        };
+        document.body.appendChild(s);
+      }
+
+      moduleScriptEl = document.querySelector('script[type="module"][src*="powerup/entry"], script[type="module"][src*="/assets/index-"]');
+      if (moduleScriptEl) {
+        onModuleError = function () {
+          if (!sceneCtrl && !finished) {
+            loadClassic3DBundle();
+          }
+        };
+        moduleScriptEl.addEventListener('error', onModuleError, { once: true });
+      }
+
+      if (moduleSpecifierFailed) {
+        // Non-Vite server (e.g. localhost:5000 without Vite transform) -> load self-contained 3D bundle immediately
+        loadClassic3DBundle();
+      } else {
+        // If ESM hasn't mounted 3D within 900ms, load self-contained 3D bundle cleanly
+        timers.push(setTimeout(function () {
+          if (!sceneCtrl && !finished && !window.GeeoohPowerUpScene) {
+            loadClassic3DBundle();
+          }
+        }, 900));
+      }
+
+      // Allow cold bundle download time before graceful 2D fallback if WebGL is genuinely unavailable
+      timers.push(setTimeout(function () {
+        if (!sceneCtrl && !finished) {
+          start2DFallback();
+        }
+      }, 10000));
+    }
   }
+
+  window.GeeoohPowerUp = {
+    replay: function () {
+      runPowerUpSequence({ forceFull: true, isReplay: true });
+    }
+  };
+
+  onReady(function () {
+    if (isSkipBootRequested()) {
+      var screen = document.getElementById('loadingScreen');
+      if (screen && screen.parentNode) {
+        screen.parentNode.removeChild(screen);
+      }
+      document.documentElement.classList.remove('geeooh-skip-boot');
+      document.body.classList.remove('boot-active');
+      window.__geeoohBootDone = true;
+      window.dispatchEvent(new CustomEvent('boot-complete'));
+
+      var hash = window.location.hash;
+      if (hash && hash.length > 1) {
+        requestAnimationFrame(function () {
+          setTimeout(function () {
+            var target = document.getElementById(hash.slice(1));
+            if (target) {
+              target.scrollIntoView({ behavior: 'auto', block: 'start' });
+            }
+          }, 60);
+        });
+      }
+      return;
+    }
+
+    runPowerUpSequence({ forceFull: false, isReplay: false });
+  });
 })();

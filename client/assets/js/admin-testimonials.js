@@ -1,180 +1,208 @@
 (function () {
   'use strict';
 
-  if (!Admin.checkAuth()) return;
-
-  let testimonials = [];
-  let currentId = null;
-  let deleteTargetId = null;
-
-  const DOM = {
-    grid: document.getElementById('testimonialsGrid'),
-    addBtn: document.getElementById('addTestimonialBtn'),
-    modal: document.getElementById('testimonialModal'),
-    modalTitle: document.getElementById('testimonialModalTitle'),
-    closeModal: document.getElementById('closeTestimonialModal'),
-    cancelModal: document.getElementById('cancelTestimonialModal'),
-    form: document.getElementById('testimonialForm'),
-    testimonialId: document.getElementById('testimonialId'),
-    testimonialName: document.getElementById('testimonialName'),
-    testimonialRole: document.getElementById('testimonialRole'),
-    testimonialCompany: document.getElementById('testimonialCompany'),
-    testimonialQuote: document.getElementById('testimonialQuote'),
-    testimonialApproved: document.getElementById('testimonialApproved'),
-    tmMetrics: document.getElementById('tmMetrics'),
-    deleteBtn: document.getElementById('deleteTestimonialBtn'),
-    deleteConfirm: document.getElementById('deleteTestimonialConfirm'),
-    closeDelete: document.getElementById('closeDeleteTestimonial'),
-    cancelDelete: document.getElementById('cancelDeleteTestimonial'),
-    confirmDelete: document.getElementById('confirmDeleteTestimonial'),
-  };
+  const esc = (v) => (window.Admin ? window.Admin.escapeHTML(v) : String(v || ''));
+  let allItems = [];
+  let activeStatus = 'all';
+  let currentRole = 'admin';
 
   async function loadTestimonials() {
     try {
-      const data = await Admin.request(Admin.API_BASE + '/admin/testimonials');
-      if (data.success) {
-        testimonials = data.testimonials || [];
-        renderGrid();
-      }
+      const res = await window.api.getAdminTestimonials();
+      allItems = res?.success && Array.isArray(res.testimonials) ? res.testimonials : [];
+      renderGrid();
     } catch (err) {
-      Admin.showToast('Failed to load testimonials', 'error');
-      DOM.grid.innerHTML = '<div class="activity-empty">Failed to load testimonials</div>';
+      const grid = document.getElementById('testimonialsGrid');
+      if (grid) grid.innerHTML = `<div class="activity-empty">${esc(err.message || 'Unable to load testimonials.')}</div>`;
     }
+  }
+
+  function parseMetrics(raw) {
+    return String(raw || '')
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const parts = line.split('|');
+        return { value: (parts[0] || '').trim(), label: (parts[1] || '').trim() };
+      })
+      .filter((m) => m.value);
   }
 
   function renderGrid() {
-    var sorted = [...testimonials].sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
-
-    if (!sorted.length) {
-      DOM.grid.innerHTML = '<div class="activity-empty">No testimonials yet. Add your first one.</div>';
+    const grid = document.getElementById('testimonialsGrid');
+    if (!grid) return;
+    const list = allItems.filter((t) => activeStatus === 'all' || t.status === activeStatus);
+    if (!list.length) {
+      grid.innerHTML = '<div class="activity-empty">No testimonials in this view.</div>';
       return;
     }
 
-    DOM.grid.innerHTML = sorted.map(function (t) {
-      return '<div class="testimonial-card-admin' + (!t.approved ? ' unapproved' : '') + '">' +
-        '<div class="testimonial-card-top">' +
-          '<div class="testimonial-avatar-admin">' + (t.name ? t.name[0].toUpperCase() : '?') + '</div>' +
-          '<div class="testimonial-info">' +
-            '<span class="testimonial-name">' + Admin.escapeHTML(t.name || 'Anonymous') + '</span>' +
-            '<span class="testimonial-role">' + Admin.escapeHTML(t.role || '') + (t.company ? ' at ' + Admin.escapeHTML(t.company) : '') + '</span>' +
-          '</div>' +
-          (!t.approved ? '<span class="testimonial-badge-unapproved">Pending</span>' : '') +
-        '</div>' +
-        '<blockquote class="testimonial-quote">"' + Admin.escapeHTML(t.quote || '') + '"</blockquote>' +
-        '<div class="testimonial-actions">' +
-          '<button onclick="window.editTestimonial(\'' + t._id + '\')"><span class="material-symbols-outlined">edit</span></button>' +
-          '<button class="danger" onclick="window.confirmDeleteTestimonial(\'' + t._id + '\')"><span class="material-symbols-outlined">delete</span></button>' +
-        '</div>' +
-      '</div>';
-    }).join('');
-  }
+    grid.innerHTML = list
+      .map((t) => {
+        const rating = Math.min(5, Math.max(1, Number(t.rating || 5)));
+        const stars = Array.from({ length: 5 }, (_, i) => `<span class="star ${i < rating ? 'filled' : ''}">★</span>`).join('');
+        const metrics = Array.isArray(t.impact?.metrics) ? t.impact.metrics : [];
+        const initials = (t.name || 'C').trim().charAt(0).toUpperCase();
+        const isPublic = t.status === 'approved';
 
-  function openCreateModal() {
-    currentId = null;
-    DOM.modalTitle.textContent = 'Add Testimonial';
-    DOM.form.reset();
-    DOM.testimonialId.value = '';
-    DOM.testimonialApproved.checked = true;
-    DOM.deleteBtn.style.display = 'none';
-    showModal('testimonialModal');
-  }
+        return `
+        <div class="testimonial-card-admin ${isPublic ? '' : 'unapproved'}" data-id="${esc(t._id)}">
+          <div class="testimonial-card-top">
+            <div class="testimonial-avatar-admin">${esc(initials)}</div>
+            <div class="testimonial-info">
+              <span class="testimonial-name">${esc(t.name)} ${t.featured ? '<span class="admin-role-pill" style="margin-left:6px;">Featured</span>' : ''}</span>
+              <span class="testimonial-role">${esc(t.role || '')}${t.company ? ' @ ' + esc(t.company) : ''}</span>
+              <div class="testimonial-stars">${stars}</div>
+            </div>
+            <span class="${isPublic ? 'admin-badge-ok' : 'admin-badge-warn'}">${esc(t.status || 'approved')}</span>
+          </div>
+          <blockquote class="testimonial-quote">"${esc(t.quote)}"</blockquote>
+          ${
+            metrics.length
+              ? `<div class="testimonial-metrics-tags">${metrics
+                  .map((m) => `<span class="metric-pill">${esc(m.value)}${m.label ? ' ' + esc(m.label) : ''}</span>`)
+                  .join('')}</div>`
+              : ''
+          }
+          <div class="testimonial-actions">
+            ${
+              currentRole !== 'viewer'
+                ? `<button type="button" class="js-toggle-approve" data-id="${esc(t._id)}" title="${isPublic ? 'Hide from public' : 'Approve for public'}"><span class="material-symbols-outlined">${isPublic ? 'visibility_off' : 'check_circle'}</span></button>
+                   <button type="button" class="js-edit-test" data-id="${esc(t._id)}" title="Edit"><span class="material-symbols-outlined">edit</span></button>`
+                : ''
+            }
+            ${
+              currentRole === 'admin'
+                ? `<button type="button" class="danger js-del-test" data-id="${esc(t._id)}" title="Delete"><span class="material-symbols-outlined">delete</span></button>`
+                : ''
+            }
+          </div>
+        </div>
+      `;
+      })
+      .join('');
 
-  window.editTestimonial = function (id) {
-    var t = testimonials.find(function (x) { return x._id === id; });
-    if (!t) return;
-    currentId = id;
-    DOM.modalTitle.textContent = 'Edit Testimonial';
-    DOM.testimonialId.value = t._id;
-    DOM.testimonialName.value = t.name || '';
-    DOM.testimonialRole.value = t.role || '';
-    if (DOM.testimonialCompany) DOM.testimonialCompany.value = t.company || '';
-    DOM.testimonialQuote.value = t.quote || '';
-    DOM.testimonialApproved.checked = t.approved !== false;
-    
-    if (DOM.tmMetrics) {
-      var metrics = ((t.impact && t.impact.metrics) || []);
-      DOM.tmMetrics.value = metrics.map(function(m) { return m.label + ':' + m.value; }).join(', ');
-    }
-    
-    DOM.deleteBtn.style.display = 'inline-flex';
-    showModal('testimonialModal');
-  };
-
-  async function saveTestimonial(e) {
-    e.preventDefault();
-    
-    var metricsStr = DOM.tmMetrics ? DOM.tmMetrics.value : '';
-    var impactMetrics = [];
-    if (metricsStr) {
-      impactMetrics = metricsStr.split(',').map(function(m) {
-        var parts = m.split(':').map(function(s) { return s.trim(); });
-        if (parts.length === 2 && parts[0] && parts[1]) {
-          return { label: parts[0], value: parts[1] };
+    grid.querySelectorAll('.js-toggle-approve').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const item = allItems.find((x) => x._id === btn.getAttribute('data-id'));
+        if (!item) return;
+        const nextStatus = item.status === 'approved' ? 'hidden' : 'approved';
+        try {
+          const res = await window.api.updateTestimonial(item._id, { status: nextStatus });
+          if (res?.success) {
+            window.Admin.showToast(`Marked as ${nextStatus}`, 'success');
+            await loadTestimonials();
+          }
+        } catch (err) {
+          window.Admin.showToast(err.message || 'Update failed', 'error');
         }
-        return null;
-      }).filter(Boolean);
-    }
-    
-    var payload = {
-      name: DOM.testimonialName.value.trim(),
-      role: DOM.testimonialRole.value.trim(),
-      company: DOM.testimonialCompany ? DOM.testimonialCompany.value.trim() : '',
-      quote: DOM.testimonialQuote.value.trim(),
-      approved: DOM.testimonialApproved.checked,
-      impact: { metrics: impactMetrics }
-    };
+      });
+    });
 
-    try {
-      var url = currentId ? Admin.API_BASE + '/admin/testimonials/' + currentId : Admin.API_BASE + '/admin/testimonials';
-      var method = currentId ? 'PUT' : 'POST';
-      var data = await Admin.request(url, { method: method, body: JSON.stringify(payload) });
-      if (data.success) {
-        Admin.showToast(currentId ? 'Testimonial updated!' : 'Testimonial added!', 'success');
-        closeModal('testimonialModal');
-        loadTestimonials();
+    grid.querySelectorAll('.js-edit-test').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = allItems.find((x) => x._id === btn.getAttribute('data-id'));
+        if (item) openModal(item);
+      });
+    });
+
+    grid.querySelectorAll('.js-del-test').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-id');
+        if (!id || !window.confirm('Delete this testimonial permanently?')) return;
+        try {
+          const res = await window.api.deleteTestimonial(id);
+          if (res?.success) {
+            window.Admin.showToast('Testimonial deleted', 'success');
+            await loadTestimonials();
+          }
+        } catch (err) {
+          window.Admin.showToast(err.message || 'Delete failed', 'error');
+        }
+      });
+    });
+  }
+
+  function openModal(item = null) {
+    document.getElementById('testForm')?.reset();
+    document.getElementById('testId').value = item?._id || '';
+    document.getElementById('testName').value = item?.name || '';
+    document.getElementById('testRole').value = item?.role || '';
+    document.getElementById('testCompany').value = item?.company || '';
+    document.getElementById('testRating').value = String(item?.rating || 5);
+    document.getElementById('testQuote').value = item?.quote || '';
+    document.getElementById('testMetrics').value = Array.isArray(item?.impact?.metrics)
+      ? item.impact.metrics.map((m) => `${m.value}${m.label ? ' | ' + m.label : ''}`).join('\n')
+      : '';
+    document.getElementById('testStatus').value = item?.status || 'approved';
+    document.getElementById('testOrder').value = item?.order ?? 0;
+    document.getElementById('testFeatured').checked = Boolean(item?.featured);
+    document.getElementById('testModalTitle').textContent = item ? `Edit: ${item.name}` : 'Add Testimonial';
+    document.getElementById('deleteTestBtn').style.display = item && currentRole === 'admin' ? 'inline-flex' : 'none';
+    document.getElementById('testModal')?.classList.add('open');
+  }
+
+  async function init() {
+    const user = await window.AdminShell.ready();
+    currentRole = user?.role || 'admin';
+    await loadTestimonials();
+
+    document.getElementById('testStatusTabs')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.admin-tab-btn');
+      if (!btn) return;
+      document.querySelectorAll('#testStatusTabs .admin-tab-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeStatus = btn.getAttribute('data-status') || 'all';
+      renderGrid();
+    });
+
+    document.getElementById('newTestBtn')?.addEventListener('click', () => openModal(null));
+    document.getElementById('closeTestModal')?.addEventListener('click', () => document.getElementById('testModal')?.classList.remove('open'));
+    document.getElementById('cancelTestModal')?.addEventListener('click', () => document.getElementById('testModal')?.classList.remove('open'));
+
+    document.getElementById('testForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('testId').value.trim();
+      const payload = {
+        name: document.getElementById('testName').value.trim(),
+        role: document.getElementById('testRole').value.trim(),
+        company: document.getElementById('testCompany').value.trim(),
+        rating: Number(document.getElementById('testRating').value) || 5,
+        quote: document.getElementById('testQuote').value.trim(),
+        impact: { metrics: parseMetrics(document.getElementById('testMetrics').value) },
+        status: document.getElementById('testStatus').value,
+        order: Number(document.getElementById('testOrder').value) || 0,
+        featured: document.getElementById('testFeatured').checked
+      };
+
+      try {
+        const res = id ? await window.api.updateTestimonial(id, payload) : await window.api.createTestimonial(payload);
+        if (res?.success) {
+          window.Admin.showToast(id ? 'Testimonial updated!' : 'Testimonial created!', 'success');
+          document.getElementById('testModal')?.classList.remove('open');
+          await loadTestimonials();
+        }
+      } catch (err) {
+        window.Admin.showToast(err.message || 'Save failed', 'error');
       }
-    } catch (err) {
-      Admin.showToast(err.message || 'Failed to save testimonial', 'error');
-    }
+    });
+
+    document.getElementById('deleteTestBtn')?.addEventListener('click', async () => {
+      const id = document.getElementById('testId').value.trim();
+      if (!id || !window.confirm('Delete this testimonial?')) return;
+      try {
+        const res = await window.api.deleteTestimonial(id);
+        if (res?.success) {
+          window.Admin.showToast('Testimonial deleted', 'success');
+          document.getElementById('testModal')?.classList.remove('open');
+          await loadTestimonials();
+        }
+      } catch (err) {
+        window.Admin.showToast(err.message || 'Delete failed', 'error');
+      }
+    });
   }
 
-  window.confirmDeleteTestimonial = function (id) {
-    deleteTargetId = id;
-    showModal('deleteTestimonialConfirm');
-  };
-
-  async function deleteTestimonial() {
-    if (!deleteTargetId) return;
-    try {
-      await Admin.request(Admin.API_BASE + '/admin/testimonials/' + deleteTargetId, { method: 'DELETE' });
-      Admin.showToast('Testimonial deleted', 'success');
-      closeModal('deleteTestimonialConfirm');
-      deleteTargetId = null;
-      loadTestimonials();
-    } catch (err) {
-      Admin.showToast('Failed to delete testimonial', 'error');
-    }
-  }
-
-  function showModal(id) { document.getElementById(id).classList.add('active'); document.body.style.overflow = 'hidden'; }
-  function closeModal(id) { document.getElementById(id).classList.remove('active'); document.body.style.overflow = ''; }
-
-  DOM.addBtn.addEventListener('click', openCreateModal);
-  DOM.closeModal.addEventListener('click', function () { closeModal('testimonialModal'); });
-  DOM.cancelModal.addEventListener('click', function () { closeModal('testimonialModal'); });
-  DOM.form.addEventListener('submit', saveTestimonial);
-  DOM.deleteBtn.addEventListener('click', function () { closeModal('testimonialModal'); window.confirmDeleteTestimonial(currentId); });
-  DOM.closeDelete.addEventListener('click', function () { closeModal('deleteTestimonialConfirm'); });
-  DOM.cancelDelete.addEventListener('click', function () { closeModal('deleteTestimonialConfirm'); });
-  DOM.confirmDelete.addEventListener('click', deleteTestimonial);
-
-  document.querySelectorAll('.modal-overlay').forEach(function (o) {
-    o.addEventListener('click', function (e) { if (e.target === o) closeModal(o.id); });
-  });
-
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') document.querySelectorAll('.modal-overlay.active').forEach(function (m) { closeModal(m.id); });
-  });
-
-  loadTestimonials();
+  document.addEventListener('DOMContentLoaded', init);
 })();

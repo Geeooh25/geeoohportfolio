@@ -91,6 +91,7 @@ html {
   font-size: 16px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
 }
 
 body {
@@ -98,7 +99,7 @@ body {
   background-color: var(--bg-primary);
   color: var(--text-primary);
   line-height: 1.7;
-  overflow-x: hidden;
+  overflow-x: clip;
   transition: background-color var(--transition-base), color var(--transition-base);
 }
 
@@ -584,6 +585,11 @@ body.boot-active {
 .boot-screen {
   z-index: 9999 !important;
 }
+.boot-screen.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
 /* ===== HEADER ===== */
 .header {
   position: fixed;
@@ -801,15 +807,15 @@ body.dark-theme .dark-icon {
   display: flex;
   align-items: center;
   position: relative;
-  overflow-y: hidden;           
-  overflow-x: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
   padding: 0;
   box-sizing: border-box;
 }
 
 .hero-section .container {
-  padding-top: 90px;
-  padding-bottom: 20px;
+  padding-top: clamp(98px, 11vh, 128px);
+  padding-bottom: clamp(2.5rem, 5vh, 4rem);
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
@@ -817,16 +823,16 @@ body.dark-theme .dark-icon {
   justify-content: center;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .hero-section {
-    overflow-y: auto;
-    align-items: flex-start;   /* align top on mobile so content starts from top */
+    min-height: auto;
+    align-items: flex-start;
   }
   .hero-section .container {
-    padding-top: 100px;
-    padding-bottom: 10px;
+    padding-top: 96px;
+    padding-bottom: 3rem;
     justify-content: flex-start;
-    min-height: auto;          /* let container grow with content */
+    min-height: auto;
   }
 }
 
@@ -836,6 +842,7 @@ body.dark-theme .dark-icon {
   left: 0;
   width: 100%;
   height: 100%;
+  overflow: hidden;
   pointer-events: none;
 }
 
@@ -896,9 +903,13 @@ body.dark-theme .dark-icon {
 }
 
 .hero-content {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  gap: 4rem;
+  gap: clamp(2.5rem, 5vw, 4.5rem);
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
   position: relative;
   z-index: 1;
 }
@@ -969,9 +980,8 @@ body.dark-theme .dark-icon {
   50% { opacity: 0.6; transform: scale(1.1); }
 }
 
-/* Hero Text */
 .hero-text {
-  flex: 1;
+  min-width: 0;
 }
 
 .hero-badge {
@@ -981,11 +991,11 @@ body.dark-theme .dark-icon {
   background: var(--bg-glass);
   backdrop-filter: blur(10px);
   border: 1px solid var(--border-color);
-  padding: 0.5rem 1.5rem;
+  padding: 0.45rem 1.25rem;
   border-radius: var(--radius-full);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 500;
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.15rem;
 }
 
 .badge-dot {
@@ -997,12 +1007,12 @@ body.dark-theme .dark-icon {
 }
 
 .hero-title {
-  margin-bottom: 1rem;
+  margin-bottom: 0.9rem;
 }
 
 .title-line {
   display: block;
-  font-size: clamp(3rem, 6vw, 5rem);
+  font-size: clamp(2.4rem, 4.4vw, 4rem);
   background: var(--gradient-dark);
   -webkit-background-clip: text;
   background-clip: text;
@@ -1018,7 +1028,7 @@ body.dark-theme .title-line {
 
 .title-highlight {
   display: inline-block;
-  font-size: clamp(1.5rem, 3vw, 2.5rem);
+  font-size: clamp(1.35rem, 2.4vw, 2.1rem);
   background: var(--gradient-primary);
   -webkit-background-clip: text;
   background-clip: text;
@@ -1027,10 +1037,11 @@ body.dark-theme .title-line {
 }
 
 .hero-description {
-  font-size: 1.2rem;
+  font-size: 1.08rem;
+  line-height: 1.65;
   color: var(--text-secondary);
-  margin-bottom: 2rem;
-  max-width: 600px;
+  margin-bottom: 1.5rem;
+  max-width: 540px;
 }
 
 /* Buttons */
@@ -1038,7 +1049,7 @@ body.dark-theme .title-line {
   display: flex;
   gap: 1rem;
   flex-wrap: wrap;
-  margin-bottom: 2rem;
+  margin-bottom: 1.5rem;
 }
 
 .btn {
@@ -1170,7 +1181,7 @@ body.dark-theme .title-line {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 1.5rem;
-  margin-top: 4rem;
+  margin-top: 2.25rem;
   position: relative;
   z-index: 1;
 }
@@ -2208,27 +2219,86 @@ body.dark-theme .title-line {
 }
 
 /* ===== CONTACT SECTION ===== */
+.contact-header-block {
+  text-align: center;
+  max-width: 680px;
+  margin: 0 auto 3rem;
+}
+
+.contact-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-family: var(--font-mono, 'JetBrains Mono', monospace);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-primary);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  padding: 0.35rem 0.85rem;
+  border-radius: var(--radius-md);
+  margin-bottom: 1rem;
+}
+
+.contact-heading {
+  margin-bottom: 1.5rem;
+}
+
+.contact-lead {
+  color: var(--text-secondary);
+  font-size: 1.05rem;
+  line-height: 1.65;
+  margin-top: 1.35rem;
+}
+
 .contact-grid {
   display: grid;
-  grid-template-columns: 1.5fr 1fr;
-  gap: 3rem;
+  grid-template-columns: 1.3fr 1fr;
+  gap: 2rem;
+  align-items: start;
 }
 
 .contact-form-wrapper {
   background: var(--bg-card);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(12px);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-xl);
-  padding: 2.5rem;
+  padding: 2.25rem;
+  box-shadow: var(--shadow-sm);
+}
+
+.contact-card-head {
+  margin-bottom: 1.5rem;
+}
+
+.contact-card-head h3 {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  color: var(--text-primary);
+  margin-bottom: 0.35rem;
+}
+
+.contact-card-head p {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.contact-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
 }
 
 .form-group {
-  margin-bottom: 1.5rem;
+  margin-bottom: 1.25rem;
 }
 
 .form-group label {
   display: block;
-  margin-bottom: 0.5rem;
+  margin-bottom: 0.45rem;
+  font-size: 0.9rem;
   font-weight: 500;
   color: var(--text-primary);
 }
@@ -2236,14 +2306,14 @@ body.dark-theme .title-line {
 .form-group input,
 .form-group textarea {
   width: 100%;
-  padding: 0.875rem 1.25rem;
+  padding: 0.85rem 1.05rem;
   background: var(--bg-tertiary);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
-  font-size: 1rem;
+  font-size: 0.98rem;
   font-family: inherit;
   color: var(--text-primary);
-  transition: all var(--transition-fast);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .form-group input:focus,
@@ -2255,37 +2325,91 @@ body.dark-theme .title-line {
 
 .form-group textarea {
   resize: vertical;
-  min-height: 120px;
+  min-height: 128px;
+}
+
+.contact-hp {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.contact-form-status {
+  margin-bottom: 1rem;
+  padding: 0.85rem 1rem;
+  border-radius: var(--radius-md);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  border: 1px solid var(--border-color);
+  background: var(--bg-tertiary);
+  color: var(--text-primary);
+}
+
+.contact-form-status.is-success {
+  border-color: rgba(16, 185, 129, 0.45);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.contact-form-status.is-warning {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+
+.contact-form-status.is-error {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.12);
 }
 
 .submit-btn {
   width: 100%;
-  padding:1rem ;
-  font-size:1.1rem ;
- justify-content: center;
+  padding: 0.95rem 1.25rem;
+  font-size: 1.02rem;
+  justify-content: center;
 }
 
+.contact-right-column {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
 
 .contact-info-side {
   background: var(--bg-card);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(12px);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-xl);
-  padding: 2.5rem;
+  padding: 2rem;
+  box-shadow: var(--shadow-sm);
 }
 
 .contact-info-side h3 {
-  margin-bottom: 2rem;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  margin-bottom: 1.25rem;
+  color: var(--text-primary);
 }
 
 .contact-detail {
   display: flex;
   align-items: center;
-  gap: 1rem;
-  margin-bottom: 1.5rem;
-  padding: 1rem;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.95rem;
+  padding: 0.85rem 1rem;
   background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
+}
+
+.contact-detail-main {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
 }
 
 .contact-detail svg {
@@ -2293,17 +2417,104 @@ body.dark-theme .title-line {
   color: var(--accent-primary);
 }
 
+.contact-detail-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.contact-detail-label {
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-tertiary);
+  font-weight: 600;
+}
+
 .contact-detail a,
-.contact-detail span {
+.contact-detail-copy > span:last-child {
   color: var(--text-primary);
   text-decoration: none;
-  font-size: 0.95rem;
+  font-size: 0.93rem;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contact-detail a:hover {
+  color: var(--accent-primary);
+}
+
+.contact-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.42rem 0.72rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color-strong);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+}
+
+.contact-copy-btn .material-symbols-outlined {
+  font-size: 15px;
+}
+
+.contact-copy-btn:hover,
+.contact-copy-btn.copied {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+  background: var(--accent-soft);
 }
 
 .resume-btn {
   width: 100%;
-  margin-top: 1rem;
+  margin-top: 0.75rem;
   justify-content: center;
+  gap: 0.5rem;
+}
+
+.contact-resume-note {
+  margin-top: 0.65rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.contact-social-row {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.6rem;
+  margin-top: 1.15rem;
+  padding-top: 1.15rem;
+  border-top: 1px solid var(--border-color);
+}
+
+.contact-social-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.55rem 0.75rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-size: 0.84rem;
+  font-weight: 600;
+  transition: border-color var(--transition-fast), color var(--transition-fast), background var(--transition-fast);
+}
+
+.contact-social-link:hover {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+  background: var(--accent-soft);
 }
 
 /* ===== FOOTER ===== */
@@ -2427,25 +2638,25 @@ body.dark-theme .title-line {
 /* ===== RESPONSIVE DESIGN ===== */
 @media (max-width: 1024px) {
   .hero-content {
-    flex-direction: column;
+    grid-template-columns: 1fr;
     text-align: center;
-    gap: 2rem;
+    gap: 2.25rem;
+    max-width: 680px;
   }
-  
-  .profile-wrapper {
-    width: 200px;
-    height: 200px;
-  }
-  
+
   .hero-description {
-    margin: 0 auto 2rem;
+    margin: 0 auto 1.5rem;
   }
-  
+
   .hero-cta,
   .social-links {
     justify-content: center;
   }
-  
+
+  .email-badge {
+    justify-content: center;
+  }
+
   .about-grid {
     grid-template-columns: 1fr;
   }
@@ -2478,7 +2689,7 @@ body.dark-theme .title-line {
     position: fixed;
     top: 0;
     right: -100%;
-    width: 300px;
+    width: min(300px, 85vw);
     height: 100dvh;
     background: var(--bg-card);
     backdrop-filter: blur(20px);
@@ -2521,11 +2732,27 @@ body.dark-theme .title-line {
   }
   
   .section {
-    padding: 4rem 0;
+    padding: 3.75rem 0;
   }
-  
-  .hero-title {
-    font-size: 2.5rem;
+
+  h1 {
+    font-size: clamp(1.95rem, 8.5vw, 2.5rem);
+  }
+
+  h2 {
+    font-size: clamp(1.6rem, 7vw, 2.25rem);
+  }
+
+  .title-line {
+    font-size: clamp(1.95rem, 8.5vw, 2.45rem);
+  }
+
+  .title-highlight {
+    font-size: clamp(1.18rem, 5vw, 1.45rem);
+  }
+
+  .cta-banner {
+    padding: 2.5rem 1.25rem;
   }
   
   .hero-cta {
@@ -2553,7 +2780,58 @@ body.dark-theme .title-line {
   .filter-btn {
     justify-content: center;
   }
-}/* ===== SKILLS BUBBLE CLOUD — PREMIUM ===== */
+
+  .sphere-1 { width: 280px; height: 280px; top: -60px; right: -80px; }
+  .sphere-2 { width: 240px; height: 240px; bottom: -60px; left: -60px; }
+  .sphere-3 { width: 180px; height: 180px; }
+}
+
+@media (max-width: 360px) {
+  .header-container {
+    padding: 0 0.75rem;
+  }
+  .header-actions {
+    gap: 0.45rem;
+  }
+  .theme-toggle,
+  .cmd-btn {
+    width: 34px;
+    height: 34px;
+  }
+  .logo-mark {
+    width: 32px;
+    height: 32px;
+  }
+  .logo-text {
+    font-size: 1.35rem;
+  }
+  .logo-subtext {
+    font-size: 0.44rem;
+    letter-spacing: 0.14em;
+  }
+  .container {
+    padding: 0 0.85rem;
+  }
+  .section {
+    padding: 3.25rem 0;
+  }
+  .title-line {
+    font-size: clamp(1.75rem, 8.5vw, 2.05rem);
+  }
+  .title-highlight {
+    font-size: clamp(1.08rem, 5vw, 1.28rem);
+  }
+  .hero-badge {
+    font-size: 0.78rem;
+    padding: 0.4rem 0.9rem;
+  }
+  .email-badge a {
+    font-size: 0.8rem;
+    word-break: break-word;
+  }
+}
+
+/* ===== SKILLS BUBBLE CLOUD — PREMIUM ===== */
 .skills-subtitle {
   text-align: center;
   color: var(--text-secondary);
@@ -2997,477 +3275,197 @@ body.dark-theme .title-line {
   color: var(--text-tertiary);
 }
 
-/* =========================================
-   FORCE ACCENT COLOR ON ALL ELEMENTS
-   ========================================= */
-
-/* 1. Replace Hardcoded Gradients */
-.btn-primary-premium, 
-.logo-icon, 
-.user-avatar, 
-.qa-card:hover, 
-.stat-card:hover {
-  background: linear-gradient(135deg, var(--admin-accent), var(--admin-accent-hover, var(--admin-accent))) !important;
-  border-color: var(--admin-accent) !important;
-}
-
-/* 2. Chat Widget Overrides */
-.chat-bubble.user .message-bubble {
-  background: var(--admin-accent) !important;
-}
-.chat-toggle {
-  background: var(--admin-accent) !important;
-}
-.chat-send-btn {
-  background: var(--admin-accent) !important;
-}
-.chat-header {
-  background: var(--admin-accent) !important;
-}
-
-/* 3. Headings & Links */
-.greeting-title span, 
-.activity-dot.project, 
-.stat-icon-wrap.accent-orange,
-.nav-item:hover,
-.nav-item.active {
-  color: var(--admin-accent) !important;
-}
-.activity-dot.project {
-  background: var(--admin-accent) !important;
-  box-shadow: 0 0 8px var(--admin-accent-soft) !important;
-}
-.stat-icon-wrap.accent-orange {
-  background: var(--admin-accent-soft) !important;
-  color: var(--admin-accent) !important;
-}
-
-/* 4. Table & Badge Overrides */
-.table-badge,
-.card-badge,
-.card-pill,
-.stat-badge,
-.table-status.published {
-  background: var(--admin-accent-soft) !important;
-  color: var(--admin-accent) !important;
-}
-
-/* 5. Frontend Public Page Overrides (using frontend variables) */
-body.accent-blue .gradient-text-animated { background: linear-gradient(135deg, #3B82F6, #60A5FA) !important; -webkit-background-clip: text !important; }
-body.accent-emerald .gradient-text-animated { background: linear-gradient(135deg, #10B981, #34D399) !important; -webkit-background-clip: text !important; }
-body.accent-purple .gradient-text-animated { background: linear-gradient(135deg, #8B5CF6, #A78BFA) !important; -webkit-background-clip: text !important; }
-body.accent-rose .gradient-text-animated { background: linear-gradient(135deg, #F43F5E, #FB7185) !important; -webkit-background-clip: text !important; }
-
-/* Buttons on frontend */
-body.accent-blue .btn-primary { background: #3B82F6 !important; border-color: #3B82F6 !important; }
-body.accent-emerald .btn-primary { background: #10B981 !important; border-color: #10B981 !important; }
-body.accent-purple .btn-primary { background: #8B5CF6 !important; border-color: #8B5CF6 !important; }
-body.accent-rose .btn-primary { background: #F43F5E !important; border-color: #F43F5E !important; }
-
-/* =========================================
-   UNIVERSAL ACCENT COLOR OVERRIDE (v3)
-   Forces ALL hardcoded orange to obey the theme
-   ========================================= */
-
-/* ── 1. GLOBAL HEADINGS & TEXT ── */
-/* Forces headings that have orange text to change */
-h1 span, h2 span, h3 span, h4 span,
-.gradient-text, .gradient-text-animated,
-.text-accent, .color-accent,
-.logo-text, .logo-icon {
-  color: var(--admin-accent, var(--accent-primary)) !important;
-}
-
-/* ── 2. CHAT WIDGET (Frontend & Admin) ── */
-/* Forces the chat header, send button, and toggle to the new color */
-.chat-header, 
-.chat-toggle, 
-.chat-send-btn, 
-.chat-message.user .message-bubble,
-.chat-bubble.admin > div:last-child {
-  background: var(--admin-accent, var(--accent-primary)) !important;
-  background-image: none !important; /* kills hardcoded gradients */
-  border-color: var(--admin-accent, var(--accent-primary)) !important;
-}
-
-/* Chat icons and text inside the colored bubbles */
-.chat-header .material-symbols-outlined,
-.chat-header h4,
-.chat-header .chat-status,
-.chat-message.user .message-bubble *,
-.chat-bubble.admin > div:last-child * {
-  color: #ffffff !important;
-}
-
-/* ── 3. GRADIENTS (Buttons, Logos, etc.) ── */
-/* Overrides any linear-gradient that used the hardcoded orange */
-.btn-primary-premium,
-.btn-primary,
-.logo-icon,
-.user-avatar,
-.chat-toggle,
-.profile-ring {
-  background: linear-gradient(135deg, var(--admin-accent, var(--accent-primary)), var(--admin-accent-hover, var(--accent-secondary))) !important;
-  background-color: var(--admin-accent, var(--accent-primary)) !important;
-}
-
-/* ── 4. ICONS & BADGES ── */
-/* Forces small accents, icons, and badges to the new color */
-.stat-icon-wrap.accent-orange,
-.qa-icon,
-.nav-item.active,
-.nav-item:hover,
-.card-badge,
-.card-pill,
-.table-badge,
-.activity-dot.project {
-  color: var(--admin-accent, var(--accent-primary)) !important;
-  border-color: var(--admin-accent, var(--accent-primary)) !important;
-}
-
-.stat-icon-wrap.accent-orange,
-.qa-icon {
-  background: var(--admin-accent-soft, var(--accent-soft)) !important;
-}
-
-.activity-dot.project,
-.stat-badge {
-  background-color: var(--admin-accent, var(--accent-primary)) !important;
-}
-
-/* ── 5. INPUT FOCUS BORDERS ── */
-input:focus, 
-textarea:focus, 
-select:focus,
-.search-input:focus {
-  border-color: var(--admin-accent, var(--accent-primary)) !important;
-  box-shadow: 0 0 0 3px var(--admin-accent-soft, var(--accent-soft)) !important;
-}
-
-/* =========================================
-   FORCE EVERY REMAINING ACCENT TO THE THEME
-   ========================================= */
-
-/* 1. The "Innovators" Text in Headings */
-.text-gradient, 
-.gradient-text, 
-.highlight, 
-span[class*="accent"],
-h1 span, h2 span, h3 span {
-  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary, var(--accent-primary))) !important;
-  -webkit-background-clip: text !important;
-  background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
-  color: var(--accent-primary) !important;
-}
-
-/* 2. The "40%" and "Achievements" Text */
-.stat-number,
-.stat-value,
-.metric-value,
-.achievement-title,
-.exp-date,
-.timeline-date,
-.text-accent {
-  color: var(--accent-primary) !important;
-}
-
-/* 3. The Tag Pills (HTML, CSS, Bootstrap) */
-.skill-tag, 
-.tag, 
-.project-tag,
-.exp-tags span {
-  background-color: var(--accent-soft) !important; /* Uses a transparent version of the new color */
-  color: var(--accent-primary) !important;
-  border: 1px solid var(--accent-primary) !important;
-}
-
-/* 4. The "A" Avatar Circle & Chat Toggle */
-.testimonial-avatar, 
-.author-avatar,
-.chat-toggle,
-.chat-send-btn {
-  background: var(--accent-primary) !important;
-  background-image: none !important;
-  box-shadow: 0 8px 25px var(--accent-soft) !important; /* Update the glow */
-}
-
-/* 5. The Quote Marks (The orange quotation marks at the top of the testimonial) */
-.testimonial-quote::before, 
-.testimonial-card::before,
-blockquote::before {
-  color: var(--accent-primary) !important;
-  opacity: 0.2 !important;
-}
-
-/* 6. The Chat Widget Glow */
-.chat-toggle {
-  box-shadow: 0 8px 25px var(--accent-primary) !important;
-}
-
-/* Testimonial Avatars */
-.testimonial-avatar,
-.author-avatar,
-.avatar {
-  background: var(--accent-primary) !important;
-}
-.chat-toggle {
-  background: var(--accent-primary) !important;
-  box-shadow: 0 8px 25px color-mix(in srgb, var(--accent-primary) 40%, transparent) !important;
-}
-
-/* =========================================
-   TESTIMONIALS & HIGHLIGHT TEXT FIX
-   ========================================= */
-
-/* Forces the <em> inside headings to use the theme color */
-.tm-headline em,
-h1 em,
-h2 em,
-h3 em {
-  color: var(--accent-primary) !important;
-  font-style: normal;
-}
-
-/* If the 40% is wrapped in a <span> or <strong>, catch it here */
-.testimonial-quote strong,
-.testimonial-quote span.highlight {
-  color: var(--accent-primary) !important;
-}
-
-/* The Quotation mark background */
-.testimonial-card::before,
-.tm-card::before {
-  color: var(--accent-primary) !important;
-}
-
-/* =========================================
-   FIX FOR THE GITHUB IMPACT CARDS
-   ========================================= */
-
-/* 1. Force the cards to keep their normal background, never turn solid color */
-.impact-card, 
-.impact-card:hover, 
-.impact-card:first-child {
- 
-  color: var(--text-primary, #0f172a) !important;
-  border: 1px solid var(--border-color, #e2e8f0) !important;
-  box-shadow: var(--shadow-md, 0 4px 16px rgba(0,0,0,0.06)) !important;
-}
-
-/* 2. Make the numbers use the theme color (Purple, Blue, etc.) */
-.impact-card .impact-number,
-.impact-card h3,
-.impact-card .stat-value {
-  color: var(--accent-primary) !important;
-  -webkit-text-fill-color: var(--accent-primary) !important;
-}
-
-/* 3. Make the labels readable */
-.impact-card p,
-.impact-card .impact-label,
-.impact-card span {
-  color: var(--text-secondary, #64748b) !important;
-}
-
-/* 4. Optional: If you want a subtle purple border on hover instead of a solid block */
-.impact-card:hover {
-  border-color: var(--accent-primary) !important;
-  transform: translateY(-4px);
-}
-
-/* =========================================
-   FORCE BORDER-ONLY HOVER (Frontend Cards)
-   ========================================= */
-
-/* 1. Force the background to stay identical to the normal state */
-.impact-card,
-.impact-card:hover,
-.impact-card:first-child,
-.impact-card::before,
-.impact-card::after {
- 
-  background-image: none !important;
-  box-shadow: var(--shadow-sm, 0 4px 12px rgba(0,0,0,0.05)) !important;
-}
-
-/* 2. Only change the border and the number color on hover */
-.impact-card:hover {
-  border: 1px solid var(--accent-primary) !important;
-  transform: translateY(-4px) !important;
-}
-
-/* 3. Ensure the text stays readable */
-.impact-card h3,
-.impact-card .stat-value,
-.impact-card .impact-number {
-  color: var(--accent-primary) !important;
-  -webkit-text-fill-color: var(--accent-primary) !important;
-}
-
-.impact-card p,
-.impact-card .impact-label {
-  color: var(--text-secondary, #64748b) !important;
-}
-
-/* =========================================
-   ULTIMATE HOVER FIX (NO BACKGROUNDS)
-   ========================================= */
-
-/* 1. Force the card itself to stay exactly as it is normally */
-.impact-card,
-.impact-card:hover,
-.impact-card:first-child,
-.stat-card,
-.stat-card:hover,
-.stat-card-premium,
-.stat-card-premium:hover {
-  background: var(--bg-card, #ffffff) !important;
-  background-color: var(--bg-card, #ffffff) !important;
-  background-image: none !important;
-  color: var(--text-primary, #0f172a) !important;
-}
-
-/* 2. Kill any overlay or pseudo-element that is painting the background purple/orange */
-.impact-card::before,
-.impact-card::after,
-.impact-card:hover::before,
-.impact-card:hover::after,
-.stat-card::before,
-.stat-card::after,
-.stat-card:hover::before,
-.stat-card:hover::after {
+/* ===== Skip Boot Pre-Paint Guard ===== */
+html.geeooh-skip-boot #loadingScreen {
   display: none !important;
-  background: transparent !important;
-  background-color: transparent !important;
-  background-image: none !important;
 }
 
-/* 3. Force ALL children inside the card to keep their normal text/icon colors */
-.impact-card *,
-.stat-card * {
-  background-color: transparent !important; 
-  color: var(--text-primary, #0f172a) !important;
+html.geeooh-skip-boot body.boot-active {
+  overflow: auto !important;
 }
 
-/* 4. Give the text specific colors so it looks good */
-.impact-card h3,
-.impact-card .impact-number,
-.stat-card .stat-value {
-  color: var(--accent-primary, var(--admin-accent)) !important;
+/* Homepage Journal / Blog Preview Section */
+.home-blog-subtitle {
+  text-align: center;
+  color: var(--text-secondary);
+  max-width: 560px;
+  margin: -1.5rem auto 2.5rem;
+  font-size: 1rem;
+  line-height: 1.6;
 }
 
-.impact-card p,
-.impact-card .impact-label,
-.stat-card .stat-label {
-  color: var(--text-secondary, #64748b) !important;
+.home-blog-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: 1.5rem;
 }
 
-/* 5. Finally, make ONLY the border change on hover */
-.impact-card:hover,
-.stat-card:hover {
-  border: 2px solid var(--accent-primary, var(--admin-accent)) !important;
-  transform: translateY(-4px) !important;
-  box-shadow: none !important; /* Optional: remove the heavy shadow */
+.home-blog-cta {
+  display: flex;
+  justify-content: center;
+  margin-top: 2.5rem;
 }
 
 /* =========================================
-   CONTACT LIVE CHAT CARD
+   CONTACT QUICK CHAT CARD & RESPONSIVE LAYOUT
    ========================================= */
+.contact-quick-chat-card,
 .contact-live-chat-card {
-  background: var(--bg-card, #ffffff);
-  border: 1px solid var(--border-color, #e2e8f0);
-  border-radius: var(--radius-lg, 20px);
-  padding: 48px 40px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-xl);
+  padding: 2rem;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 100%;
-  min-height: 400px;
-  backdrop-filter: blur(20px);
-  box-shadow: var(--shadow-sm, 0 4px 12px rgba(0,0,0,0.05));
+  backdrop-filter: blur(16px);
+  box-shadow: var(--shadow-sm);
 }
 
 .chat-icon-wrapper {
-  width: 80px;
-  height: 80px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
-  background: var(--accent-primary);
+  background: var(--gradient-primary);
   color: #fff;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 24px;
-  box-shadow: 0 10px 30px var(--admin-accent-soft, var(--accent-soft));
-  transition: transform 0.3s ease;
+  margin-bottom: 1rem;
+  box-shadow: 0 10px 26px var(--accent-soft);
+  transition: transform 0.25s ease;
 }
 
+.contact-quick-chat-card:hover .chat-icon-wrapper,
 .contact-live-chat-card:hover .chat-icon-wrapper {
   transform: scale(1.05);
 }
 
 .chat-icon-wrapper .material-symbols-outlined {
-  font-size: 40px;
+  font-size: 32px;
 }
 
+.contact-quick-chat-card h3,
 .contact-live-chat-card h3 {
   font-family: var(--font-display, 'Space Grotesk', sans-serif);
-  font-size: 1.6rem;
-  margin-bottom: 12px;
-  color: var(--text-primary, #0f172a);
+  font-size: 1.35rem;
+  margin-bottom: 0.55rem;
+  color: var(--text-primary);
 }
 
+.contact-quick-chat-card p,
 .contact-live-chat-card p {
-  color: var(--text-secondary, #64748b);
-  font-size: 1rem;
-  line-height: 1.6;
-  margin-bottom: 32px;
-  max-width: 320px;
+  color: var(--text-secondary);
+  font-size: 0.93rem;
+  line-height: 1.55;
+  margin-bottom: 1.4rem;
+  max-width: 340px;
 }
 
 .chat-trigger-btn {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  padding: 14px 36px;
-  font-size: 1.05rem;
-  background: var(--accent-primary);
+  justify-content: center;
+  gap: 8px;
+  padding: 0.85rem 1.75rem;
+  font-size: 0.98rem;
+  background: var(--gradient-primary);
   color: #fff;
   border: none;
-  border-radius: var(--radius-full, 9999px);
+  border-radius: var(--radius-md);
   cursor: pointer;
   font-weight: 600;
-  transition: all 0.3s ease;
-  box-shadow: 0 4px 15px var(--admin-accent-soft, var(--accent-soft));
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  box-shadow: 0 6px 18px var(--accent-soft);
 }
 
 .chat-trigger-btn:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 8px 25px var(--admin-accent-soft, var(--accent-soft));
+  transform: translateY(-2px);
+  box-shadow: 0 10px 26px var(--accent-soft);
 }
 
-/* Ensure the SVG icons in contact details look right */
 .contact-detail svg {
   color: var(--accent-primary);
 }
 
+@media (max-width: 900px) {
+  .contact-grid {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+}
+
+@media (max-width: 600px) {
+  .contact-header-block {
+    margin-bottom: 2rem;
+  }
+  .contact-form-wrapper,
+  .contact-info-side,
+  .contact-quick-chat-card {
+    padding: 1.4rem;
+  }
+  .contact-form-row {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .contact-detail {
+    flex-wrap: wrap;
+    padding: 0.8rem;
+  }
+  .contact-copy-btn {
+    width: 100%;
+    justify-content: center;
+  }
+  .contact-social-row {
+    grid-template-columns: 1fr;
+  }
+  .chat-trigger-btn {
+    width: 100%;
+  }
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-shrink: 0;
+}
+.logo-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  text-decoration: none;
+}
+.logo-mark {
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  display: block;
+  border-radius: 10px;
+}
 .logo img {
-  width: 45px;
-  height: 45px;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
 }
 .logo-text-group {
   display: flex;
   flex-direction: column;
- 
-  
+  line-height: 1;
+}
+.logo-text-group .logo-text {
+  margin-left: 0;
+  line-height: 1.05;
 }
 .logo-subtext {
   font-size: 0.5rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
   color: var(--text-secondary);
-  margin-top: -11px;
-  margin-left: 0.8rem;
- font-family: var(--font-sans);
-
+  margin-top: 2px;
+  font-family: var(--font-sans);
+  text-transform: uppercase;
+  white-space: nowrap;
 }

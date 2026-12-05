@@ -1,119 +1,221 @@
 const Message = require('../models/Message');
+const Conversation = require('../models/Conversation');
+const { isMongoReady } = require('../services/chatFallbackStore');
+const {
+  verifyGuestAccess,
+  saveMessage,
+  sanitizeConversation
+} = require('../services/chatService');
+const { handleVisitorAiTurn } = require('../services/chatOrchestrator');
 
 const setupSocket = (server) => {
   const io = require('socket.io')(server, {
     cors: {
       origin: [
-        'http://localhost:3000', 
+        'http://localhost:3000',
         'http://127.0.0.1:3000',
-        'http://localhost:5000', 
+        'http://localhost:5000',
         'http://127.0.0.1:5000',
         'http://127.0.0.1:5500',
-        'https://geeoohdev.netlify.app' 
+        'https://geeoohdev.netlify.app'
       ],
       methods: ['GET', 'POST'],
-      credentials: true // <-- Important for cookies/auth if you use them
+      credentials: true
     }
   });
 
-  const onlineVisitors = new Map(); // conversationId -> socketId
+  const onlineVisitors = new Map(); // conversationId -> Set<socketId>
   const adminOnline = new Set();
 
+  function addVisitorSocket(cid, sid) {
+    if (!onlineVisitors.has(cid)) onlineVisitors.set(cid, new Set());
+    onlineVisitors.get(cid).add(sid);
+  }
+
+  function removeVisitorSocket(sid) {
+    for (const [cid, sockets] of onlineVisitors.entries()) {
+      if (sockets.has(sid)) {
+        sockets.delete(sid);
+        if (sockets.size === 0) {
+          onlineVisitors.delete(cid);
+          io.to('admin-room').emit('user-offline', { conversationId: cid });
+        }
+        break;
+      }
+    }
+  }
+
   io.on('connection', (socket) => {
-    console.log('✅ Connected: ' + socket.id);
+    socket.data.verifiedConversations = new Set();
 
     // ── Visitor / Admin join ─────────────────────────────────────────
-    socket.on('user-join', (userData) => {
-      if (userData.role === 'admin') {
-        adminOnline.add(socket.id);
-        socket.join('admin-room');
-      } else {
-        var cid = userData.conversationId;
-        onlineVisitors.set(cid, socket.id);
-        socket.join(cid);
-        io.to('admin-room').emit('user-online', { conversationId: cid, name: userData.name });
+    socket.on('user-join', async (userData = {}) => {
+      try {
+        if (userData.role === 'admin') {
+          adminOnline.add(socket.id);
+          socket.join('admin-room');
+          return;
+        }
 
-        // Visitor came online — mark admin messages as delivered.
-        Message.updateMany(
-          { conversationId: cid, type: 'admin', delivered: false },
-          { delivered: true }
-        )
-          .then(() => io.to('admin-room').emit('messages-delivered', { conversationId: cid }))
-          .catch(() => {});
+        const cid = userData.conversationId;
+        if (!cid) return;
+
+        const access = await verifyGuestAccess({
+          conversationId: cid,
+          guestToken: userData.guestToken
+        });
+        if (!access.ok) {
+          socket.emit('chat:error', {
+            code: 'UNAUTHORIZED_SESSION',
+            message: access.error || 'Session verification failed'
+          });
+          return;
+        }
+
+        socket.data.verifiedConversations.add(cid);
+        addVisitorSocket(cid, socket.id);
+        socket.join(cid);
+
+        socket.emit('chat:session', {
+          conversationId: cid,
+          conversation: sanitizeConversation(access.conversation)
+        });
+
+        io.to('admin-room').emit('user-online', {
+          conversationId: cid,
+          name: userData.name || access.conversation.visitorName || 'Website Visitor'
+        });
+
+        // Mark pending admin/AI messages delivered
+        if (isMongoReady()) {
+          Message.updateMany(
+            { conversationId: cid, senderType: { $in: ['admin', 'ai'] }, delivered: false },
+            { delivered: true, deliveryStatus: 'delivered' }
+          )
+            .then(() => io.to('admin-room').emit('messages-delivered', { conversationId: cid }))
+            .catch(() => {});
+        }
+      } catch (err) {
+        console.error('user-join error:', err.message);
       }
     });
 
-    // ── Visitor sends message ────────────────────────────────────────
-    socket.on('send-message', async (data, callback) => {
-      const ack = (typeof callback === 'function') ? callback : function(){};
+    // ── Visitor sends message (Idempotent + Token-checked) ───────────
+    socket.on('send-message', async (data = {}, callback) => {
+      const ack = typeof callback === 'function' ? callback : () => {};
       try {
-        var adminIsOnline = adminOnline.size > 0;
-        
-        // 1. Persist to DB FIRST
-        var message = await Message.create({
-          conversationId: data.conversationId,
-          sender: { 
-            name: data.sender?.name || 'Visitor', 
-            email: data.sender?.email || 'visitor@website.com' 
-          },
-          content: data.content, 
+        const cid = data.conversationId;
+        if (!cid) {
+          return ack({ ok: false, error: 'conversationId is required' });
+        }
+
+        if (!socket.data.verifiedConversations.has(cid)) {
+          const access = await verifyGuestAccess({
+            conversationId: cid,
+            guestToken: data.guestToken
+          });
+          if (!access.ok) {
+            return ack({ ok: false, error: access.error || 'Unauthorized session' });
+          }
+          socket.data.verifiedConversations.add(cid);
+          socket.join(cid);
+        }
+
+        const adminIsOnline = adminOnline.size > 0;
+        const { message, duplicate } = await saveMessage({
+          conversationId: cid,
+          senderType: 'visitor',
           type: 'visitor',
-          fileUrl: data.fileUrl || undefined, 
+          sender: {
+            name: data.sender?.name || 'Website Visitor',
+            email: data.sender?.email
+          },
+          content: data.content || '',
+          fileUrl: data.fileUrl || undefined,
           fileName: data.fileName || undefined,
-          source: 'website', 
-          delivered: adminIsOnline
+          source: 'website',
+          clientMessageId: data.clientMessageId,
+          delivered: adminIsOnline,
+          metadata: { platform: 'web' }
         });
 
-        // 2. Send to the visitor (echo)
-        socket.emit('new-message', message);
-        
-        // 3. Send to admin-room EXACTLY ONCE (using the real saved message ID)
-        io.to('admin-room').emit('admin-notification', { 
-          type: 'new-message', 
-          message: message, 
-          timestamp: new Date() 
+        if (!duplicate) {
+          // Echo to other tabs/devices in the same conversation & notify admin
+          socket.to(cid).emit('new-message', message);
+          io.to('admin-room').emit('admin-notification', {
+            type: 'new-message',
+            message,
+            timestamp: new Date()
+          });
+        }
+
+        ack({
+          ok: true,
+          success: true,
+          duplicate,
+          messageId: String(message._id),
+          clientMessageId: message.clientMessageId,
+          message
         });
 
-        // 4. Ack the client so the 🕐 flips to ✓ immediately
-        ack({ ok: true, messageId: String(message._id) });
-        
-        // 5. Update status
-        socket.emit('message-status', { 
-          messageId: String(message._id), 
-          status: adminIsOnline ? 'delivered' : 'sent' 
+        socket.emit('message-status', {
+          messageId: String(message._id),
+          clientMessageId: message.clientMessageId,
+          status: adminIsOnline ? 'delivered' : 'sent'
         });
 
+        if (!duplicate) {
+          handleVisitorAiTurn({
+            io,
+            visitorMessage: message,
+            duplicate
+          }).catch((e) => console.error('Socket AI turn error:', e.message));
+        }
       } catch (error) {
         console.error('Message error:', error.message);
-        // Ack with failure so the client's pending bubble flips to ❌
         ack({ ok: false, error: error.message });
       }
     });
 
     // ── Admin sends reply ────────────────────────────────────────────
-    socket.on('admin-reply', async (data, callback) => {
-      const ack = (typeof callback === 'function') ? callback : function(){};
+    socket.on('admin-reply', async (data = {}, callback) => {
+      const ack = typeof callback === 'function' ? callback : () => {};
       try {
-        var visitorOnline = onlineVisitors.has(data.conversationId);
-        var message = await Message.create({
+        const visitorOnline = onlineVisitors.has(data.conversationId);
+        const { markConversationHumanActive } = require('../services/handoverService');
+        await markConversationHumanActive({
+          io,
           conversationId: data.conversationId,
-          sender: { name: 'Ganiyu Usman', email: 'admin@geeooh.dev' },
-          content: data.content,
+          channel: data.source || 'dashboard'
+        });
+
+        const { message, duplicate } = await saveMessage({
+          conversationId: data.conversationId,
+          senderType: 'admin',
           type: 'admin',
-          read: false,
-          replied: true,
-          delivered: visitorOnline,
+          sender: { name: 'Ganiyu Usman', email: 'admin@geeooh.dev' },
+          content: data.content || '',
           fileUrl: data.fileUrl || undefined,
           fileName: data.fileName || undefined,
-          source: 'website'
+          source: data.source || 'website',
+          clientMessageId: data.clientMessageId,
+          delivered: visitorOnline
         });
-        io.to(data.conversationId).emit('admin-reply', message);
-        io.to('admin-room').emit('admin-notification', {
-          type: 'new-message',
-          message,
-          timestamp: new Date()
-        });
-        ack({ ok: true, messageId: String(message._id) });
+
+        await Conversation.updateOne(
+          { conversationId: data.conversationId },
+          { $set: { unreadCount: 0 } }
+        );
+
+        if (!duplicate) {
+          io.to(data.conversationId).emit('admin-reply', message);
+          io.to('admin-room').emit('admin-notification', {
+            type: 'new-message',
+            message,
+            timestamp: new Date()
+          });
+        }
+        ack({ ok: true, messageId: String(message._id), message });
       } catch (error) {
         console.error('Admin reply error:', error.message);
         ack({ ok: false, error: error.message });
@@ -121,14 +223,22 @@ const setupSocket = (server) => {
     });
 
     // ── Admin opens chat → marks visitor messages as READ ────────────
-    socket.on('admin-mark-read', async (data) => {
+    socket.on('admin-mark-read', async (data = {}) => {
       try {
-        var result = await Message.updateMany(
-          { conversationId: data.conversationId, type: 'visitor', read: false },
-          { read: true, readAt: new Date() }
+        if (!data.conversationId) return;
+        const result = await Message.updateMany(
+          { conversationId: data.conversationId, senderType: 'visitor', read: false },
+          { read: true, readAt: new Date(), deliveryStatus: 'read' }
+        );
+        await Conversation.updateOne(
+          { conversationId: data.conversationId },
+          { $set: { unreadCount: 0 } }
         );
         if (result.modifiedCount > 0) {
-          io.to(data.conversationId).emit('message-status', { status: 'read-all' });
+          io.to(data.conversationId).emit('message-status', {
+            conversationId: data.conversationId,
+            status: 'read-all'
+          });
           io.to('admin-room').emit('messages-read', { conversationId: data.conversationId });
         }
       } catch (e) {
@@ -136,13 +246,16 @@ const setupSocket = (server) => {
       }
     });
 
-    // ── Visitor opens chat → marks admin messages as READ ────────────
-    socket.on('mark-read', async (data) => {
+    // ── Visitor opens chat → marks admin/AI messages as READ ─────────
+    socket.on('mark-read', async (data = {}) => {
       try {
-        await Message.updateMany(
-          { conversationId: data.conversationId, type: 'admin', read: false },
-          { read: true, readAt: new Date() }
-        );
+        if (!data.conversationId) return;
+        if (isMongoReady()) {
+          await Message.updateMany(
+            { conversationId: data.conversationId, senderType: { $in: ['admin', 'ai'] }, read: false },
+            { read: true, readAt: new Date(), deliveryStatus: 'read' }
+          );
+        }
         io.to('admin-room').emit('messages-read', { conversationId: data.conversationId });
       } catch (e) {
         console.error('Mark read error:', e);
@@ -150,24 +263,18 @@ const setupSocket = (server) => {
     });
 
     // ── Typing relay ─────────────────────────────────────────────────
-    socket.on('typing', (data) => {
+    socket.on('typing', (data = {}) => {
       if (data.conversationId) {
         io.to('admin-room').emit('typing', {
           conversationId: data.conversationId,
-          name: data.name
+          name: data.name || 'Website Visitor'
         });
       }
     });
 
     // ── Disconnect ───────────────────────────────────────────────────
     socket.on('disconnect', () => {
-      for (let [cid, sid] of onlineVisitors) {
-        if (sid === socket.id) {
-          onlineVisitors.delete(cid);
-          io.to('admin-room').emit('user-offline', { conversationId: cid });
-          break;
-        }
-      }
+      removeVisitorSocket(socket.id);
       adminOnline.delete(socket.id);
     });
   });

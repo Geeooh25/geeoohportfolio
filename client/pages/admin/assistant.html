@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Private AI Copilot · GEEOOH Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+  <script>
+    (function () {
+      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme');
+      if (theme !== 'dark' && theme !== 'light') {
+        theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+      }
+      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || 'orange';
+      if (accent === 'green') accent = 'emerald';
+      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.setAttribute('data-accent', accent);
+      document.documentElement.classList.remove('dark-theme', 'light-theme');
+      document.documentElement.classList.add(theme + '-theme', 'accent-' + accent);
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/css/theme.css" />
+  <link rel="stylesheet" href="/assets/css/admin.css" />
+  <link rel="stylesheet" href="/assets/css/chat.css" />
+</head>
+<body class="admin-body">
+  <div class="admin-ambient" aria-hidden="true"></div>
+  <button class="menu-overlay-admin" id="menuOverlay" aria-hidden="true"></button>
+
+  <aside class="admin-sidebar" id="sidebar">
+    <div class="sidebar-header"><a href="./dashboard.html" class="sidebar-logo-link"><span class="logo-icon">G</span><div class="logo-text-group"><span class="logo-text">GEEOOH</span><span class="logo-subtext">Admin</span></div></a></div>
+    <nav class="sidebar-nav"></nav>
+    <div class="sidebar-footer">
+      <div class="user-info"><div class="user-avatar" id="userAvatar">G</div><div class="user-details"><div class="user-name" id="userName">Ganiyu Usman</div><div class="user-role" id="userRole">Admin</div></div></div>
+      <button class="logout-btn" id="logoutBtn" title="Logout"><span class="material-symbols-outlined">logout</span></button>
+    </div>
+  </aside>
+
+  <main class="admin-main">
+    <header class="admin-topbar">
+      <div class="topbar-greeting">
+        <h1 class="greeting-title">Private Admin AI Copilot</h1>
+        <p class="greeting-subtitle">Teach your AI real context, audit missing project details, and approve/reject staged CMS edits before anything goes live.</p>
+      </div>
+      <div class="top-bar-actions">
+        <button class="theme-toggle-admin" id="themeToggleDesk"><span class="material-symbols-outlined light-icon">light_mode</span><span class="material-symbols-outlined dark-icon">dark_mode</span></button>
+        <button type="button" class="btn-admin-secondary" id="clearHistoryBtn" data-requires-role="editor"><span class="material-symbols-outlined">delete_sweep</span><span>Clear Chat</span></button>
+      </div>
+    </header>
+
+    <div class="admin-ai-grid">
+      <div class="ai-col-stack">
+        <section class="dashboard-card">
+          <div class="ai-card-header-row">
+            <h2 class="ai-card-title">Persistent Instructions</h2>
+            <span class="admin-role-pill">Admin Only</span>
+          </div>
+          <p class="ai-card-sub">Rules saved here persist across sessions and never expose privately on the public site.</p>
+          <form id="aiRuleForm" class="ai-rule-form">
+            <input type="text" id="aiRuleTitle" class="ai-field-input" placeholder="Rule title (e.g. Fintech Stack Context)" />
+            <textarea id="aiRuleContent" class="ai-field-input" rows="2" placeholder="Add persistent instruction or verified context..." required></textarea>
+            <button type="submit" class="btn-admin-secondary ai-btn-center" data-requires-role="editor">Save Instruction</button>
+          </form>
+          <div id="aiInstructionsList" class="ai-scroll-list">
+            <div class="activity-empty ai-empty-compact">Loading saved rules...</div>
+          </div>
+        </section>
+
+        <section class="dashboard-card">
+          <div class="ai-card-header-row">
+            <h2 class="ai-card-title">Incomplete Projects</h2>
+            <span class="card-badge" id="aiGapBadge">0</span>
+          </div>
+          <p class="ai-card-sub">Click a project to inspect missing fields with the AI Copilot.</p>
+          <div id="aiIncompleteList" class="ai-scroll-list">
+            <div class="activity-empty ai-empty-compact">All projects complete.</div>
+          </div>
+        </section>
+      </div>
+
+      <div class="ai-col-stack">
+        <section class="dashboard-card admin-ai-chat-card">
+          <div class="chat-header admin-ai-widget-header">
+            <div class="chat-header-info">
+              <div class="chat-avatar"><span class="chat-avatar-letter" aria-hidden="true">G</span></div>
+              <div class="chat-header-meta">
+                <div class="chat-title-row">
+                  <h4>GEEOOH Copilot</h4>
+                  <span class="chat-ai-pill">Private AI</span>
+                </div>
+                <span class="chat-status">CMS &amp; Project Architect</span>
+              </div>
+            </div>
+            <div class="ai-focus-toolbar">
+              <div class="ai-focus-select-wrap">
+                <select id="aiFocusProject" class="ai-focus-select" aria-label="Target project context">
+                  <option value="">General Portfolio Context (All CMS Data)</option>
+                </select>
+              </div>
+              <button type="button" class="chat-header-btn admin-ai-audit-btn" id="auditFocusBtn" title="Audit missing project fields">
+                <span class="material-symbols-outlined">fact_check</span>
+                <span>Audit</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="admin-ai-feed chat-messages" id="aiChatFeed">
+            <div class="chat-message admin admin-ai-bubble assistant">
+              <div class="chat-sender-label">GEEOOH Copilot</div>
+              <div class="message-bubble"><div class="message-content">Hello Ganiyu! I have full context across your published and draft CMS records. Select a project to fill missing information, add persistent instructions, or ask me to stage a draft project, blog post, or bio update for your approval.</div></div>
+            </div>
+          </div>
+
+          <form id="aiChatForm" class="ai-chat-composer chat-input-bar">
+            <div class="ai-rule-toggle-row">
+              <label class="checkbox-label">
+                <input type="checkbox" id="aiSaveAsRule" /> <span>Save this prompt as a persistent instruction</span>
+              </label>
+              <input type="text" id="aiPromptRuleTitle" class="ai-rule-title-inline is-hidden" placeholder="Optional rule title" />
+            </div>
+            <div class="ai-prompt-row chat-input-form">
+              <div class="chat-input-wrapper">
+                <textarea id="aiPromptInput" class="ai-prompt-textarea" rows="1" placeholder="Ask about missing project details, update metrics, draft a blog post, or teach the AI..."></textarea>
+              </div>
+              <button type="submit" class="chat-send-btn ai-send-btn" id="aiSendBtn" title="Send prompt" aria-label="Send prompt" data-requires-role="editor">
+                <span class="material-symbols-outlined">send</span>
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section class="dashboard-card">
+          <div class="ai-card-header-row">
+            <div>
+              <h2 class="ai-card-title">Pending AI Proposals</h2>
+              <p class="ai-card-sub">AI edits never touch your database until you click Approve &amp; Apply.</p>
+            </div>
+            <span class="card-badge" id="aiProposalsBadge">0</span>
+          </div>
+          <div id="aiProposalsList" class="modal-stack">
+            <div class="activity-empty">No pending AI proposals.</div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <div class="toast-container" id="toastContainer"></div>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/theme.js"></script>
+  <script src="/assets/js/admin.js"></script>
+  <script src="/assets/js/admin-shell.js"></script>
+  <script src="/assets/js/chat-markdown.js"></script>
+  <script src="/assets/js/admin-assistant.js"></script>
+</body>
+</html>

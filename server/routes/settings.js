@@ -1,16 +1,15 @@
-// routes/settings.js
 const express = require('express');
 const router = express.Router();
-const { getSettings, updateSettings } = require('../controllers/settingController');
-const { protect } = require('../middleware/auth');
+const { requireRole } = require('../middleware/auth');
+const cmsStore = require('../services/cmsStoreService');
 
-// Handle both /api/v1/settings and /api/v1/admin/settings
-router.route('/')
-  .get(getSettings)
-  .put(protect, updateSettings);
+router.get('/', (_req, res) => {
+  res.json({ success: true, settings: cmsStore.getSettings({ isAdmin: false }) });
+});
 
-router.route('/admin')
-  .get(getSettings)
-  .put(protect, updateSettings);
+router.put('/', requireRole('admin'), (req, res) => {
+  const settings = cmsStore.updateSettings(req.body || {}, req.user);
+  res.json({ success: true, settings });
+});
 
 module.exports = router;

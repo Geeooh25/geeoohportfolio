@@ -1,67 +1,38 @@
-const mongoose = require('mongoose');
+let mongoose;
+try {
+  mongoose = require('mongoose');
+} catch (_) {
+  mongoose = null;
+}
 
-const experienceSchema = new mongoose.Schema({
-  type: {
-    type: String,
-    enum: ['work', 'education', 'certification', 'achievement'],
-    required: true
-  },
-  title: {
-    type: String,
-    required: true
-  },
-  organization: {
-    type: String,
-    required: true
-  },
-  location: String,
-  startDate: {
-    type: Date,
-    required: true
-  },
-  endDate: Date,
-  current: {
-    type: Boolean,
-    default: false
-  },
-  description: String,
-  responsibilities: [String],
-  achievements: [String],
-  skills: [String],
-  notableProjects: [{
-    name: String,
-    description: String,
-    link: String
-  }],
-  impact: {
-    summary: String,
-    metrics: [{
-      label: String,
-      value: String
-    }]
-  },
-  awards: [{
-    title: String,
-    description: String,
-    date: Date
-  }],
-  logo: {
-    url: String
-  },
-  color: {
-    type: String,
-    default: '#FF6B00'
-  },
-  order: {
-    type: Number,
-    default: 0
-  },
-  featured: {
-    type: Boolean,
-    default: false
-  }
-}, {
-  timestamps: true
-});
+if (!mongoose) {
+  module.exports = null;
+} else {
+  const experienceSchema = new mongoose.Schema(
+    {
+      type: { type: String, default: 'work' },
+      title: { type: String, trim: true },
+      role: { type: String, trim: true },
+      organization: { type: String, trim: true },
+      company: { type: String, trim: true },
+      location: { type: String, default: '' },
+      startDate: { type: String, default: '' },
+      endDate: { type: String, default: '' },
+      current: { type: Boolean, default: false },
+      description: { type: String, default: '' },
+      skills: [String],
+      achievements: [String],
+      color: { type: String, default: '' },
+      order: { type: Number, default: 0 },
+      visible: { type: Boolean, default: true },
+      published: { type: Boolean, default: true }
+    },
+    {
+      timestamps: true,
+      strict: false,
+      collection: 'experiences'
+    }
+  );
 
-module.exports = mongoose.model('Experience', experienceSchema);
+  module.exports = mongoose.models.Experience || mongoose.model('Experience', experienceSchema);
+}

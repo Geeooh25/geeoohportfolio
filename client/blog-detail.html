@@ -1,85 +1,92 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
- <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Blog Post · Ganiyu Usman</title>
-  
-  <meta name="description" content="Read this article by Ganiyu Usman." />
-  <meta name="author" content="Ganiyu Usman" />
-  
-  <!-- Open Graph -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Article · GEEOOH Journal</title>
+  <meta name="description" content="Engineering article on GEEOOH Portfolio." />
   <meta property="og:type" content="article" />
-  <meta property="og:url" content="https://geeooh.dev/blog-detail.html" />
-  <meta property="og:title" content="Blog Post · Ganiyu Usman" />
-  <meta property="og:description" content="Read this article by Ganiyu Usman." />
-  
-  <link rel="canonical" href="https://geeooh.dev/blog-detail.html" />
+  <meta property="og:url" content="https://geeooh.dev/blog" />
+  <meta property="og:title" content="Article · GEEOOH Journal" />
+  <meta property="og:description" content="Engineering article on GEEOOH Portfolio." />
+  <meta property="og:image" content="/og-image/site.svg" />
+  <meta property="twitter:card" content="summary_large_image" />
+  <meta property="twitter:title" content="Article · GEEOOH Journal" />
+  <meta property="twitter:description" content="Engineering article on GEEOOH Portfolio." />
+  <meta property="twitter:image" content="/og-image/site.svg" />
+  <link rel="canonical" href="https://geeooh.dev/blog" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='45' fill='%232b2536'/%3E%3Ctext x='50' y='70' font-size='70' text-anchor='middle' fill='%23e3dddc' font-family='Arial'%3EG%3C/text%3E%3C/svg%3E" />
-  
-  <!-- Fonts -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
-  
-  <!-- Styles -->
-  <link rel="stylesheet" href="./assets/css/main.css" />
-  <link rel="stylesheet" href="./assets/css/theme.css" />
-  <link rel="stylesheet" href="./assets/css/animations.css" />
-  <link rel="stylesheet" href="./assets/css/blog.css" />
-  <link rel="stylesheet" href="./assets/css/blog-detail.css" />
   <script>
-  // Prevent the white flash of unstyled content (FOUC)
-  (function() {
-    var theme = localStorage.getItem('portfolio_theme');
-    if (!theme) {
-      theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    }
-    if (theme === 'dark') {
-      document.documentElement.setAttribute('data-theme', 'dark');
-      document.documentElement.classList.add('dark-theme');
-    } else {
-      document.documentElement.setAttribute('data-theme', 'light');
-      document.documentElement.classList.add('light-theme');
-    }
-  })();
-</script>
+    (function () {
+      try {
+        var validAccents = ['orange', 'blue', 'purple', 'emerald', 'rose', 'cyan'];
+        var mode = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || 'dark';
+        if (mode !== 'light' && mode !== 'dark') mode = 'dark';
+        var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || 'orange';
+        if (accent === 'green') accent = 'emerald';
+        if (validAccents.indexOf(accent) === -1) accent = 'orange';
+        var root = document.documentElement;
+        root.setAttribute('data-theme', mode);
+        root.setAttribute('data-accent', accent);
+        root.classList.add(mode === 'dark' ? 'dark-theme' : 'light-theme', 'accent-' + accent);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/css/main.css" />
+  <link rel="stylesheet" href="/assets/css/theme.css" />
+  <link rel="stylesheet" href="/assets/css/blog.css" />
+  <link rel="stylesheet" href="/assets/css/blog-detail.css" />
+  <link rel="stylesheet" href="/assets/css/chat.css" />
 </head>
 <body>
+  <div class="reading-progress"><div class="reading-progress-bar" id="readingProgressBar"></div></div>
 
-  <!-- Reading Progress Bar -->
-  <div class="reading-progress" id="readingProgress">
-    <div class="reading-progress-bar" id="readingProgressBar"></div>
-  </div>
-
-  <!-- HEADER -->
   <header class="header" id="header">
     <div class="header-container">
-       <div class="logo">
-        <img src="./assets/images/logo.png" alt=""> 
+      <div class="logo">
+        <a href="/index.html?skipboot=true" class="logo-icon-link" aria-hidden="true" tabindex="-1">
+          <svg class="logo-mark" viewBox="0 0 40 40" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="geeoohLogoGrad" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#3B82F6"/>
+                <stop offset="50%" stop-color="#8B5CF6"/>
+                <stop offset="100%" stop-color="#06B6D4"/>
+              </linearGradient>
+            </defs>
+            <rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="#0B1021" stroke="url(#geeoohLogoGrad)" stroke-width="2"/>
+            <path d="M27 14.5C25.2 12.6 22.8 11.5 20 11.5C14.75 11.5 10.5 15.53 10.5 20.5C10.5 25.47 14.75 29.5 20 29.5C24.85 29.5 28.65 26.2 29.35 21.5H20.5V18.2H32.5V20.5C32.5 27.4 26.9 32.5 20 32.5C13.1 32.5 7.5 27.13 7.5 20.5C7.5 13.87 13.1 8.5 20 8.5C23.8 8.5 27.15 10.05 29.4 12.65L27 14.5Z" fill="url(#geeoohLogoGrad)"/>
+          </svg>
+        </a>
         <div class="logo-text-group">
-        <a href="./index.html" class="logo-text">GEEOOH</a>
-        <span class="logo-subtext">BUILT DIFFERENT</span>
+          <a href="/index.html?skipboot=true" class="logo-text">GEEOOH</a>
+          <span class="logo-subtext">BUILT DIFFERENT</span>
         </div>
       </div>
-      
       <button class="hamburger" id="hamburgerBtn" aria-label="Menu" aria-expanded="false">
         <span></span><span></span><span></span>
       </button>
-      
       <nav class="navigation" id="navbar">
         <ul>
-         <li><a href="./index.html?skipboot=true" class="nav-link">Home</a></li>
-<li><a href="./index.html?skipboot=true#about" class="nav-link">About</a></li>
-<li><a href="./index.html?skipboot=true#projects" class="nav-link">Projects</a></li>
-<li><a href="./index.html?skipboot=true#skills" class="nav-link">Skills</a></li>
-<li><a href="./index.html?skipboot=true#experience" class="nav-link">Experience</a></li>
-<li><a href="./index.html?skipboot=true#testimonials" class="nav-link">Testimonials</a></li>
-<li><a href="./blog.html" class="nav-link active">Blog</a></li>
-<li><a href="./index.html?skipboot=true#contact" class="nav-link">Contact</a></li>
+          <li><a href="/index.html?skipboot=true#home" class="nav-link">Home</a></li>
+          <li><a href="/index.html?skipboot=true#about" class="nav-link">About</a></li>
+          <li><a href="/projects.html" class="nav-link">Projects</a></li>
+          <li><a href="/index.html?skipboot=true#skills" class="nav-link">Skills</a></li>
+          <li><a href="/blog.html" class="nav-link active">Blog</a></li>
+          <li><a href="/index.html?skipboot=true#contact" class="nav-link">Contact</a></li>
         </ul>
       </nav>
-      
       <div class="header-actions">
+        <div class="accent-palette-bar" id="accentPaletteBar" data-accent-bar role="radiogroup" aria-label="Color Theme">
+          <button class="accent-swatch swatch-orange active" data-accent="orange" aria-label="Orange theme"></button>
+          <button class="accent-swatch swatch-blue" data-accent="blue" aria-label="Blue theme"></button>
+          <button class="accent-swatch swatch-purple" data-accent="purple" aria-label="Purple theme"></button>
+          <button class="accent-swatch swatch-emerald" data-accent="emerald" aria-label="Emerald theme"></button>
+          <button class="accent-swatch swatch-rose" data-accent="rose" aria-label="Rose theme"></button>
+          <button class="accent-swatch swatch-cyan" data-accent="cyan" aria-label="Cyan theme"></button>
+        </div>
         <button class="theme-toggle" id="themeToggle" aria-label="Toggle theme">
           <span class="material-symbols-outlined theme-icon light-icon">light_mode</span>
           <span class="material-symbols-outlined theme-icon dark-icon">dark_mode</span>
@@ -92,186 +99,46 @@
     <div class="menu-overlay" id="overlay"></div>
   </header>
 
-  <!-- BLOG POST PAGE -->
   <main class="blog-post-page">
-    
-    <!-- Loading State -->
-    <div class="post-loading" id="postLoading">
-      <div class="post-skeleton" style="max-width:700px;margin:0 auto;padding:4rem 1.5rem;">
+    <div id="postLoading" class="post-loading">
+      <div class="post-skeleton">
         <div class="skeleton-line short"></div>
-        <div class="skeleton-line long" style="height:40px;margin:20px 0;"></div>
-        <div class="skeleton-line medium"></div>
-        <div class="skeleton-image-sk" style="height:400px;margin:30px 0;"></div>
-        <div class="skeleton-line long"></div>
+        <div class="skeleton-line long" style="height:36px;margin:16px 0;"></div>
+        <div class="skeleton-image-sk" style="height:280px;margin:20px 0;"></div>
         <div class="skeleton-line long"></div>
         <div class="skeleton-line medium"></div>
       </div>
     </div>
 
-    <!-- Post Article -->
-    <article class="post-article" id="postArticle" style="display:none;">
-      
-      <!-- Post Header -->
-      <header class="post-header">
-        <div class="post-header-inner">
-          <a href="./blog.html" class="post-back-link">
-            <span class="material-symbols-outlined">arrow_back</span>
-            Back to Journal
-          </a>
-          
-          <span class="post-category" id="postCategory"></span>
-          <h1 class="post-title" id="postTitle"></h1>
-          
-          <div class="post-meta">
-            <div class="post-author">
-              <img src="./assets/images/ganiyu usman.png" alt="Ganiyu Usman" class="post-author-avatar" id="postAuthorAvatar" />
-              <div class="post-author-info">
-                <span class="post-author-name" id="postAuthorName"></span>
-                <span class="post-meta-separator">·</span>
-                <span id="postDate"></span>
-                <span class="post-meta-separator">·</span>
-                <span id="postReadTime"></span>
-              </div>
-            </div>
-            
-            <div class="post-actions-top">
-              <button class="post-action-btn" id="likeBtn" aria-label="Like this post">
-                <span class="material-symbols-outlined">favorite</span>
-                <span id="likeCount">0</span>
-              </button>
-              <button class="post-action-btn" id="shareBtn" aria-label="Share this post">
-                <span class="material-symbols-outlined">share</span>
-              </button>
-              <button class="post-action-btn" id="bookmarkBtn" aria-label="Bookmark this post">
-                <span class="material-symbols-outlined">bookmark</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </header>
-
-      <!-- Hero Image -->
-      <div class="post-hero-image" id="postHeroImage">
-        <img src="" alt="" id="postHeroImg" />
-      </div>
-
-      <!-- Post Layout: TOC + Content -->
-      <div class="post-layout">
-        
-        <!-- Table of Contents Sidebar -->
-        <aside class="post-toc-sidebar">
-          <div class="toc-sticky">
-            <h4 class="toc-heading">On this page</h4>
-            <nav class="toc-nav" id="tocNav"></nav>
-            
-            <div class="toc-reading-progress">
-              <div class="toc-progress-bar">
-                <div class="toc-progress-fill" id="tocProgressFill"></div>
-              </div>
-              <span class="toc-progress-text" id="tocProgressText">0%</span>
-            </div>
-            
-            <div class="toc-share">
-              <span class="toc-share-label">Share this</span>
-              <div class="toc-share-buttons">
-                <button class="toc-share-btn" data-platform="twitter" aria-label="Share on Twitter">
-                  <svg viewBox="0 0 24 24" width="16" height="16"><path d="M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.827 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-7.496 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z"/></svg>
-                </button>
-                <button class="toc-share-btn" data-platform="linkedin" aria-label="Share on LinkedIn">
-                  <svg viewBox="0 0 24 24" width="16" height="16"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
-                </button>
-                <button class="toc-share-btn" data-platform="copy" aria-label="Copy link">
-                  <span class="material-symbols-outlined" style="font-size:16px;">link</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </aside>
-
-        <!-- Main Content -->
-        <div class="post-content-wrapper">
-          <div class="post-content" id="postContent"></div>
-          
-          <!-- Tags -->
-          <div class="post-tags" id="postTags"></div>
-          
-          <!-- Author Card -->
-          <div class="post-author-card">
-            <img src="./assets/images/ganiyu usman.png" alt="Ganiyu Usman" class="author-card-avatar" />
-            <div class="author-card-info">
-              <h4 class="author-card-name">Ganiyu Usman</h4>
-              <p class="author-card-bio" id="authorCardBio"></p>
-              <div class="author-card-social">
-                <a href="https://github.com/geeooh25" target="_blank" rel="noopener">GitHub</a>
-                <a href="https://linkedin.com/in/geeooh" target="_blank" rel="noopener">LinkedIn</a>
-                <a href="https://twitter.com/geeooh_dev" target="_blank" rel="noopener">Twitter</a>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-    </article>
-
-    <!-- Related Posts -->
-    <section class="related-posts" id="relatedPosts" style="display:none;">
-      <div class="related-posts-inner" style="max-width:1100px;margin:0 auto;">
-        <h3 class="related-heading">Continue Reading</h3>
-        <div class="related-grid" id="relatedGrid"></div>
-      </div>
-    </section>
-
-    <!-- Comments -->
-    <section class="post-comments">
-  <div class="post-comments-inner">
-    <h3 class="comments-heading">Join the Discussion</h3>
-    <div class="giscus-wrapper">
-      <!-- Giscus will be injected here by blog-detail.js -->
-    </div>
-  </div>
-</section>
-
-    <!-- Error State -->
-    <div class="post-error" id="postError" style="display:none;">
-      <span class="material-symbols-outlined" style="font-size:4rem;opacity:0.3;">error_outline</span>
-      <h3>Post Not Found</h3>
-      <p id="postErrorMessage"></p>
-      <a href="./blog.html" class="btn btn-primary">
-        <span class="material-symbols-outlined">arrow_back</span>
-        Back to Journal
-      </a>
+    <div id="postError" class="post-error" style="display:none;">
+      <span class="material-symbols-outlined" style="font-size:3rem;">article</span>
+      <h3>Article Not Found</h3>
+      <p>This article could not be found or is currently unpublished.</p>
+      <a href="/blog.html" class="btn btn-primary">Back to Blog</a>
     </div>
 
+    <article id="postContainer" style="display:none;"></article>
   </main>
 
-  <!-- FOOTER -->
+  <div class="blog-toast-container" id="blogToastContainer"></div>
+
   <footer class="footer">
     <div class="container">
       <div class="footer-grid">
-        <div class="footer-brand">
-          <h3>GEEOOH</h3>
-          <p>Building premium digital experiences</p>
-        </div>
+        <div class="footer-brand"><h3>GEEOOH</h3><p>Building premium digital experiences</p></div>
         <div class="footer-links">
           <h4>Quick Links</h4>
-          <a href="./index.html">Home</a>
-          <a href="./index.html#about">About</a>
-          <a href="./index.html#projects">Projects</a>
-          <a href="./blog.html">Blog</a>
-          <a href="./index.html#contact">Contact</a>
+          <a href="/index.html?skipboot=true#home">Home</a>
+          <a href="/projects.html">Projects</a>
+          <a href="/blog.html">Blog</a>
+          <a href="/index.html?skipboot=true#contact">Contact</a>
         </div>
         <div class="footer-social">
           <h4>Connect</h4>
           <div class="footer-social-icons">
-            <a href="https://github.com/geeooh25" target="_blank" rel="noopener" aria-label="GitHub">
-              <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
-            </a>
-            <a href="https://linkedin.com/in/geeooh" target="_blank" rel="noopener" aria-label="LinkedIn">
-              <svg viewBox="0 0 24 24" width="20" height="20"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
-            </a>
-            <a href="https://twitter.com/geeooh_dev" target="_blank" rel="noopener" aria-label="Twitter">
-              <svg viewBox="0 0 24 24" width="20" height="20"><path d="M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.827 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-7.496 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z"/></svg>
-            </a>
+            <a href="https://github.com/geeooh25" target="_blank" rel="noopener">GitHub</a>
+            <a href="https://linkedin.com/in/geeooh" target="_blank" rel="noopener">LinkedIn</a>
+            <a href="https://twitter.com/geeooh_dev" target="_blank" rel="noopener">X</a>
           </div>
         </div>
       </div>
@@ -282,17 +149,50 @@
     </div>
   </footer>
 
-  <!-- Back to Top -->
   <button class="back-to-top" id="backToTop" aria-label="Back to top">
     <svg viewBox="0 0 24 24" width="24" height="24"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2" fill="none"/></svg>
   </button>
 
-  <!-- Toast Container -->
-  <div class="blog-toast-container" id="blogToastContainer"></div>
+  <div class="chat-widget" id="chatWidget">
+    <button class="chat-toggle" id="chatToggle" aria-label="Open Chat">
+      <svg class="chat-icon" viewBox="0 0 24 24" width="24" height="24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+      <span class="chat-badge" id="chatBadge" style="display:none">0</span>
+    </button>
+    <div class="chat-window" id="chatWindow">
+      <div class="chat-header">
+        <div class="chat-header-info">
+          <div class="chat-avatar">G</div>
+          <div><h4>Chat with Ganiyu</h4><span class="chat-status online">Online</span></div>
+        </div>
+        <button class="chat-close" id="chatClose">×</button>
+      </div>
+      <div class="chat-messages" id="chatMessages">
+        <div class="chat-message admin"><div class="message-content">Questions about this post? Ask GEEOOH Assistant or request Ganiyu directly!</div></div>
+      </div>
+      <div class="chat-input">
+        <input type="text" id="chatInput" placeholder="Type your message..." />
+        <button id="chatSend"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z" stroke="currentColor" stroke-width="2" fill="none"/></svg></button>
+      </div>
+    </div>
+  </div>
 
-  <!-- Scripts -->
-  <script src="./assets/js/theme.js"></script>
-  <script src="./assets/js/main.js"></script>
-  <script src="./assets/js/blog-detail.js"></script>
+  <div class="command-palette" id="commandPalette">
+    <div class="command-palette-overlay"></div>
+    <div class="command-palette-content">
+      <div class="command-input-wrapper">
+        <svg viewBox="0 0 24 24" width="20" height="20"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+        <input type="text" id="commandInput" placeholder="Type a command..." />
+        <kbd>Esc</kbd>
+      </div>
+      <div class="command-results" id="commandResults"></div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/theme.js"></script>
+  <script src="/assets/js/chat-markdown.js"></script>
+  <script src="/assets/js/chat-widget.js"></script>
+  <script src="/assets/js/blog-detail.js"></script>
 </body>
 </html>

@@ -2,224 +2,119 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Testimonials · GEEOOH Admin</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
-  <link rel="stylesheet" href="../../assets/css/admin.css" />
   <script>
-  // Prevent the white flash of unstyled content (FOUC)
-  (function() {
-    var theme = localStorage.getItem('portfolio_theme');
-    if (!theme) {
-      theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    }
-    if (theme === 'dark') {
-      document.documentElement.setAttribute('data-theme', 'dark');
-      document.documentElement.classList.add('dark-theme');
-    } else {
-      document.documentElement.setAttribute('data-theme', 'light');
-      document.documentElement.classList.add('light-theme');
-    }
-  })();
-</script>
+    (function () {
+      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme');
+      if (theme !== 'dark' && theme !== 'light') {
+        theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+      }
+      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || 'orange';
+      if (accent === 'green') accent = 'emerald';
+      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.setAttribute('data-accent', accent);
+      document.documentElement.classList.remove('dark-theme', 'light-theme');
+      document.documentElement.classList.add(theme + '-theme', 'accent-' + accent);
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/css/theme.css" />
+  <link rel="stylesheet" href="/assets/css/admin.css" />
 </head>
 <body class="admin-body">
-<button class="menu-overlay-admin" id="menuOverlay" aria-hidden="true"></button>
-  <div class="admin-ambient">
-    <div class="admin-glow admin-glow-1"></div>
-    <div class="admin-glow admin-glow-2"></div>
-    <div class="admin-grid-overlay"></div>
-  </div>
+  <div class="admin-ambient" aria-hidden="true"></div>
+  <button class="menu-overlay-admin" id="menuOverlay" aria-hidden="true"></button>
 
   <aside class="admin-sidebar" id="sidebar">
-    <div class="sidebar-header">
-      <a href="./dashboard.html" class="sidebar-logo-link">
-       <img src="../../assets/images/logo.png" alt="GEEOOH" class="logo-icon" style="object-fit: cover; border-radius: 13px;" />
-        <div class="logo-text-group">
-          <span class="logo-text">GEEOOH</span>
-          <span class="logo-subtext">Admin</span>
-        </div>
-      </a>
-    </div>
-    <nav class="sidebar-nav">
-      <div class="nav-section">
-        <div class="nav-section-title">Overview</div>
-        <a href="./dashboard.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">dashboard</span>
-          <span>Dashboard</span>
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Content</div>
-        <a href="./projects.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">deployed_code</span>
-          <span>Projects</span>
-        </a>
-        <a href="./blog.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">edit_note</span>
-          <span>Blog</span>
-        </a>
-        <a href="./skills.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">trophy</span>
-          <span>Skills</span>
-        </a>
-        <a href="./experience.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">work_history</span>
-          <span>Experience</span>
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Engagement</div>
-        <a href="./messages.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">chat</span>
-          <span>Messages</span>
-        </a>
-        <a href="./testimonials.html" class="nav-item active">
-          <span class="material-symbols-outlined nav-icon">reviews</span>
-          <span>Testimonials</span>
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Configuration</div>
-        <a href="./settings.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">settings</span>
-          <span>Settings</span>
-        </a>
-      </div>
-    </nav>
+    <div class="sidebar-header"><a href="./dashboard.html" class="sidebar-logo-link"><span class="logo-icon">G</span><div class="logo-text-group"><span class="logo-text">GEEOOH</span><span class="logo-subtext">Admin</span></div></a></div>
+    <nav class="sidebar-nav"></nav>
     <div class="sidebar-footer">
-      <div class="user-info">
-       <div class="user-avatar" id="userAvatar" style="background: none; padding: 0; overflow: hidden;">
-  <img src="../../assets/images/avatar.jpg" alt="Ganiyu" style="width: 100%; height: 100%; object-fit: cover;" />
-</div>
-        <div class="user-details">
-          <div class="user-name" id="userName">Ganiyu Usman</div>
-          <div class="user-role" id="userRole">Admin</div>
-        </div>
-      </div>
-      <button class="logout-btn" id="logoutBtn" title="Logout">
-        <span class="material-symbols-outlined">logout</span>
-      </button>
+      <div class="user-info"><div class="user-avatar" id="userAvatar">G</div><div class="user-details"><div class="user-name" id="userName">Ganiyu Usman</div><div class="user-role" id="userRole">Admin</div></div></div>
+      <button class="logout-btn" id="logoutBtn" title="Logout"><span class="material-symbols-outlined">logout</span></button>
     </div>
   </aside>
 
   <main class="admin-main">
-
-    <div class="mobile-header">
-      <button class="menu-toggle" id="menuToggle">
-        <span class="material-symbols-outlined">menu</span>
-      </button>
-      <span class="mobile-logo">GEEOOH</span>
-      <button class="theme-toggle-admin" id="themeToggleMobile">
-        <span class="material-symbols-outlined light-icon">light_mode</span>
-        <span class="material-symbols-outlined dark-icon">dark_mode</span>
-      </button>
-    </div>
-
-    <div class="admin-topbar">
-      <div class="page-greeting">
-        <h1 class="greeting-title">Testimonials</h1>
-        <p class="greeting-subtitle">Manage client reviews and endorsements</p>
+    <header class="admin-topbar">
+      <div class="topbar-greeting">
+        <h1 class="greeting-title">Client Testimonials</h1>
+        <p class="greeting-subtitle">Approve, curate, and reorder social proof &amp; outcome metrics displayed publicly.</p>
       </div>
       <div class="top-bar-actions">
-        <button class="theme-toggle-admin" id="themeToggleDesk" title="Toggle theme">
-          <span class="material-symbols-outlined light-icon">light_mode</span>
-          <span class="material-symbols-outlined dark-icon">dark_mode</span>
-        </button>
-        <button class="btn-primary-premium" id="addTestimonialBtn">
-          <span class="material-symbols-outlined">add</span>
-          Add Testimonial
-        </button>
+        <button class="theme-toggle-admin" id="themeToggleDesk"><span class="material-symbols-outlined light-icon">light_mode</span><span class="material-symbols-outlined dark-icon">dark_mode</span></button>
+        <button type="button" class="btn-admin-primary" id="newTestBtn" data-requires-role="editor"><span class="material-symbols-outlined">add</span><span>Add Testimonial</span></button>
       </div>
+    </header>
+
+    <div class="admin-tabs-bar" id="testStatusTabs">
+      <button type="button" class="admin-tab-btn active" data-status="all">All</button>
+      <button type="button" class="admin-tab-btn" data-status="approved">Approved</button>
+      <button type="button" class="admin-tab-btn" data-status="pending">Pending</button>
+      <button type="button" class="admin-tab-btn" data-status="hidden">Hidden</button>
     </div>
 
     <div class="testimonials-grid" id="testimonialsGrid">
       <div class="activity-empty">Loading testimonials...</div>
     </div>
-
   </main>
 
-  <div class="modal-overlay" id="testimonialModal">
+  <div class="modal-overlay" id="testModal">
     <div class="modal-premium">
       <div class="modal-header">
-        <h2 id="testimonialModalTitle">Add Testimonial</h2>
-        <button class="modal-close" id="closeTestimonialModal">
-          <span class="material-symbols-outlined">close</span>
-        </button>
+        <h2 id="testModalTitle">Add Testimonial</h2>
+        <button type="button" class="modal-close" id="closeTestModal"><span class="material-symbols-outlined">close</span></button>
       </div>
-     <form id="testimonialForm">
-  <input type="hidden" name="testimonialId" id="testimonialId" />
-  
-  <div class="form-row-split">
-    <div class="form-group">
-      <label>Client Name</label>
-      <input type="text" name="name" id="testimonialName" required placeholder="Sarah Chen" />
-    </div>
-    <div class="form-group">
-      <label>Role / Title</label>
-      <input type="text" name="role" id="testimonialRole" placeholder="Founder" />
-    </div>
-  </div>
-  
-  <div class="form-group">
-    <label>Company / Business Name</label>
-    <input type="text" name="company" id="testimonialCompany" placeholder="Beedaht Treats" />
-  </div>
-  
-  <div class="form-group">
-    <label>Quote</label>
-    <textarea name="quote" id="testimonialQuote" required rows="4" placeholder="Working with Ganiyu was an absolute pleasure..."></textarea>
-  </div>
-  
-  <div class="form-group">
-    <label>Impact Metrics (comma separated: label:value)</label>
-    <input type="text" id="tmMetrics" placeholder="Sales Increase:40%, Load Time:1.2s" />
-  </div>
-  
-  <div class="form-group">
-    <label class="checkbox-label">
-      <input type="checkbox" name="approved" id="testimonialApproved" checked />
-      <span>Approved (visible on site)</span>
-    </label>
-  </div>
-  
-  <div class="modal-actions">
-    <button type="button" class="btn-cancel" id="cancelTestimonialModal">Cancel</button>
-    <button type="button" class="btn-danger-outline" id="deleteTestimonialBtn" style="display:none;">Delete</button>
-    <button type="submit" class="btn-primary-premium">
-      <span class="material-symbols-outlined">save</span>
-      Save Testimonial
-    </button>
-  </div>
-</form>
-
-    </div>
-  </div>
-
-  <div class="modal-overlay" id="deleteTestimonialConfirm">
-    <div class="modal-premium modal-sm">
-      <div class="modal-header">
-        <h2>Delete Testimonial</h2>
-        <button class="modal-close" id="closeDeleteTestimonial">
-          <span class="material-symbols-outlined">close</span>
-        </button>
-      </div>
-      <div style="padding:24px;text-align:center;">
-        <p style="color:var(--admin-text-secondary);margin-bottom:20px;">Delete this testimonial permanently?</p>
-        <div class="modal-actions" style="justify-content:center;">
-          <button class="btn-cancel" id="cancelDeleteTestimonial">Cancel</button>
-          <button class="btn-danger" id="confirmDeleteTestimonial">Delete</button>
+      <form id="testForm">
+        <input type="hidden" id="testId" />
+        <div class="form-row-split">
+          <div class="form-group"><label>Author Name *</label><input type="text" id="testName" required placeholder="e.g. Sarah Chen" /></div>
+          <div class="form-group"><label>Role *</label><input type="text" id="testRole" required placeholder="e.g. Head of Product" /></div>
         </div>
-      </div>
+        <div class="form-row-split">
+          <div class="form-group"><label>Company</label><input type="text" id="testCompany" placeholder="Company or organization" /></div>
+          <div class="form-group">
+            <label>Rating (1-5)</label>
+            <select id="testRating">
+              <option value="5">5 Stars</option>
+              <option value="4">4 Stars</option>
+              <option value="3">3 Stars</option>
+              <option value="2">2 Stars</option>
+              <option value="1">1 Star</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group"><label>Quote *</label><textarea id="testQuote" rows="4" required placeholder="Client feedback quote..."></textarea></div>
+        <div class="form-group"><label>Impact Metrics (optional, one per line as Value | Label)</label><textarea id="testMetrics" rows="2" placeholder="+42% | Conversion&#10;3 wks | Ahead of schedule"></textarea></div>
+        <div class="form-row-split">
+          <div class="form-group">
+            <label>Visibility Status</label>
+            <select id="testStatus">
+              <option value="approved">Approved (Public)</option>
+              <option value="pending">Pending Review</option>
+              <option value="hidden">Hidden</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Display Order</label><input type="number" id="testOrder" value="0" min="0" /></div>
+        </div>
+        <div>
+          <label class="checkbox-label"><input type="checkbox" id="testFeatured" /> <span>Feature in primary highlight slot</span></label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-admin-danger btn-auto-left is-hidden" id="deleteTestBtn" data-requires-role="admin">Delete</button>
+          <button type="button" class="btn-admin-secondary" id="cancelTestModal">Cancel</button>
+          <button type="submit" class="btn-admin-primary" data-requires-role="editor">Save Testimonial</button>
+        </div>
+      </form>
     </div>
   </div>
 
   <div class="toast-container" id="toastContainer"></div>
-
-  <script src="../../assets/js/api.js"></script>
-  <script src="../../assets/js/theme.js"></script>
-  <script src="../../assets/js/admin.js"></script>
-  <script src="../../assets/js/admin-testimonials.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/theme.js"></script>
+  <script src="/assets/js/admin.js"></script>
+  <script src="/assets/js/admin-shell.js"></script>
+  <script src="/assets/js/admin-testimonials.js"></script>
 </body>
 </html>

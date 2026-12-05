@@ -1,260 +1,491 @@
 (function () {
   'use strict';
 
-  if (!Admin.checkAuth()) return;
+  const esc = (v) => (window.Admin ? window.Admin.escapeHTML(v) : String(v || ''));
+  let currentRole = 'admin';
+  let teamUsers = [];
+  let loadedSettings = {};
 
-  let currentSettings = null;
+  function setVal(id, val) {
+    const el = document.getElementById(id);
+    if (el) el.value = val ?? '';
+  }
 
-  const DOM = {
-    form: document.getElementById('settingsForm'),
-    heroTitle: document.getElementById('heroTitle'),
-    heroSubtitle: document.getElementById('heroSubtitle'),
-    heroDescription: document.getElementById('heroDescription'),
-    heroCtaText: document.getElementById('heroCtaText'),
-    heroCtaLink: document.getElementById('heroCtaLink'),
-    aboutContent: document.getElementById('aboutContent'),
-    resumeUrl: document.getElementById('resumeUrl'),
-    socialGithub: document.getElementById('socialGithub'),
-    socialLinkedin: document.getElementById('socialLinkedin'),
-    socialTwitter: document.getElementById('socialTwitter'),
-    socialInstagram: document.getElementById('socialInstagram'),
-    contactEmail: document.getElementById('contactEmail'),
-    contactPhone: document.getElementById('contactPhone'),
-    contactWhatsapp: document.getElementById('contactWhatsapp'),
-    contactAddress: document.getElementById('contactAddress'),
-    chatEnabled: document.getElementById('chatEnabled'),
-    chatWelcome: document.getElementById('chatWelcome'),
-    chatOffline: document.getElementById('chatOffline'),
-    uploadProfileBtn: document.getElementById('uploadProfileBtn'),
-    uploadResumeBtn: document.getElementById('uploadResumeBtn'),
-    uploadGeneralBtn: document.getElementById('uploadGeneralBtn'),
-    profilePreview: document.getElementById('profilePreview'),
-    profileUploadProgress: document.getElementById('profileUploadProgress'),
-    resumeProgress: document.getElementById('resumeProgress'),
-    generalUploadProgress: document.getElementById('generalUploadProgress'),
-    generalUploadResult: document.getElementById('generalUploadResult'),
-  };
+  function setCheck(id, val) {
+    const el = document.getElementById(id);
+    if (el) el.checked = Boolean(val);
+  }
 
-  // ── 1. LOAD SETTINGS ──
+  function populateAccentOptions(themes, selectedSlug) {
+    const sel = document.getElementById('setAccentColor');
+    if (!sel) return;
+    const list = Array.isArray(themes) && themes.length
+      ? themes
+      : [
+          { slug: 'orange', name: 'Orange' },
+          { slug: 'blue', name: 'Blue' },
+          { slug: 'purple', name: 'Purple' },
+          { slug: 'emerald', name: 'Emerald' },
+          { slug: 'rose', name: 'Rose' },
+          { slug: 'cyan', name: 'Cyan' }
+        ];
+    const target = selectedSlug === 'green' ? 'emerald' : (selectedSlug || 'orange');
+    const hasTarget = list.some((t) => t.slug === target);
+    const items = hasTarget ? list : [...list, { slug: target, name: target }];
+    sel.innerHTML = items
+      .map((t) => `<option value="${esc(t.slug)}">${esc(t.name || t.slug)}${t.isDefault ? ' (Default)' : ''}</option>`)
+      .join('');
+    sel.value = target;
+  }
+
   async function loadSettings() {
     try {
-      const data = await Admin.request(Admin.API_BASE + '/admin/settings');
-      if (data.success && data.settings) {
-        currentSettings = data.settings;
-        populateForm(data.settings);
+      const [res, themesRes] = await Promise.all([
+        window.api.getAdminSettings(),
+        window.api.getAdminThemes().catch(() => null)
+      ]);
+      const s = res?.settings || {};
+      loadedSettings = s;
+      const themes = Array.isArray(themesRes?.themes) ? themesRes.themes : [];
+      if (typeof window.applyCustomThemeRegistry === 'function' && themes.length) {
+        window.applyCustomThemeRegistry(themes);
       }
+
+      setVal('setSiteName', s.siteName);
+      setVal('setSiteTagline', s.siteTagline);
+      setVal('setSiteDescription', s.siteDescription);
+      populateAccentOptions(themes, s.accentColor || 'orange');
+      setVal('setDefaultTheme', s.defaultTheme || 'dark');
+
+      setVal('setSeoTitle', s.seo?.metaTitle);
+      setVal('setSeoBase', s.seo?.canonicalBase);
+      setVal('setSeoDesc', s.seo?.metaDescription);
+      setVal('setSeoKeywords', Array.isArray(s.seo?.keywords) ? s.seo.keywords.join(', ') : s.seo?.keywords || '');
+
+      setVal('setRingTitle', s.discoveryRing?.title);
+      setVal('setRingHint', s.discoveryRing?.hintText);
+      setCheck('setRingEnabled', s.discoveryRing?.enabled !== false);
+      setCheck('setMaintenanceEnabled', Boolean(s.maintenance?.enabled));
+      setVal('setMaintenanceMsg', s.maintenance?.message);
+
+      setVal('setHeroBadge', s.heroSection?.badge);
+      setVal('setHeroTitle', s.heroSection?.title);
+      setVal('setHeroSubtitle', s.heroSection?.subtitle);
+      setVal('setHeroCta1', s.heroSection?.primaryCtaLabel);
+      setVal('setHeroCta2', s.heroSection?.secondaryCtaLabel);
+      setVal('setHeroImage', s.heroSection?.profileImage);
+      setVal('setHeroDesc', s.heroSection?.description);
+
+      setVal('setAboutHeading', s.aboutSection?.heading);
+      setVal('setAboutCaption', s.aboutSection?.workspaceCaption);
+      setVal('setAboutQuote', s.aboutSection?.hoverQuote);
+      setVal('setAboutSig', s.aboutSection?.signatureLine);
+
+      setVal('setNlEyebrow', s.newsletterSection?.eyebrow);
+      setVal('setNlHeading', s.newsletterSection?.heading);
+      setVal('setNlSubtitle', s.newsletterSection?.subtitle);
+      setVal('setNlBtn', s.newsletterSection?.buttonText);
+      setCheck('setNlEnabled', s.newsletterSection?.enabled !== false);
+
+      setVal('setContactHeading', s.contactInfo?.heading);
+      setVal('setContactLead', s.contactInfo?.lead);
+      setVal('setContactEmail', s.contactInfo?.email);
+      setVal('setContactPhone', s.contactInfo?.phone);
+      setVal('setContactLocation', s.contactInfo?.location);
+      setVal('setContactAvail', s.contactInfo?.availability);
+
+      setVal('setSocialGithub', s.socialLinks?.github);
+      setVal('setSocialLinkedin', s.socialLinks?.linkedin);
+      setVal('setSocialTwitter', s.socialLinks?.twitter);
     } catch (err) {
-      Admin.showToast('Failed to load settings', 'error');
+      window.Admin.showToast(err.message || 'Unable to load settings', 'error');
     }
   }
 
-  function populateForm(s) {
-    const hero = s.heroSection || {};
-    const about = s.aboutSection || {};
-    const social = s.socialLinks || {};
-    const contact = s.contactInfo || {};
-    const chat = s.chat || {};
-
-    if (DOM.heroTitle) DOM.heroTitle.value = hero.title || '';
-    if (DOM.heroSubtitle) DOM.heroSubtitle.value = hero.subtitle || '';
-    if (DOM.heroDescription) DOM.heroDescription.value = hero.description || '';
-    if (DOM.heroCtaText) DOM.heroCtaText.value = hero.ctaText || '';
-    if (DOM.heroCtaLink) DOM.heroCtaLink.value = hero.ctaLink || '';
-    if (DOM.aboutContent) DOM.aboutContent.value = about.content || '';
-    if (DOM.resumeUrl) DOM.resumeUrl.value = about.resumeUrl || '';
-    if (DOM.socialGithub) DOM.socialGithub.value = social.github || '';
-    if (DOM.socialLinkedin) DOM.socialLinkedin.value = social.linkedin || '';
-    if (DOM.socialTwitter) DOM.socialTwitter.value = social.twitter || '';
-    if (DOM.socialInstagram) DOM.socialInstagram.value = social.instagram || '';
-    if (DOM.contactEmail) DOM.contactEmail.value = contact.email || '';
-    if (DOM.contactPhone) DOM.contactPhone.value = contact.phone || '';
-    if (DOM.contactWhatsapp) DOM.contactWhatsapp.value = contact.whatsapp || '';
-    if (DOM.contactAddress) DOM.contactAddress.value = contact.address || '';
-    if (DOM.chatEnabled) DOM.chatEnabled.checked = chat.enabled !== false;
-    if (DOM.chatWelcome) DOM.chatWelcome.value = chat.welcomeMessage || '';
-    if (DOM.chatOffline) DOM.chatOffline.value = chat.offlineMessage || '';
-  }
-
-  // ── 2. SAVE SETTINGS ──
-  async function saveSettings(e) {
-    e.preventDefault();
-
+  async function saveSettings() {
+    const keywordsRaw = document.getElementById('setSeoKeywords')?.value || '';
     const payload = {
+      siteName: document.getElementById('setSiteName')?.value.trim(),
+      siteTagline: document.getElementById('setSiteTagline')?.value.trim(),
+      siteDescription: document.getElementById('setSiteDescription')?.value.trim(),
+      accentColor: document.getElementById('setAccentColor')?.value || 'orange',
+      defaultTheme: document.getElementById('setDefaultTheme')?.value || 'dark',
       heroSection: {
-        title: DOM.heroTitle ? DOM.heroTitle.value.trim() : '',
-        subtitle: DOM.heroSubtitle ? DOM.heroSubtitle.value.trim() : '',
-        description: DOM.heroDescription ? DOM.heroDescription.value.trim() : '',
-        ctaText: DOM.heroCtaText ? DOM.heroCtaText.value.trim() : '',
-        ctaLink: DOM.heroCtaLink ? DOM.heroCtaLink.value.trim() : '',
+        badge: document.getElementById('setHeroBadge')?.value.trim(),
+        title: document.getElementById('setHeroTitle')?.value.trim(),
+        subtitle: document.getElementById('setHeroSubtitle')?.value.trim(),
+        description: document.getElementById('setHeroDesc')?.value.trim(),
+        primaryCtaLabel: document.getElementById('setHeroCta1')?.value.trim(),
+        secondaryCtaLabel: document.getElementById('setHeroCta2')?.value.trim(),
+        profileImage: document.getElementById('setHeroImage')?.value.trim()
       },
       aboutSection: {
-        content: DOM.aboutContent ? DOM.aboutContent.value.trim() : '',
-        resumeUrl: DOM.resumeUrl ? DOM.resumeUrl.value.trim() : '',
+        heading: document.getElementById('setAboutHeading')?.value.trim(),
+        workspaceCaption: document.getElementById('setAboutCaption')?.value.trim(),
+        hoverQuote: document.getElementById('setAboutQuote')?.value.trim(),
+        signatureLine: document.getElementById('setAboutSig')?.value.trim()
       },
-      socialLinks: {
-        github: DOM.socialGithub ? DOM.socialGithub.value.trim() : '',
-        linkedin: DOM.socialLinkedin ? DOM.socialLinkedin.value.trim() : '',
-        twitter: DOM.socialTwitter ? DOM.socialTwitter.value.trim() : '',
-        instagram: DOM.socialInstagram ? DOM.socialInstagram.value.trim() : '',
+      newsletterSection: {
+        enabled: document.getElementById('setNlEnabled')?.checked ?? true,
+        eyebrow: document.getElementById('setNlEyebrow')?.value.trim(),
+        heading: document.getElementById('setNlHeading')?.value.trim(),
+        subtitle: document.getElementById('setNlSubtitle')?.value.trim(),
+        buttonText: document.getElementById('setNlBtn')?.value.trim()
       },
       contactInfo: {
-        email: DOM.contactEmail ? DOM.contactEmail.value.trim() : '',
-        phone: DOM.contactPhone ? DOM.contactPhone.value.trim() : '',
-        whatsapp: DOM.contactWhatsapp ? DOM.contactWhatsapp.value.trim() : '',
-        address: DOM.contactAddress ? DOM.contactAddress.value.trim() : '',
+        heading: document.getElementById('setContactHeading')?.value.trim(),
+        lead: document.getElementById('setContactLead')?.value.trim(),
+        email: document.getElementById('setContactEmail')?.value.trim(),
+        phone: document.getElementById('setContactPhone')?.value.trim(),
+        location: document.getElementById('setContactLocation')?.value.trim(),
+        availability: document.getElementById('setContactAvail')?.value.trim()
       },
-      chat: {
-        enabled: DOM.chatEnabled ? DOM.chatEnabled.checked : true,
-        welcomeMessage: DOM.chatWelcome ? DOM.chatWelcome.value.trim() : '',
-        offlineMessage: DOM.chatOffline ? DOM.chatOffline.value.trim() : '',
+      socialLinks: {
+        github: document.getElementById('setSocialGithub')?.value.trim(),
+        linkedin: document.getElementById('setSocialLinkedin')?.value.trim(),
+        twitter: document.getElementById('setSocialTwitter')?.value.trim()
       },
+      seo: {
+        metaTitle: document.getElementById('setSeoTitle')?.value.trim(),
+        metaDescription: document.getElementById('setSeoDesc')?.value.trim(),
+        canonicalBase: document.getElementById('setSeoBase')?.value.trim(),
+        keywords: keywordsRaw.split(',').map((k) => k.trim()).filter(Boolean)
+      },
+      discoveryRing: {
+        enabled: document.getElementById('setRingEnabled')?.checked ?? true,
+        title: document.getElementById('setRingTitle')?.value.trim(),
+        hintText: document.getElementById('setRingHint')?.value.trim()
+      },
+      maintenance: {
+        enabled: document.getElementById('setMaintenanceEnabled')?.checked ?? false,
+        message: document.getElementById('setMaintenanceMsg')?.value.trim()
+      }
     };
 
     try {
-      const data = await Admin.request(Admin.API_BASE + '/admin/settings', {
-        method: 'PUT',
-        body: JSON.stringify(payload)
-      });
-
-      if (data.success) {
-        Admin.showToast('Settings saved!', 'success');
+      const res = await window.api.updateSettings(payload);
+      if (res?.success) {
+        window.Admin.showToast('Site settings saved & published!', 'success');
+        if (payload.accentColor) {
+          localStorage.setItem('portfolio_server_accent', payload.accentColor);
+          localStorage.removeItem('portfolio_accent_user_set');
+          if (typeof window.setAccent === 'function') window.setAccent(payload.accentColor, false);
+        }
+        if (typeof window.setTheme === 'function' && payload.defaultTheme) {
+          window.setTheme(payload.defaultTheme, false);
+        }
       }
     } catch (err) {
-      Admin.showToast('Failed to save settings', 'error');
+      window.Admin.showToast(err.message || 'Failed to save settings', 'error');
     }
   }
 
-  // ── 3. UPLOAD FILE ──
-  async function uploadFile(file, type, progressEl, resultEl) {
-    if (!file) {
-      Admin.showToast('Please select a file first', 'error');
-      return;
-    }
-
-    const formData = new FormData();
-    formData.append('file', file);
-    formData.append('type', type);
-
-    if (progressEl) {
-      progressEl.style.display = 'block';
-      progressEl.textContent = 'Uploading...';
-    }
-
+  async function loadMedia() {
     try {
-      const token = Admin.getToken();
-      const res = await fetch(Admin.API_BASE + '/upload', {
-        method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + token },
-        body: formData,
+      const res = await window.api.getAdminMedia();
+      const statusEl = document.getElementById('resumeStatusInfo');
+      const dlLink = document.getElementById('resumeDownloadLink');
+      if (statusEl) {
+        if (res?.resumeAvailable) {
+          const resumeSize = res.resumeAsset?.size ?? res.resumeAsset?.sizeBytes ?? 0;
+          const kb = resumeSize ? ` (${Math.round(resumeSize / 1024)} KB)` : '';
+          statusEl.innerHTML = `<span class="admin-badge-ok">Active PDF Ready</span> Résumé downloadable via <code>/api/v1/public/resume</code>${esc(kb)}`;
+          dlLink?.classList.remove('is-hidden');
+        } else {
+          statusEl.innerHTML = `<span class="admin-badge-warn">Not Uploaded</span> Upload your PDF résumé to enable the public download link.`;
+          dlLink?.classList.add('is-hidden');
+        }
+      }
+
+      const grid = document.getElementById('mediaGrid');
+      const assets = Array.isArray(res?.assets) ? res.assets : [];
+      if (!grid) return;
+      if (!assets.length) {
+        grid.innerHTML = '<div class="activity-empty">No uploaded media files yet.</div>';
+        return;
+      }
+
+      grid.innerHTML = assets
+        .map((a) => {
+          const assetId = a._id || a.id || '';
+          const sizeBytes = a.size ?? a.sizeBytes ?? 0;
+          const isImg = /\.(png|jpe?g|webp|gif|svg)$/i.test(a.filename || a.url || '');
+          return `
+          <div class="media-card">
+            <div class="media-card-thumb">
+              ${
+                isImg
+                  ? `<img src="${esc(a.url)}" alt="${esc(a.filename)}" />`
+                  : `<span class="material-symbols-outlined media-thumb-icon">description</span>`
+              }
+            </div>
+            <div class="media-card-meta">
+              <strong class="media-card-title" title="${esc(a.filename)}">${esc(a.filename)}</strong>
+              <span class="media-card-sub">${esc(a.category || 'media')} · ${Math.max(1, Math.round(sizeBytes / 1024))} KB</span>
+              <div class="media-card-actions">
+                <button type="button" class="btn-admin-secondary btn-admin-sm media-card-copy-btn js-copy-media" data-url="${esc(a.url)}">Copy URL</button>
+                ${
+                  currentRole === 'admin'
+                    ? `<button type="button" class="btn-admin-danger btn-admin-sm js-del-media" data-id="${esc(assetId)}">Del</button>`
+                    : ''
+                }
+              </div>
+            </div>
+          </div>
+        `;
+        })
+        .join('');
+
+      grid.querySelectorAll('.js-copy-media').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const url = btn.getAttribute('data-url') || '';
+          try {
+            await navigator.clipboard.writeText(url);
+            window.Admin.showToast('Asset URL copied', 'success');
+          } catch (_) {
+            window.Admin.showToast(url, 'info');
+          }
+        });
       });
 
-      const data = await res.json();
-
-      if (data.success) {
-        Admin.showToast('File uploaded!', 'success');
-        if (resultEl) {
-          resultEl.innerHTML = '<span style="color:var(--admin-green);font-size:0.85rem;">✓ ' + Admin.escapeHTML(data.url || data.fileUrl || 'Uploaded') + '</span>';
-        }
-        if (type === 'profile' && data.url && DOM.profilePreview) {
-          DOM.profilePreview.innerHTML = '<img src="' + data.url + '" alt="Profile" style="width:80px;height:80px;border-radius:12px;object-fit:cover;margin-top:8px;" />';
-        }
-        return data;
-      }
+      grid.querySelectorAll('.js-del-media').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-id');
+          if (!id || !window.confirm('Delete this media asset permanently?')) return;
+          try {
+            await window.api.deleteAdminMedia(id);
+            window.Admin.showToast('Media deleted', 'success');
+            await loadMedia();
+          } catch (err) {
+            window.Admin.showToast(err.message || 'Delete failed', 'error');
+          }
+        });
+      });
     } catch (err) {
-      Admin.showToast('Upload failed', 'error');
-    } finally {
-      if (progressEl) {
-        progressEl.style.display = 'none';
-      }
+      const grid = document.getElementById('mediaGrid');
+      if (grid) grid.innerHTML = `<div class="activity-empty">${esc(err.message || 'Unable to load media.')}</div>`;
     }
   }
 
-  // ── 4. ACCENT COLOR THEME LOGIC ──
-  function initThemeColors() {
-    const colorBtns = document.querySelectorAll('.theme-color-btn');
-    if (!colorBtns.length) return;
+  async function loadTeam() {
+    try {
+      const res = await window.api.getAdminUsers();
+      teamUsers = res?.success && Array.isArray(res.users) ? res.users : [];
+      const body = document.getElementById('teamTableBody');
+      if (!body) return;
+      if (!teamUsers.length) {
+        body.innerHTML = '<tr><td colspan="5" class="activity-empty">No team accounts found.</td></tr>';
+        return;
+      }
+      body.innerHTML = teamUsers
+        .map((u) => {
+          const uid = u._id || u.id || '';
+          return `
+        <tr>
+          <td>
+            <div class="table-title">${esc(u.name)}</div>
+            <div class="table-subtitle">${esc(u.email)}</div>
+          </td>
+          <td><span class="admin-role-pill">${esc(u.role)}</span></td>
+          <td><span class="${u.active !== false ? 'admin-badge-ok' : 'admin-badge-warn'}">${u.active !== false ? 'Active' : 'Disabled'}</span></td>
+          <td>${u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleDateString() : 'Never'}</td>
+          <td class="text-right-col">
+            <div class="table-actions table-actions-right">
+              ${
+                currentRole === 'admin'
+                  ? `<button type="button" class="js-edit-user" data-id="${esc(uid)}" title="Edit account"><span class="material-symbols-outlined">edit</span></button>
+                     <button type="button" class="danger js-del-user" data-id="${esc(uid)}" title="Delete account"><span class="material-symbols-outlined">delete</span></button>`
+                  : ''
+              }
+            </div>
+          </td>
+        </tr>
+      `;
+        })
+        .join('');
 
-    // Highlight current active color
-    async function loadCurrentColor() {
-      try {
-        const res = await Admin.request(Admin.API_BASE + '/settings');
-        if (res.success && res.settings) {
-          const current = res.settings.accentColor || 'orange';
-          document.querySelectorAll('.theme-color-btn').forEach(b => b.style.borderColor = 'transparent');
-          const activeBtn = document.querySelector(`.theme-color-btn[data-color="${current}"]`);
-          if (activeBtn) activeBtn.style.borderColor = 'var(--admin-text)';
-        }
-      } catch (e) { console.error(e); }
-    }
-    loadCurrentColor();
-
-    // Handle color click
-    colorBtns.forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const color = btn.dataset.color;
-        
-        // 1. Apply instantly for immediate visual feedback
-        document.body.classList.remove('accent-orange', 'accent-blue', 'accent-emerald', 'accent-purple', 'accent-rose');
-        if (color !== 'orange') document.body.classList.add(`accent-${color}`);
-        
-        // 2. Update button rings
-        document.querySelectorAll('.theme-color-btn').forEach(b => b.style.borderColor = 'transparent');
-        btn.style.borderColor = 'var(--admin-text)';
-
-        // 3. Save to Database
-        try {
-          const res = await Admin.request(Admin.API_BASE + '/settings', {
-            method: 'PUT',
-            body: JSON.stringify({ accentColor: color })
-          });
-          if (res.success) {
-            Admin.showToast('Global theme updated!', 'success');
-          }
-        } catch (err) {
-          Admin.showToast('Failed to save theme', 'error');
-        }
+      body.querySelectorAll('.js-edit-user').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.getAttribute('data-id');
+          const u = teamUsers.find((x) => (x._id || x.id) === id);
+          if (u) openUserModal(u);
+        });
       });
+
+      body.querySelectorAll('.js-del-user').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-id');
+          if (!id || !window.confirm('Delete this user account?')) return;
+          try {
+            const r = await window.api.deleteAdminUser(id);
+            if (r?.success) {
+              window.Admin.showToast('User removed', 'success');
+              await loadTeam();
+            }
+          } catch (err) {
+            window.Admin.showToast(err.message || 'Delete failed', 'error');
+          }
+        });
+      });
+    } catch (err) {
+      const body = document.getElementById('teamTableBody');
+      if (body) body.innerHTML = `<tr><td colspan="5" class="activity-empty">${esc(err.message || 'Unable to load team users.')}</td></tr>`;
+    }
+  }
+
+  async function loadAuditLog() {
+    try {
+      const res = await window.api.getAdminActivity(50);
+      const logs = res?.success
+        ? (Array.isArray(res.activity) ? res.activity : Array.isArray(res.logs) ? res.logs : [])
+        : [];
+      const wrap = document.getElementById('auditLogList');
+      if (!wrap) return;
+      if (!logs.length) {
+        wrap.innerHTML = '<div class="activity-empty">No activity logs recorded yet.</div>';
+        return;
+      }
+      wrap.innerHTML = logs
+        .map(
+          (l) => `
+        <div class="audit-log-item">
+          <div class="audit-log-main">
+            <div class="audit-log-detail"><strong>${esc(l.action || 'activity')}</strong> — ${esc(l.summary || l.target || l.resourceType || '')}</div>
+            <div class="audit-log-meta">Actor: ${esc(l.actorEmail || 'system')} (${esc(l.actorRole || 'admin')})</div>
+          </div>
+          <span class="audit-log-meta">${l.createdAt ? new Date(l.createdAt).toLocaleString() : ''}</span>
+        </div>
+      `
+        )
+        .join('');
+    } catch (err) {
+      const wrap = document.getElementById('auditLogList');
+      if (wrap) wrap.innerHTML = `<div class="activity-empty">${esc(err.message || 'Unable to load audit log.')}</div>`;
+    }
+  }
+
+  function openUserModal(u = null) {
+    document.getElementById('userForm')?.reset();
+    document.getElementById('teamUserId').value = u?._id || u?.id || '';
+    document.getElementById('teamUserName').value = u?.name || '';
+    document.getElementById('teamUserEmail').value = u?.email || '';
+    document.getElementById('teamUserEmail').disabled = Boolean(u);
+    document.getElementById('teamUserRole').value = u?.role || 'editor';
+    document.getElementById('teamUserActive').checked = u ? u.active !== false : true;
+    const passEl = document.getElementById('teamUserPassword');
+    if (passEl) {
+      passEl.required = !u;
+      passEl.value = '';
+    }
+    document.getElementById('teamPassHint').textContent = u ? '(leave blank to keep existing)' : '(min 8 chars)';
+    document.getElementById('userModalTitle').textContent = u ? `Edit: ${u.name}` : 'Add Team Member';
+    document.getElementById('userModal')?.classList.add('open');
+  }
+
+  function activateSettingsTab(tab) {
+    if (!tab) return;
+    const targetBtn = document.querySelector(`#settingsTabs .admin-tab-btn[data-tab="${tab}"]`);
+    if (!targetBtn) return;
+    document.querySelectorAll('#settingsTabs .admin-tab-btn').forEach((b) => b.classList.remove('active'));
+    targetBtn.classList.add('active');
+    document.querySelectorAll('.settings-panel').forEach((p) => {
+      p.classList.toggle('is-hidden', p.getAttribute('data-panel') !== tab);
     });
   }
 
-  // ── 5. BIND EVENTS & INIT ──
-  function init() {
-    // Form submit
-    if (DOM.form) DOM.form.addEventListener('submit', saveSettings);
+  async function init() {
+    const user = await window.AdminShell.ready();
+    currentRole = user?.role || 'admin';
+    await Promise.all([loadSettings(), loadMedia(), loadTeam(), loadAuditLog()]);
 
-    // Upload buttons
-    if (DOM.uploadProfileBtn) {
-      DOM.uploadProfileBtn.addEventListener('click', function () {
-        const fileInput = document.getElementById('profileImageUpload');
-        if (fileInput) uploadFile(fileInput.files[0], 'profile', DOM.profileUploadProgress, null);
-      });
-    }
+    const initialTab = new URLSearchParams(window.location.search).get('tab');
+    if (initialTab) activateSettingsTab(initialTab);
 
-    if (DOM.uploadResumeBtn) {
-      DOM.uploadResumeBtn.addEventListener('click', function () {
-        const fileInput = document.getElementById('resumeUpload');
-        if (fileInput) uploadFile(fileInput.files[0], 'resume', DOM.resumeProgress, null);
-      });
-    }
+    document.getElementById('settingsTabs')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('.admin-tab-btn');
+      if (!btn) return;
+      activateSettingsTab(btn.getAttribute('data-tab'));
+    });
 
-    if (DOM.uploadGeneralBtn) {
-      DOM.uploadGeneralBtn.addEventListener('click', function () {
-        const fileInput = document.getElementById('generalUpload');
-        if (fileInput) uploadFile(fileInput.files[0], 'general', DOM.generalUploadProgress, DOM.generalUploadResult);
-      });
-    }
+    document.getElementById('saveAllSettingsBtn')?.addEventListener('click', saveSettings);
+    document.getElementById('setAccentColor')?.addEventListener('change', (e) => {
+      if (typeof window.setAccent === 'function') window.setAccent(e.target.value, false);
+    });
+    document.getElementById('setDefaultTheme')?.addEventListener('change', (e) => {
+      if (typeof window.setTheme === 'function') window.setTheme(e.target.value, false);
+    });
 
-    // Initialize colors
-    initThemeColors();
+    document.getElementById('heroImageUpload')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const res = await window.api.uploadFile(file, 'hero');
+        if (res?.success && res.url) {
+          setVal('setHeroImage', res.url);
+          window.Admin.showToast('Hero image uploaded! Click Save Settings to apply.', 'success');
+          await loadMedia();
+        }
+      } catch (err) {
+        window.Admin.showToast(err.message || 'Upload failed', 'error');
+      }
+    });
 
-    // Load initial settings
-    loadSettings();
+    document.getElementById('resumeUploadInput')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const res = await window.api.uploadResume(file);
+        if (res?.success) {
+          window.Admin.showToast('Résumé PDF uploaded!', 'success');
+          await loadMedia();
+        }
+      } catch (err) {
+        window.Admin.showToast(err.message || 'Résumé upload failed', 'error');
+      }
+    });
+
+    document.getElementById('mediaUploadInput')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const res = await window.api.uploadFile(file, 'media');
+        if (res?.success) {
+          window.Admin.showToast('Media uploaded!', 'success');
+          await loadMedia();
+        }
+      } catch (err) {
+        window.Admin.showToast(err.message || 'Upload failed', 'error');
+      }
+    });
+
+    document.getElementById('newUserBtn')?.addEventListener('click', () => openUserModal(null));
+    document.getElementById('closeUserModal')?.addEventListener('click', () => document.getElementById('userModal')?.classList.remove('open'));
+    document.getElementById('cancelUserModal')?.addEventListener('click', () => document.getElementById('userModal')?.classList.remove('open'));
+
+    document.getElementById('userForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id = document.getElementById('teamUserId').value.trim();
+      const password = document.getElementById('teamUserPassword').value;
+      const payload = {
+        name: document.getElementById('teamUserName').value.trim(),
+        role: document.getElementById('teamUserRole').value,
+        active: document.getElementById('teamUserActive').checked
+      };
+      if (password) payload.password = password;
+      if (!id) payload.email = document.getElementById('teamUserEmail').value.trim();
+
+      try {
+        const res = id ? await window.api.updateAdminUser(id, payload) : await window.api.createAdminUser(payload);
+        if (res?.success) {
+          window.Admin.showToast(id ? 'Account updated' : 'Team member added', 'success');
+          document.getElementById('userModal')?.classList.remove('open');
+          await loadTeam();
+        }
+      } catch (err) {
+        window.Admin.showToast(err.message || 'Save user failed', 'error');
+      }
+    });
   }
 
-  // Run when DOM is fully loaded
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
-  }
+  document.addEventListener('DOMContentLoaded', init);
 })();

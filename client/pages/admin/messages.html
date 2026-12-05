@@ -2,28 +2,27 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Messages · GEEOOH Admin</title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
-  <link rel="stylesheet" href="../../assets/css/admin.css" />
-  <link rel="stylesheet" href="../../assets/css/chat.css" />
   <script>
-  // Prevent the white flash of unstyled content (FOUC)
-  (function() {
-    var theme = localStorage.getItem('portfolio_theme');
-    if (!theme) {
-      theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    }
-    if (theme === 'dark') {
-      document.documentElement.setAttribute('data-theme', 'dark');
-      document.documentElement.classList.add('dark-theme');
-    } else {
-      document.documentElement.setAttribute('data-theme', 'light');
-      document.documentElement.classList.add('light-theme');
-    }
-  })();
-</script>
+    (function () {
+      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme');
+      if (theme !== 'dark' && theme !== 'light') {
+        theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+      }
+      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || 'orange';
+      if (accent === 'green') accent = 'emerald';
+      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.setAttribute('data-accent', accent);
+      document.documentElement.classList.remove('dark-theme', 'light-theme');
+      document.documentElement.classList.add(theme + '-theme', 'accent-' + accent);
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/css/theme.css" />
+  <link rel="stylesheet" href="/assets/css/admin.css" />
+  <link rel="stylesheet" href="/assets/css/chat.css" />
 </head>
 <body class="admin-body">
 
@@ -33,65 +32,17 @@
   <aside class="admin-sidebar" id="sidebar">
     <div class="sidebar-header">
       <a href="./dashboard.html" class="sidebar-logo-link">
-        <img src="../../assets/images/logo.png" alt="GEEOOH" class="logo-icon" style="object-fit: cover; border-radius: 13px;" />
+        <span class="logo-icon">G</span>
         <div class="logo-text-group">
           <span class="logo-text">GEEOOH</span>
           <span class="logo-subtext">Admin</span>
         </div>
       </a>
     </div>
-    <nav class="sidebar-nav">
-      <div class="nav-section">
-        <div class="nav-section-title">Overview</div>
-        <a href="./dashboard.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">dashboard</span>
-          <span>Dashboard</span>
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Content</div>
-        <a href="./projects.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">deployed_code</span>
-          <span>Projects</span>
-        </a>
-        <a href="./blog.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">edit_note</span>
-          <span>Blog</span>
-        </a>
-        <a href="./skills.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">trophy</span>
-          <span>Skills</span>
-        </a>
-        <a href="./experience.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">work_history</span>
-          <span>Experience</span>
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Engagement</div>
-        <a href="./messages.html" class="nav-item active">
-          <span class="material-symbols-outlined nav-icon">chat</span>
-          <span>Messages</span>
-          <span class="nav-badge" id="messageBadge" style="display:none">0</span>
-        </a>
-        <a href="./testimonials.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">reviews</span>
-          <span>Testimonials</span>
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Configuration</div>
-        <a href="./settings.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">settings</span>
-          <span>Settings</span>
-        </a>
-      </div>
-    </nav>
+    <nav class="sidebar-nav"></nav>
     <div class="sidebar-footer">
       <div class="user-info">
-       <div class="user-avatar" id="userAvatar" style="background: none; padding: 0; overflow: hidden;">
-  <img src="../../assets/images/avatar.jpg" alt="Ganiyu" style="width: 100%; height: 100%; object-fit: cover;" />
-</div>
+        <div class="user-avatar" id="userAvatar">G</div>
         <div class="user-details">
           <div class="user-name" id="userName">Ganiyu Usman</div>
           <div class="user-role" id="userRole">Admin</div>
@@ -103,32 +54,30 @@
     </div>
   </aside>
 
-  <!-- MOBILE HEADER MOVED OUTSIDE MAIN -->
-  <div class="mobile-header">
-    <button class="menu-toggle" id="menuToggle">
-      <span class="material-symbols-outlined">menu</span>
-    </button>
-    <span class="mobile-logo">GEEOOH</span>
-    <div class="mobile-header-actions">
-      <span class="online-count" id="onlineCount" style="display:none;">
-        <span class="online-dot"></span>
-        <span id="onlineCountText">0</span>
-      </span>
-      <button class="theme-toggle-admin" id="themeToggleMobile">
-        <span class="material-symbols-outlined light-icon">light_mode</span>
-        <span class="material-symbols-outlined dark-icon">dark_mode</span>
-      </button>
-    </div>
-  </div>
-
   <main class="admin-main chat-layout">
+    <header class="admin-topbar">
+      <div class="topbar-greeting">
+        <h1 class="greeting-title">Live Messages &amp; Handover</h1>
+        <p class="greeting-subtitle">Reply to visitors in real time, take over from AI, or configure Knowledge &amp; GitHub console settings.</p>
+      </div>
+      <div class="top-bar-actions">
+        <span class="online-count" id="onlineCount" style="display:none;">
+          <span class="online-dot"></span>
+          <span id="onlineCountText">0</span> online
+        </span>
+        <button class="theme-toggle-admin" id="themeToggleDesk" title="Toggle Dark/Light Theme">
+          <span class="material-symbols-outlined light-icon">light_mode</span>
+          <span class="material-symbols-outlined dark-icon">dark_mode</span>
+        </button>
+      </div>
+    </header>
 
     <div class="chat-container">
       
       <aside class="chat-sidebar" id="chatSidebar">
         <div class="chat-sidebar-header">
           <div class="chat-sidebar-title-row">
-            <h2>Messages</h2>
+            <h2>Conversations</h2>
             <span class="online-count" id="onlineCountDesk" style="display:none;">
               <span class="online-dot"></span>
               <span id="onlineCountDeskText">0</span> online
@@ -139,14 +88,19 @@
               <span class="material-symbols-outlined search-icon">search</span>
               <input type="search" class="search-input" placeholder="Search conversations..." id="chatSearch" style="width:100%;" />
             </div>
-            <button class="chat-filter-btn" id="chatFilterBtn" title="Filter">
+            <button class="chat-filter-btn" id="chatFilterBtn" title="Clear filter">
               <span class="material-symbols-outlined">filter_list</span>
+            </button>
+            <button class="chat-filter-btn" id="openAiConsoleBtn" title="AI, Knowledge & GitHub Console">
+              <span class="material-symbols-outlined">neurology</span>
             </button>
           </div>
           <div class="chat-filter-tabs" id="chatFilterTabs">
             <button class="filter-tab active" data-filter="all">All</button>
             <button class="filter-tab" data-filter="unread">Unread</button>
-            <button class="filter-tab" data-filter="active">Active</button>
+            <button class="filter-tab" data-filter="human_needed">Active</button>
+            <button class="filter-tab" data-filter="contact">Contact</button>
+            <button class="filter-tab" data-filter="ai_active">AI</button>
             <button class="filter-tab" data-filter="resolved">Resolved</button>
           </div>
         </div>
@@ -179,12 +133,15 @@
               <div class="chat-active-info">
                 <div class="chat-active-name-row">
                   <span class="chat-active-name" id="chatActiveName">Unknown</span>
+                  <span class="admin-state-pill is-ai_active" id="chatStateBadge">AI Active</span>
                   <span class="chat-active-status" id="chatActiveStatus"></span>
                 </div>
                 <span class="chat-active-details" id="chatActiveDetails"></span>
               </div>
             </div>
             <div class="chat-active-actions">
+              <button type="button" class="admin-action-chip" id="quickTakeoverBtn" title="Take over from AI" data-requires-role="editor" style="display:none;">Take Over</button>
+              <button type="button" class="admin-action-chip is-secondary" id="quickReturnAiBtn" title="Return conversation to AI" data-requires-role="editor" style="display:none;">Return to AI</button>
               <button class="chat-action-btn" id="searchMessagesBtn" title="Search in conversation">
                 <span class="material-symbols-outlined">search</span>
               </button>
@@ -194,16 +151,28 @@
             </div>
           </div>
 
+          <div class="handover-context-banner" id="handoverContextBanner" style="display:none;"></div>
+
+          <div class="in-thread-search-bar" id="inThreadSearchBar" style="display:none;">
+            <span class="material-symbols-outlined" style="font-size:16px;">search</span>
+            <input type="search" id="inThreadSearchInput" placeholder="Search messages in this thread..." />
+            <button type="button" id="inThreadSearchClose" aria-label="Close thread search">✕</button>
+          </div>
+
           <div class="conversation-menu" id="conversationMenu" style="display:none;">
-            <button class="conversation-menu-item" id="markResolvedBtn">
+            <button class="conversation-menu-item" id="markResolvedBtn" data-requires-role="editor">
               <span class="material-symbols-outlined">check_circle</span>
               Mark Resolved
             </button>
-            <button class="conversation-menu-item" id="markUnreadBtn">
+            <button class="conversation-menu-item" id="returnToAiBtn" data-requires-role="editor">
+              <span class="material-symbols-outlined">smart_toy</span>
+              Return to AI
+            </button>
+            <button class="conversation-menu-item" id="markUnreadBtn" data-requires-role="editor">
               <span class="material-symbols-outlined">mark_chat_unread</span>
               Mark Unread
             </button>
-            <button class="conversation-menu-item danger" id="deleteConversationBtn">
+            <button class="conversation-menu-item danger" id="deleteConversationBtn" data-requires-role="admin">
               <span class="material-symbols-outlined">delete</span>
               Delete Conversation
             </button>
@@ -213,7 +182,7 @@
             <div class="chat-date-divider"><span>Today</span></div>
           </div>
 
-          <div class="typing-indicator" id="typingIndicator" >
+          <div class="typing-indicator" id="typingIndicator" style="display:none;">
             <span class="typing-dots">
               <span></span><span></span><span></span>
             </span>
@@ -236,31 +205,52 @@
             </div>
             <form id="chatSendForm" class="chat-input-form">
               <input type="file" id="fileInput" accept="image/*,.pdf,.doc,.docx,.zip,.txt" multiple style="display:none;" />
-              <button type="button" class="chat-input-action" id="attachBtn" title="Attach file">
+              <button type="button" class="chat-input-action" id="attachBtn" title="Attach file" data-requires-role="editor">
                 <span class="material-symbols-outlined">attach_file</span>
               </button>
+              <button type="button" class="chat-input-action" id="emojiBtn" title="Emoji" data-requires-role="editor">
+                <span class="material-symbols-outlined">mood</span>
+              </button>
               <div class="chat-input-wrapper">
-                <textarea id="chatMessageInput" rows="1" placeholder="Type your reply..." autocomplete="off"></textarea>
-                <button type="button" class="chat-input-action" id="emojiBtn" title="Emoji">
-                  <span class="material-symbols-outlined">mood</span>
-                </button>
-                <button type="button" class="chat-input-action" id="voiceBtn" title="Record voice note">
-                  <span class="material-symbols-outlined">mic</span>
-                </button>
+                <textarea id="chatMessageInput" placeholder="Type your reply (Enter sends, Shift+Enter new line)..." autocomplete="off" rows="1" data-requires-role="editor"></textarea>
               </div>
-              <button type="submit" class="chat-send-btn" id="chatSendBtn">
+              <button type="button" class="chat-input-action" id="voiceBtn" title="Record voice note" data-requires-role="editor">
+                <span class="material-symbols-outlined">mic</span>
+              </button>
+              <button type="submit" class="chat-send-btn" id="chatSendBtn" data-requires-role="editor">
                 <span class="material-symbols-outlined">send</span>
               </button>
             </form>
             <div class="voice-recording-bar" id="voiceRecordingBar" style="display:none;">
-              <button class="voice-cancel-btn" id="voiceCancelBtn">
+              <button type="button" class="voice-cancel-btn" id="voiceCancelBtn" title="Discard recording">
                 <span class="material-symbols-outlined">delete</span>
               </button>
               <div class="voice-recording-indicator">
                 <span class="voice-recording-dot"></span>
                 <span id="voiceRecordingTime">00:00</span>
               </div>
-              <button class="voice-send-btn" id="voiceSendBtn">
+              <button type="button" class="voice-send-btn" id="voiceSendBtn" title="Stop & preview">
+                <span class="material-symbols-outlined">stop</span>
+              </button>
+            </div>
+            <div class="voice-preview-bar" id="voicePreviewBar" style="display:none;">
+              <button type="button" class="vn-preview-btn is-danger" id="voicePreviewDeleteBtn" title="Delete recording">
+                <span class="material-symbols-outlined">delete</span>
+              </button>
+              <button type="button" class="vn-preview-btn" id="voicePreviewRerecordBtn" title="Record again">
+                <span class="material-symbols-outlined">replay</span>
+              </button>
+              <button type="button" class="vn-preview-btn" id="voicePreviewPlayBtn" title="Play / Pause preview">
+                <span class="material-symbols-outlined">play_arrow</span>
+              </button>
+              <div class="vn-preview-track">
+                <input type="range" class="vn-preview-range" id="voicePreviewRange" min="0" max="100" value="0" />
+                <div class="vn-preview-times">
+                  <span id="voicePreviewCurrent">0:00</span>
+                  <span id="voicePreviewDuration">0:00</span>
+                </div>
+              </div>
+              <button type="button" class="vn-preview-btn is-send" id="voicePreviewSendBtn" title="Send voice note">
                 <span class="material-symbols-outlined">send</span>
               </button>
             </div>
@@ -272,12 +262,39 @@
 
   </main>
 
+  <div class="admin-console-backdrop" id="aiConsoleModal" role="dialog" aria-modal="true" aria-label="AI, GitHub and Governance Console">
+    <div class="admin-console-card">
+      <div class="admin-console-head">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="material-symbols-outlined" style="color:var(--admin-accent,#FF6B00);">neurology</span>
+          <h3 style="margin:0;font-size:1rem;">GEEOOH AI &amp; Portfolio Console</h3>
+        </div>
+        <button type="button" class="vn-preview-btn" id="closeAiConsoleBtn" aria-label="Close console">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="admin-console-tabs" role="tablist">
+        <button type="button" class="admin-console-tab active" data-console-tab="knowledge">Knowledge Base</button>
+        <button type="button" class="admin-console-tab" data-console-tab="github">GitHub Intelligence</button>
+        <button type="button" class="admin-console-tab" data-console-tab="features">AI &amp; Voice Limits</button>
+        <button type="button" class="admin-console-tab" data-console-tab="analytics">Visitor Analytics</button>
+        <button type="button" class="admin-console-tab" data-console-tab="health">Integrations &amp; Health</button>
+        <button type="button" class="admin-console-tab" data-console-tab="usage">Usage &amp; Retention</button>
+      </div>
+      <div class="admin-console-body" id="aiConsoleBody">
+        <div class="activity-empty">Loading console...</div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast-container" id="toastContainer"></div>
 
-  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
-  <script src="../../assets/js/api.js"></script>
-  <script src="../../assets/js/theme.js"></script>
-  <script src="../../assets/js/admin.js"></script>
-  <script src="../../assets/js/admin-messages.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/theme.js"></script>
+  <script src="/assets/js/admin.js"></script>
+  <script src="/assets/js/admin-shell.js"></script>
+  <script src="/assets/js/chat-markdown.js"></script>
+  <script src="/assets/js/admin-messages.js"></script>
 </body>
 </html>

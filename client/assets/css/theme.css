@@ -1,215 +1,526 @@
-/* ===== THEME SYSTEM ===== */
+/* ==========================================================================
+   GEEOOH PORTFOLIO — CENTRALIZED THEME SYSTEM (v4.0)
+   Single source of truth for:
+   - Dark & Light Mode Base Variables (surfaces, typography, borders, shadows)
+   - Independent Accent Color Themes (Orange, Blue, Purple, Emerald, Rose, Cyan)
+   - Universal Component Overrides & Contrast Optimization
+   ========================================================================== */
 
-/* ── 1. THEME TRANSITIONS (For smooth toggle) ── */
-.theme-ready * {
-  transition: background-color 0.3s ease,
-              color 0.3s ease,
-              border-color 0.3s ease,
-              box-shadow 0.3s ease !important;
+/* ===== 1. BASE ROOT DEFAULTS (Light Mode Base + Default Orange Accent) ===== */
+:root {
+  /* Surface & Background (Light Mode) */
+  --bg-primary: #f8fafc;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #f1f5f9;
+  --bg-card: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.85);
+
+  /* Typography Contrast (Light Mode - WCAG AAA / AA compliant) */
+  --text-primary: #0f172a;        /* Deep slate for crisp readability */
+  --text-secondary: #334155;      /* Slate-700: sharp, never washed-out */
+  --text-tertiary: #64748b;       /* Slate-500 for subtle captions */
+  --text-muted: #64748b;
+
+  /* Borders & Dividers */
+  --border-color: rgba(15, 23, 42, 0.08);
+  --border-color-strong: rgba(15, 23, 42, 0.16);
+
+  /* Elevation Shadows */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.08), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05);
+  --shadow-2xl: 0 25px 50px -12px rgba(0, 0, 0, 0.18);
+
+  /* Default Brand Accent: Orange */
+  --accent-primary: #FF6B00;
+  --accent-secondary: #FF8C42;
+  --accent-hover: #E05E00;
+  --accent-soft: rgba(255, 107, 0, 0.12);
+  --accent-border: rgba(255, 107, 0, 0.32);
+  --gradient-primary: linear-gradient(135deg, #FF6B00, #FF8C42);
+  --shadow-glow: 0 0 25px rgba(255, 107, 0, 0.35);
+
+  /* Admin & Chat Synchronized Variables */
+  --admin-accent: var(--accent-primary);
+  --admin-accent-hover: var(--accent-secondary);
+  --admin-accent-soft: var(--accent-soft);
+  --chat-accent: var(--accent-primary);
+  --chat-accent-gradient: var(--gradient-primary);
+
+  /* Fixed Accent Palette Constants */
+  --accent-orange: #FF6B00;
+  --accent-purple: #8B5CF6;
+  --accent-blue: #3B82F6;
+  --accent-green: #10B981;
+  --accent-emerald: #10B981;
+  --accent-rose: #F43F5E;
+  --accent-cyan: #06B6D4;
 }
 
-/* ── 2. DARK THEME OVERRIDES ── */
-body.dark-theme .header {
-  background: rgba(11, 15, 25, 0.8);
-  backdrop-filter: blur(20px) saturate(180%);
+/* ===== 2. DARK MODE BASE OVERRIDES ===== */
+body.dark-theme,
+html[data-theme="dark"] body,
+html[data-theme="dark"] {
+  --bg-primary: #0B0F19;
+  --bg-secondary: #111827;
+  --bg-tertiary: #1a2332;
+  --bg-card: rgba(17, 24, 39, 0.96);
+  --bg-glass: rgba(17, 24, 39, 0.75);
+
+  --text-primary: #F9FAFB;
+  --text-secondary: #9CA3AF;
+  --text-tertiary: #6B7280;
+  --text-muted: #9CA3AF;
+
+  --border-color: rgba(255, 255, 255, 0.08);
+  --border-color-strong: rgba(255, 255, 255, 0.16);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.45), 0 2px 4px -2px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.55), 0 4px 6px -4px rgba(0, 0, 0, 0.45);
+  --shadow-xl: 0 20px 25px -5px rgba(0, 0, 0, 0.65), 0 8px 10px -6px rgba(0, 0, 0, 0.55);
+  --shadow-2xl: 0 25px 50px -12px rgba(0, 0, 0, 0.8);
 }
 
-body.dark-theme .gradient-sphere {
-  opacity: 0.15;
+/* Explicit Light Mode Base */
+body.light-theme,
+html[data-theme="light"] body,
+html[data-theme="light"] {
+  --bg-primary: #f8fafc;
+  --bg-secondary: #ffffff;
+  --bg-tertiary: #f1f5f9;
+  --bg-card: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.85);
+
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-tertiary: #64748b;
+  --text-muted: #64748b;
+
+  --border-color: rgba(15, 23, 42, 0.08);
+  --border-color-strong: rgba(15, 23, 42, 0.16);
 }
 
-body.dark-theme .profile-ring {
-  background: linear-gradient(135deg, #FF6B00, #FF8C42);
-  box-shadow: 0 0 30px rgba(255, 107, 0, 0.3);
-}
-
-body.dark-theme .card-3d {
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-}
-
-body.dark-theme .glass-3d {
-  background: rgba(17, 24, 39, 0.6);
-  border-color: rgba(255, 255, 255, 0.08);
-}
-
-body.dark-theme .neu-3d {
-  background: var(--bg-secondary);
-  box-shadow: 
-    8px 8px 16px rgba(0, 0, 0, 0.4),
-    -8px -8px 16px rgba(255, 255, 255, 0.05);
-}
-
-body.dark-theme .btn-outline {
-  border-color: rgba(255, 255, 255, 0.2);
-}
-
-body.dark-theme .btn-outline:hover {
-  border-color: var(--accent-primary);
-  box-shadow: 0 0 20px rgba(255, 107, 0, 0.3);
-}
-
-/* ── 3. LIGHT THEME OVERRIDES ── */
-body.light-theme .header {
-  background: rgba(248, 250, 252, 0.8);
-}
-
-/* ── 4. SYSTEM PREFERENCE (Fallback) ── */
+/* System dark preference fallback when no class is set */
 @media (prefers-color-scheme: dark) {
   body:not(.light-theme):not(.dark-theme) {
     --bg-primary: #0B0F19;
     --bg-secondary: #111827;
     --bg-tertiary: #1a2332;
-    --bg-card: rgba(17, 24, 39, 0.95);
-    --bg-glass: rgba(17, 24, 39, 0.7);
+    --bg-card: rgba(17, 24, 39, 0.96);
+    --bg-glass: rgba(17, 24, 39, 0.75);
     --text-primary: #F9FAFB;
     --text-secondary: #9CA3AF;
+    --text-tertiary: #6B7280;
+    --text-muted: #9CA3AF;
     --border-color: rgba(255, 255, 255, 0.08);
+    --border-color-strong: rgba(255, 255, 255, 0.16);
   }
 }
 
-/* ── 5. THEME TOGGLE CIRCLE ANIMATION ── */
+/* ===== 3. INDEPENDENT ACCENT COLOR THEMES ===== */
+
+/* ── Orange (Brand Default) ── */
+body.accent-orange,
+html[data-accent="orange"] body,
+html[data-accent="orange"] {
+  --accent-primary: #FF6B00;
+  --accent-secondary: #FF8C42;
+  --accent-hover: #E05E00;
+  --accent-soft: rgba(255, 107, 0, 0.12);
+  --accent-border: rgba(255, 107, 0, 0.32);
+  --gradient-primary: linear-gradient(135deg, #FF6B00, #FF8C42);
+  --shadow-glow: 0 0 25px rgba(255, 107, 0, 0.35);
+  --admin-accent: #FF6B00;
+  --admin-accent-hover: #FF8C42;
+  --admin-accent-soft: rgba(255, 107, 0, 0.1);
+  --chat-accent: #FF6B00;
+  --chat-accent-gradient: linear-gradient(135deg, #FF6B00, #FF8C42);
+}
+
+/* ── Blue (Sapphire) ── */
+body.accent-blue,
+html[data-accent="blue"] body,
+html[data-accent="blue"] {
+  --accent-primary: #3B82F6;
+  --accent-secondary: #60A5FA;
+  --accent-hover: #2563EB;
+  --accent-soft: rgba(59, 130, 246, 0.12);
+  --accent-border: rgba(59, 130, 246, 0.32);
+  --gradient-primary: linear-gradient(135deg, #3B82F6, #60A5FA);
+  --shadow-glow: 0 0 25px rgba(59, 130, 246, 0.35);
+  --admin-accent: #3B82F6;
+  --admin-accent-hover: #2563EB;
+  --admin-accent-soft: rgba(59, 130, 246, 0.1);
+  --chat-accent: #3B82F6;
+  --chat-accent-gradient: linear-gradient(135deg, #3B82F6, #60A5FA);
+}
+
+/* ── Purple (Amethyst) ── */
+body.accent-purple,
+html[data-accent="purple"] body,
+html[data-accent="purple"] {
+  --accent-primary: #8B5CF6;
+  --accent-secondary: #A78BFA;
+  --accent-hover: #7C3AED;
+  --accent-soft: rgba(139, 92, 246, 0.12);
+  --accent-border: rgba(139, 92, 246, 0.32);
+  --gradient-primary: linear-gradient(135deg, #8B5CF6, #A78BFA);
+  --shadow-glow: 0 0 25px rgba(139, 92, 246, 0.35);
+  --admin-accent: #8B5CF6;
+  --admin-accent-hover: #7C3AED;
+  --admin-accent-soft: rgba(139, 92, 246, 0.1);
+  --chat-accent: #8B5CF6;
+  --chat-accent-gradient: linear-gradient(135deg, #8B5CF6, #A78BFA);
+}
+
+/* ── Emerald / Green ── */
+body.accent-emerald,
+body.accent-green,
+html[data-accent="emerald"] body,
+html[data-accent="emerald"],
+html[data-accent="green"] body,
+html[data-accent="green"] {
+  --accent-primary: #10B981;
+  --accent-secondary: #34D399;
+  --accent-hover: #059669;
+  --accent-soft: rgba(16, 185, 129, 0.12);
+  --accent-border: rgba(16, 185, 129, 0.32);
+  --gradient-primary: linear-gradient(135deg, #10B981, #34D399);
+  --shadow-glow: 0 0 25px rgba(16, 185, 129, 0.35);
+  --admin-accent: #10B981;
+  --admin-accent-hover: #059669;
+  --admin-accent-soft: rgba(16, 185, 129, 0.1);
+  --chat-accent: #10B981;
+  --chat-accent-gradient: linear-gradient(135deg, #10B981, #34D399);
+}
+
+/* ── Rose ── */
+body.accent-rose,
+html[data-accent="rose"] body,
+html[data-accent="rose"] {
+  --accent-primary: #F43F5E;
+  --accent-secondary: #FB7185;
+  --accent-hover: #E11D48;
+  --accent-soft: rgba(244, 63, 94, 0.12);
+  --accent-border: rgba(244, 63, 94, 0.32);
+  --gradient-primary: linear-gradient(135deg, #F43F5E, #FB7185);
+  --shadow-glow: 0 0 25px rgba(244, 63, 94, 0.35);
+  --admin-accent: #F43F5E;
+  --admin-accent-hover: #E11D48;
+  --admin-accent-soft: rgba(244, 63, 94, 0.1);
+  --chat-accent: #F43F5E;
+  --chat-accent-gradient: linear-gradient(135deg, #F43F5E, #FB7185);
+}
+
+/* ── Cyan ── */
+body.accent-cyan,
+html[data-accent="cyan"] body,
+html[data-accent="cyan"] {
+  --accent-primary: #06B6D4;
+  --accent-secondary: #22D3EE;
+  --accent-hover: #0891B2;
+  --accent-soft: rgba(6, 182, 212, 0.12);
+  --accent-border: rgba(6, 182, 212, 0.32);
+  --gradient-primary: linear-gradient(135deg, #06B6D4, #22D3EE);
+  --shadow-glow: 0 0 25px rgba(6, 182, 212, 0.35);
+  --admin-accent: #06B6D4;
+  --admin-accent-hover: #0891B2;
+  --admin-accent-soft: rgba(6, 182, 212, 0.1);
+  --chat-accent: #06B6D4;
+  --chat-accent-gradient: linear-gradient(135deg, #06B6D4, #22D3EE);
+}
+
+/* ===== 4. THEME TRANSITION SYSTEM ===== */
+.theme-ready * {
+  transition-property: background-color, color, border-color, box-shadow;
+  transition-duration: 0.25s;
+  transition-timing-function: ease;
+}
+
 .theme-transition-overlay {
   position: fixed;
   top: 0;
   left: 0;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
   z-index: 99999;
-  background: var(--bg-primary, #f8fafc);
-  animation: theme-circle 0.6s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  animation: theme-switch 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
 }
 
-body.dark-theme .theme-transition-overlay {
-  background: var(--bg-primary, #06080d);
+@keyframes theme-switch {
+  0% {
+    clip-path: circle(0% at var(--x, 50%) var(--y, 50%));
+    background: var(--bg-primary);
+  }
+  100% {
+    clip-path: circle(150% at var(--x, 50%) var(--y, 50%));
+    background: var(--bg-primary);
+  }
 }
 
-@keyframes theme-circle {
-  0% { clip-path: circle(0% at var(--x, 50%) var(--y, 50%)); }
-  100% { clip-path: circle(150% at var(--x, 50%) var(--y, 50%)); }
+/* ===== 5. UNIVERSAL ACCENT COLOR OVERRIDES ===== */
+
+/* ── Headings, Gradients & Highlights ── */
+.gradient-text,
+.gradient-text-animated,
+.text-gradient,
+.title-highlight,
+.highlight,
+.text-accent,
+.color-accent,
+.tm-headline em,
+.exp-intro-headline em {
+  background: var(--gradient-primary) !important;
+  -webkit-background-clip: text !important;
+  background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  color: var(--accent-primary) !important;
 }
 
-/* ── 6. THEME-SPECIFIC GRADIENTS & SHADOWS ── */
-body.dark-theme .gradient-text-animated {
-  background: linear-gradient(135deg, #FF6B00, #FF8C42, #7C3AED, #06B6D4);
-  background-size: 300% 300%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: gradient-shift 5s ease infinite;
+/* Primary Logo & Brand Mark */
+.logo-text {
+  color: var(--accent-primary) !important;
+}
+.logo-icon {
+  background: linear-gradient(135deg, var(--admin-accent, var(--accent-primary)), var(--admin-accent-hover, var(--accent-secondary))) !important;
+  color: #ffffff !important;
 }
 
-body.light-theme .gradient-text-animated {
-  background: linear-gradient(135deg, #FF6B00, #7C3AED, #06B6D4);
-  background-size: 300% 300%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: gradient-shift 5s ease infinite;
+/* ── Primary Buttons & Interactive CTAs ── */
+.btn-primary,
+.btn-primary-premium,
+.submit-btn,
+.chat-trigger-btn,
+.chat-send-btn,
+.chat-save-btn:hover,
+.user-avatar {
+  background: linear-gradient(135deg, var(--admin-accent, var(--accent-primary)), var(--admin-accent-hover, var(--accent-secondary))) !important;
+  border-color: var(--accent-primary) !important;
+  color: #ffffff !important;
+  box-shadow: 0 4px 16px var(--accent-soft) !important;
 }
 
-body.dark-theme .glow-orange { box-shadow: 0 0 30px rgba(255, 107, 0, 0.4); }
-body.dark-theme .glow-purple { box-shadow: 0 0 30px rgba(124, 58, 237, 0.4); }
-body.dark-theme .glow-cyan { box-shadow: 0 0 30px rgba(6, 182, 212, 0.4); }
-
-body.light-theme .glow-orange { box-shadow: 0 0 20px rgba(255, 107, 0, 0.2); }
-body.light-theme .glow-purple { box-shadow: 0 0 20px rgba(124, 58, 237, 0.2); }
-body.light-theme .glow-cyan { box-shadow: 0 0 20px rgba(6, 182, 212, 0.2); }
-
-/* ── 7. TOGGLE ICONS FADE ── */
-.theme-toggle-admin .theme-icon-light,
-.theme-toggle-admin .theme-icon-dark {
-  transition: opacity 0.3s ease, transform 0.3s ease;
-}
-body.light-theme .theme-toggle-admin .theme-icon-light { opacity: 1; transform: rotate(0deg); }
-body.light-theme .theme-toggle-admin .theme-icon-dark { opacity: 0; transform: rotate(90deg) scale(0.5); }
-body.dark-theme .theme-toggle-admin .theme-icon-light { opacity: 0; transform: rotate(-90deg) scale(0.5); }
-body.dark-theme .theme-toggle-admin .theme-icon-dark { opacity: 1; transform: rotate(0deg); }
-
-/* =========================================
-   ULTIMATE FLASH KILLER (HARDWARE ACCELERATED)
-   ========================================= */
-
-/* 1. Force the absolute base of the document to always be the theme color */
-html {
-  background-color: #06080d !important;
-}
-html[data-theme="light"] {
-  background-color: #f8fafc !important;
+.btn-primary:hover,
+.btn-primary-premium:hover,
+.submit-btn:hover,
+.chat-trigger-btn:hover {
+  box-shadow: var(--shadow-glow) !important;
+  filter: brightness(1.05);
 }
 
-/* 2. Force the body and main containers to have the background and block rendering drops */
-body.admin-body,
-.admin-main {
-  background-color: var(--admin-bg, #06080d) !important;
-  transition: none !important; /* Never animate the background */
+.btn-outline:hover {
+  border-color: var(--accent-primary) !important;
+  box-shadow: 0 0 20px var(--accent-soft) !important;
 }
 
-/* 3. Force hardware acceleration on the page to prevent paint flashing */
-.admin-body {
-  transform: translateZ(0);
-  -webkit-transform: translateZ(0);
-  will-change: transform;
+/* ── Navigation Links & Active Indicators ── */
+.nav-link.active,
+.nav-item.active,
+.nav-item:hover,
+.pd-toc-link.active,
+.pd-toc-cta {
+  color: var(--accent-primary) !important;
+}
+.nav-item.active,
+.nav-item:hover {
+  background: var(--admin-accent-soft) !important;
+}
+.nav-link::after {
+  background: var(--gradient-primary) !important;
 }
 
-/* 4. Fix the sidebar and overlay so they never paint white */
-.admin-sidebar {
-  background-color: var(--admin-surface, #0a0d14) !important;
-  transition: transform 0.3s ease !important;
-  will-change: transform;
-  transform: translateZ(0);
+/* ── Progress & Timeline Bars ── */
+.scroll-progress,
+.boot-progress-fill,
+.pd-progress,
+.exp-intro-line,
+.section-title::after {
+  background: var(--gradient-primary) !important;
 }
 
-.menu-overlay-admin {
-  background-color: rgba(0, 0, 0, 0.7) !important;
-  transition: opacity 0.2s ease !important;
-  will-change: opacity;
+/* ── Numbers, Stats & Metrics ── */
+.stat-number,
+.stat-value,
+.github-stat-value,
+.exp-impact-value,
+.id-stat-value,
+.metric-value,
+.achievement-title,
+.exp-date,
+.timeline-date,
+.impact-card .impact-number,
+.impact-card h3,
+.impact-card .stat-value {
+  color: var(--accent-primary) !important;
+  -webkit-text-fill-color: var(--accent-primary) !important;
 }
 
-/* 5. Override the global * transition to NEVER touch background-color */
-* {
-  transition-property: color, border-color, box-shadow, transform, opacity !important;
+/* ── Tag Pills & Badges ── */
+.skill-tag,
+.tag,
+.project-tag,
+.card-badge,
+.card-pill,
+.table-badge,
+.gallery-card-impact,
+.exp-tags span,
+.stat-icon-wrap.accent-orange,
+.qa-icon,
+.activity-dot.project {
+  color: var(--admin-accent, var(--accent-primary)) !important;
+  border-color: var(--admin-accent, var(--accent-primary)) !important;
+}
+
+.skill-tag,
+.tag,
+.project-tag,
+.card-badge,
+.card-pill,
+.table-badge,
+.gallery-card-impact,
+.exp-tags span,
+.stat-icon-wrap.accent-orange,
+.qa-icon {
+  background: var(--admin-accent-soft, var(--accent-soft)) !important;
+}
+
+.activity-dot.project,
+.stat-badge {
+  background-color: var(--admin-accent, var(--accent-primary)) !important;
+}
+
+.table-status.published {
+  background: var(--admin-accent-soft) !important;
+  color: var(--admin-accent) !important;
+}
+
+/* ── Form Inputs & Focus Rings ── */
+input:focus,
+textarea:focus,
+select:focus,
+.search-input:focus,
+.filter-select:focus,
+.form-group input:focus,
+.form-group textarea:focus {
+  border-color: var(--admin-accent, var(--accent-primary)) !important;
+  box-shadow: 0 0 0 3px var(--admin-accent-soft, var(--accent-soft)) !important;
+  outline: none !important;
+}
+
+/* ── Cards Hover & Border States ── */
+.gallery-card:hover,
+.gallery-card.active-card,
+.exp-card:hover,
+.tm-card:hover,
+.exp-showcase-frame:hover {
+  border-color: var(--accent-border) !important;
+}
+
+/* Keep card surfaces pure without background bleed */
+.impact-card,
+.impact-card:hover,
+.stat-card,
+.stat-card:hover,
+.stat-card-premium,
+.stat-card-premium:hover {
+  background: var(--bg-card) !important;
+  color: var(--text-primary) !important;
+}
+.impact-card:hover,
+.stat-card:hover,
+.stat-card-premium:hover {
+  border-color: var(--accent-primary) !important;
+}
+
+/* ── Quotes & Testimonials ── */
+.testimonial-quote::before,
+.testimonial-card::before,
+.tm-card::before,
+blockquote::before {
+  color: var(--accent-primary) !important;
+  opacity: 0.25 !important;
+}
+.tm-headline em,
+.testimonial-quote strong,
+.testimonial-quote span.highlight,
+.contact-detail svg {
+  color: var(--accent-primary) !important;
+}
+.tm-avatar,
+.testimonial-avatar,
+.author-avatar {
+  background: var(--gradient-primary) !important;
+  color: #ffffff !important;
+}
+
+/* ── Admin Chat Theme Accents (Public widget uses chat.css tokens directly) ── */
+.chat-bubble.admin .chat-bubble-content,
+.chat-bubble.admin > div:last-child {
+  background: linear-gradient(135deg, var(--admin-accent, var(--accent-primary)), var(--admin-accent-hover, var(--accent-secondary))) !important;
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+.chat-bubble.admin > div:last-child * {
+  color: #ffffff !important;
+}
+.chat-icon-wrapper {
+  background: var(--accent-primary) !important;
+  box-shadow: 0 10px 30px var(--accent-soft) !important;
+}
+.chat-contact.active {
+  background: var(--accent-soft) !important;
+  border-left: 3px solid var(--accent-primary) !important;
+}
+.chat-contact-badge {
+  background: var(--accent-primary) !important;
+}
+
+/* ===== 6. ACCENT PALETTE SELECTOR WIDGET ===== */
+.accent-palette-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: 9999px;
+  padding: 3px 8px;
+}
+
+.accent-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease;
+  position: relative;
+  outline: none;
+}
+.accent-swatch:hover {
+  transform: scale(1.2);
+}
+.accent-swatch.active {
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px var(--accent-primary);
+  transform: scale(1.15);
+}
+body.light-theme .accent-swatch.active {
+  border-color: #0f172a;
+}
+.accent-swatch.swatch-orange  { background: #FF6B00; }
+.accent-swatch.swatch-blue    { background: #3B82F6; }
+.accent-swatch.swatch-purple  { background: #8B5CF6; }
+.accent-swatch.swatch-emerald { background: #10B981; }
+.accent-swatch.swatch-rose    { background: #F43F5E; }
+.accent-swatch.swatch-cyan    { background: #06B6D4; }
+
+@media (max-width: 560px) {
+  .header .accent-palette-bar {
+    display: none;
+  }
 }
 
 
-/* =========================================
-   GLOBAL ACCENT THEMES (Admin + Frontend)
-   ========================================= */
-
-/* 🟠 ORANGE (Default - No class needed) */
-
-/* 🔵 BLUE */
-body.accent-blue {
-  --admin-accent: #3B82F6;
-  --admin-accent-hover: #2563EB;
-  --admin-accent-soft: rgba(59, 130, 246, 0.1);
-  --accent-primary: #3B82F6;
-  --gradient-primary: linear-gradient(135deg, #3B82F6, #60A5FA);
-}
-
-/* 🟢 EMERALD */
-body.accent-emerald {
-  --admin-accent: #10B981;
-  --admin-accent-hover: #059669;
-  --admin-accent-soft: rgba(16, 185, 129, 0.1);
-  --accent-primary: #10B981;
-  --gradient-primary: linear-gradient(135deg, #10B981, #34D399);
-}
-
-/* 🟣 PURPLE */
-body.accent-purple {
-  --admin-accent: #8B5CF6;
-  --admin-accent-hover: #7C3AED;
-  --admin-accent-soft: rgba(139, 92, 246, 0.1);
-  --accent-primary: #8B5CF6;
-  --gradient-primary: linear-gradient(135deg, #8B5CF6, #A78BFA);
-}
-
-/* 🔴 ROSE */
-body.accent-rose {
-  --admin-accent: #F43F5E;
-  --admin-accent-hover: #E11D48;
-  --admin-accent-soft: rgba(244, 63, 94, 0.1);
-  --accent-primary: #F43F5E;
-  --gradient-primary: linear-gradient(135deg, #F43F5E, #FB7185);
-}

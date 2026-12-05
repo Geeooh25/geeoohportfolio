@@ -1,57 +1,94 @@
 const express = require('express');
 const router = express.Router();
-const {
-  getProjects,
-  getProject,
-  createProject,
-  updateProject,
-  deleteProject
-} = require('../controllers/projectController');
-const { protect } = require('../middleware/auth');
+const { requireRole } = require('../middleware/auth');
+const cmsStore = require('../services/cmsStoreService');
 
-// In public routes
-router.get('/projects/:slug', async (req, res) => {
+function isMongoReady() {
+  try {
+    const mongoose = require('mongoose');
+    return Boolean(mongoose.connection && mongoose.connection.readyState === 1);
+  } catch (_) {
+    return false;
+  }
+}
+
+router.get('/', requireRole('admin', 'editor', 'viewer'), async (req, res) => {
+  const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+  const jsonProjects = cmsStore.listProjects({ includeDrafts: true, category });
+  if (!isMongoReady()) {
+    return res.json({ success: true, projects: jsonProjects });
+  }
   try {
     const Project = require('../models/Project');
-    const project = await Project.findOne({
-      slug: req.params.slug,
-      published: true
-    });
-
-    if (!project) {
-      return res.status(404).json({ success: false, message: 'Not found' });
+    if (Project && typeof Project.find === 'function') {
+      const mongoDocs = await Project.find({}).lean();
+      const mergedBySlug = new Map();
+      for (const p of jsonProjects) mergedBySlug.set(String(p.slug || p._id), p);
+      for (const raw of mongoDocs) {
+        const slug = String(raw.slug || cmsStore.slugify(raw.title || raw._id));
+        const rawStatus = typeof raw.status === 'string' ? raw.status.trim().toLowerCase() : '';
+        const status = ['draft', 'published', 'archived'].includes(rawStatus)
+          ? rawStatus
+          : (raw.published === false ? 'draft' : 'published');
+        if (category && category !== 'all' && String(raw.category || '').toLowerCase() !== category.toLowerCase()) continue;
+        mergedBySlug.set(slug, {
+          ...raw,
+          _id: String(raw._id),
+          slug,
+          status
+        });
+      }
+      return res.json({ success: true, projects: Array.from(mergedBySlug.values()) });
     }
+  } catch (_) {}
+  res.json({ success: true, projects: jsonProjects });
+});
 
-    project.stats.views += 1;
-    await project.save({ validateBeforeSave: false });
+router.patch('/reorder', requireRole('admin', 'editor'), (req, res) => {
+  const projects = cmsStore.reorderProjects(req.body?.orderedIds || [], req.user);
+  res.json({ success: true, projects });
+});
 
-    const relatedProjects = await Project.find({
-      _id: { $ne: project._id },
-      published: true,
-      $or: [
-        { category: project.category },
-        { technologies: { $in: project.technologies } }
-      ]
-    })
-    .select('title slug images description category technologies')
-    .limit(4);
+router.get('/:id', requireRole('admin', 'editor', 'viewer'), async (req, res) => {
+  let project = cmsStore.getProjectBySlugOrId(req.params.id, { includeDrafts: true });
+  if (!project && isMongoReady()) {
+    try {
+      const Project = require('../models/Project');
+      const target = String(req.params.id || '');
+      const query = /^[a-f0-9]{24}$/i.test(target) ? { $or: [{ _id: target }, { slug: target }] } : { slug: target };
+      const found = Project ? await Project.findOne(query).lean() : null;
+      if (found) project = { ...found, _id: String(found._id) };
+    } catch (_) {}
+  }
+  if (!project) {
+    return res.status(404).json({ success: false, message: 'Project not found.' });
+  }
+  res.json({ success: true, project });
+});
 
-    res.status(200).json({ success: true, project, relatedProjects });
-  } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+router.post('/', requireRole('admin', 'editor'), (req, res) => {
+  try {
+    const project = cmsStore.createProject(req.body || {}, req.user);
+    res.status(201).json({ success: true, project });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err?.message || 'Failed to create project.' });
   }
 });
 
-// All routes require authentication
-router.use(protect);
+router.put('/:id', requireRole('admin', 'editor'), (req, res) => {
+  const project = cmsStore.updateProject(req.params.id, req.body || {}, req.user);
+  if (!project) {
+    return res.status(404).json({ success: false, message: 'Project not found.' });
+  }
+  res.json({ success: true, project });
+});
 
-router.route('/')
-  .get(getProjects)
-  .post(createProject);
-
-router.route('/:id')
-  .get(getProject)
-  .put(updateProject)
-  .delete(deleteProject);
+router.delete('/:id', requireRole('admin'), (req, res) => {
+  const removed = cmsStore.deleteProject(req.params.id, req.user);
+  if (!removed) {
+    return res.status(404).json({ success: false, message: 'Project not found.' });
+  }
+  res.json({ success: true, removed });
+});
 
 module.exports = router;

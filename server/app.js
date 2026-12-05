@@ -5,29 +5,47 @@ const compression = require('compression');
 const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
 const path = require('path');
+const fs = require('fs');
 const cookieParser = require('cookie-parser');
 
-// Initialize app
+const cmsStore = require('./services/cmsStoreService');
+const shareCardService = require('./services/shareCardService');
+
 const app = express();
 
 // ===== SECURITY MIDDLEWARE =====
 app.use(helmet({
   contentSecurityPolicy: false,
   crossOriginEmbedderPolicy: false,
-   crossOriginResourcePolicy: { policy: "cross-origin" }
+  crossOriginResourcePolicy: { policy: 'cross-origin' }
 }));
 
+const allowedOrigins = (process.env.CLIENT_URL || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+const defaultOrigins = [
+  'http://localhost:5000',
+  'http://127.0.0.1:5000',
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  'http://127.0.0.1:5500',
+  'http://127.0.0.1:59606',
+  'https://geeoohdev.netlify.app'
+];
+
 app.use(cors({
-  origin: ['http://localhost:5000', 'http://127.0.0.1:5000', 'http://localhost:3000', 'http://127.0.0.1:3000', 'http://127.0.0.1:5500', 'http://127.0.0.1:59606', 'https://geeoohdev.netlify.app'],
+  origin: Array.from(new Set([...defaultOrigins, ...allowedOrigins])),
   credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Guest-Token', 'X-Guest-Id', 'X-Requested-With']
 }));
 
 // ===== RATE LIMITING =====
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: 300,
   message: {
     success: false,
     message: 'Too many requests, please try again later.'
@@ -35,7 +53,6 @@ const limiter = rateLimit({
 });
 app.use('/api/', limiter);
 
-// Auth routes rate limit
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 20,
@@ -47,25 +64,87 @@ const authLimiter = rateLimit({
 app.use('/api/v1/auth/login', authLimiter);
 
 // ===== BODY PARSING =====
-app.use(express.json({ limit: '50mb' }));
+app.use(express.json({
+  limit: '50mb',
+  verify: (req, _res, buf) => {
+    req.rawBody = buf;
+  }
+}));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 app.use(cookieParser());
 
 // ===== COMPRESSION & LOGGING =====
 app.use(compression());
-
 if (process.env.NODE_ENV === 'development') {
   app.use(morgan('dev'));
 }
 
-// ===== STATIC FILES =====
-// Serve client files
-app.use(express.static(path.join(__dirname, '../client')));
+// ===== STATIC FILES (scoped safely; never expose workspace root data/.env/server-backend) =====
+if (process.env.NODE_ENV === 'production') {
+  const distDir = path.join(__dirname, '../dist');
+  if (fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+  }
+}
 
-// Serve uploaded files
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+app.get('/assets/js/powerup-bundle.js', (req, res, next) => {
+  const candidates = [
+    path.join(__dirname, '../assets/js/powerup-bundle.js'),
+    path.join(__dirname, '../client/assets/js/powerup-bundle.js')
+  ];
+  const found = candidates.find((p) => fs.existsSync(p));
+  if (found) {
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    return res.sendFile(found);
+  }
+  return next();
+});
 
+app.use('/assets', express.static(path.join(__dirname, '../assets')));
+app.use('/assets', express.static(path.join(__dirname, '../client/assets')));
 app.use('/assets/images', express.static(path.join(__dirname, 'assets/images')));
+app.use('/admin', express.static(path.join(__dirname, '../admin')));
+app.use('/admin', express.static(path.join(__dirname, '../client/pages/admin')));
+app.use('/pages', express.static(path.join(__dirname, '../pages')));
+
+const staticPublicDirs = [
+  path.join(__dirname, '../client')
+];
+staticPublicDirs.forEach((dir) => {
+  if (fs.existsSync(dir)) {
+    app.use(express.static(dir));
+  }
+});
+
+const uploadStaticRoots = [
+  path.join(__dirname, 'uploads'),
+  path.join(__dirname, '../uploads')
+];
+app.use('/uploads', (req, res, next) => {
+  // Prevent 416 Range Not Satisfiable on legacy 0-byte audio files
+  if (req.headers.range) {
+    const rel = String(req.path || '').replace(/^\/+/, '');
+    if (rel && !rel.includes('..') && !rel.includes('\0')) {
+      for (const root of uploadStaticRoots) {
+        const candidate = path.resolve(root, rel);
+        if (candidate.startsWith(root + path.sep) && fs.existsSync(candidate)) {
+          try {
+            if (fs.statSync(candidate).size === 0) {
+              delete req.headers.range;
+            }
+          } catch (_) {}
+          break;
+        }
+      }
+    }
+  }
+  next();
+});
+uploadStaticRoots.forEach((dir) => {
+  app.use('/uploads', express.static(dir, {
+    setHeaders: (res) => res.setHeader('X-Content-Type-Options', 'nosniff')
+  }));
+});
 
 // ===== API ROUTES =====
 app.use('/api/v1/auth', require('./routes/auth'));
@@ -76,88 +155,209 @@ app.use('/api/v1/upload', require('./routes/upload'));
 app.use('/api/v1/public', require('./routes/public'));
 app.use('/api/v1/admin', require('./routes/admin'));
 app.use('/api/v1/settings', require('./routes/settings'));
-// Admin routes
-app.get('/admin', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/pages/admin/login.html'));
+app.use('/api/webhooks', require('./routes/webhooks'));
+
+// ===== DYNAMIC OG / TWITTER SHARE CARDS =====
+app.get('/og-image/site.svg', (_req, res) => {
+  const s = cmsStore.getSettings({ isAdmin: false });
+  const activeTheme = cmsStore.getThemeByIdOrSlug(s.accentColor || 'orange');
+  const svg = shareCardService.renderShareCardSvg({
+    eyebrow: 'GEEOOH PORTFOLIO',
+    title: s.seo?.metaTitle || `${s.heroSection?.title || 'Ganiyu Usman'} — ${s.heroSection?.subtitle || 'Fullstack Developer'}`,
+    subtitle: s.heroSection?.description || s.siteDescription,
+    tags: ['React & TypeScript', 'Node.js', 'Socket.IO', 'Full-Stack'],
+    metaLine: `${s.contactInfo?.location || 'Lagos, Nigeria'} · ${s.seo?.canonicalBase || 'https://geeooh.dev'}`,
+    accent: s.accentColor || 'orange',
+    palette: activeTheme?.tokens || null
+  });
+  res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.send(svg);
 });
 
-app.get('/admin/login', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/pages/admin/login.html'));
+app.get('/og-image/project/:slug.svg', (req, res) => {
+  const s = cmsStore.getSettings({ isAdmin: false });
+  const activeTheme = cmsStore.getThemeByIdOrSlug(s.accentColor || 'orange');
+  const p = cmsStore.getProjectBySlugOrId(req.params.slug, { includeDrafts: false });
+  const svg = shareCardService.renderShareCardSvg({
+    eyebrow: p ? `PROJECT CASE STUDY · ${String(p.category || 'fullstack').toUpperCase()}` : 'GEEOOH PROJECT',
+    title: p ? p.title : 'Portfolio Project Case Study',
+    subtitle: p ? (p.purpose || p.description) : 'Full-stack engineering case study by Ganiyu Usman (GEEOOH).',
+    tags: p ? (p.technologies || []).slice(0, 4) : ['Full-Stack', 'Architecture'],
+    metaLine: p?.timeline ? `${p.timeline} · Ganiyu Usman` : 'geeooh.dev/projects',
+    accent: s.accentColor || 'orange',
+    palette: activeTheme?.tokens || null
+  });
+  res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.send(svg);
 });
 
-app.get('/admin/dashboard', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/pages/admin/dashboard.html'));
+app.get('/og-image/blog/:slug.svg', (req, res) => {
+  const s = cmsStore.getSettings({ isAdmin: false });
+  const activeTheme = cmsStore.getThemeByIdOrSlug(s.accentColor || 'orange');
+  const b = cmsStore.getBlogBySlugOrId(req.params.slug, { includeDrafts: false });
+  const svg = shareCardService.renderShareCardSvg({
+    eyebrow: b ? `ENGINEERING JOURNAL · ${String(b.category || 'article').toUpperCase()}` : 'GEEOOH JOURNAL',
+    title: b ? b.title : 'GEEOOH Engineering Blog',
+    subtitle: b ? b.excerpt : 'Thoughts on full-stack architecture, real-time systems, and craft.',
+    tags: b ? (b.tags || []).slice(0, 4) : ['Engineering', 'Architecture'],
+    metaLine: b ? `${b.readTime || 2} min read · ${b.likes || 0} likes` : 'geeooh.dev/blog',
+    accent: s.accentColor || 'orange',
+    palette: activeTheme?.tokens || null
+  });
+  res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+  res.setHeader('Cache-Control', 'public, max-age=300');
+  res.send(svg);
 });
 
-app.get('/admin/dashboard.html', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/pages/admin/dashboard.html'));
+// ===== RESILIENT HTML FILE RESOLUTION (supports workspace root /*, ../dist/*, and legacy ../client/*) =====
+function resolveHtmlFile(candidates) {
+  for (const rel of candidates) {
+    if (process.env.NODE_ENV === 'production') {
+      const distPath = path.resolve(__dirname, '../dist', rel);
+      if (fs.existsSync(distPath)) return distPath;
+    }
+    const rootPath = path.resolve(__dirname, '..', rel);
+    if (fs.existsSync(rootPath)) return rootPath;
+    const clientPath = path.resolve(__dirname, '../client', rel);
+    if (fs.existsSync(clientPath)) return clientPath;
+  }
+  return null;
+}
+
+function sendHtmlCandidates(res, candidates, statusCode = 200) {
+  const filePath = resolveHtmlFile(candidates);
+  if (!filePath) {
+    return res.status(404).send('<h1>404 - Page Not Found</h1><p><a href="/">Return Home</a></p>');
+  }
+  return res.status(statusCode).sendFile(filePath);
+}
+
+function servePublicHtml(req, res, candidates, meta) {
+  const filePath = resolveHtmlFile(candidates);
+  if (!filePath) {
+    return res.status(404).send('<h1>404 - Page Not Found</h1><p><a href="/">Return Home</a></p>');
+  }
+  let rawHtml = fs.readFileSync(filePath, 'utf8');
+  // server-backend serves without Vite transform, so swap bare-specifier ESM entrypoint to the prebuilt browser bundle when available
+  if (rawHtml.includes('./src/powerup/entry.js')) {
+    const bundleExists =
+      fs.existsSync(path.join(__dirname, '../assets/js/powerup-bundle.js')) ||
+      fs.existsSync(path.join(__dirname, '../client/assets/js/powerup-bundle.js'));
+    if (bundleExists) {
+      rawHtml = rawHtml.replace(
+        /<script\s+type="module"\s+src="\.\/src\/powerup\/entry\.js"><\/script>/g,
+        '<script src="./assets/js/powerup-bundle.js"></script>'
+      );
+    }
+  }
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000');
+  const origin = `${proto}://${host}`;
+  const fullUrl = `${origin}${req.originalUrl || req.url}`;
+  const fullImg = meta.image.startsWith('http')
+    ? meta.image
+    : `${origin}${meta.image.startsWith('/') ? meta.image : '/' + meta.image}`;
+  const html = shareCardService.injectHtmlMeta(rawHtml, {
+    title: meta.title,
+    description: meta.description,
+    url: fullUrl,
+    image: fullImg,
+    type: meta.type || 'website'
+  });
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.send(html);
+}
+
+// Admin routes (both clean slugs and .html)
+app.get(['/admin', '/admin/', '/admin/login', '/admin/login.html', '/pages/admin/login.html'], (_req, res) => {
+  sendHtmlCandidates(res, ['pages/admin/login.html', 'admin/login.html']);
 });
 
-app.get('/admin/projects', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/pages/admin/projects.html'));
+app.get(['/messages.html', '/pages/admin/messages.html'], (_req, res) => {
+  sendHtmlCandidates(res, ['admin/messages.html', 'pages/admin/messages.html']);
 });
 
-app.get('/admin/projects.html', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/pages/admin/projects.html'));
+const ADMIN_PAGES = [
+  'dashboard',
+  'projects',
+  'blog',
+  'skills',
+  'experience',
+  'testimonials',
+  'newsletter',
+  'assistant',
+  'themes',
+  'settings',
+  'messages'
+];
+
+ADMIN_PAGES.forEach((slug) => {
+  app.get([`/admin/${slug}`, `/admin/${slug}.html`], (_req, res) => {
+    sendHtmlCandidates(res, [`admin/${slug}.html`, `pages/admin/${slug}.html`]);
+  });
 });
 
-app.get('/admin/messages', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/pages/admin/messages.html'));
+// Public HTML routes with dynamic OG injection
+app.get(['/', '/index.html'], (req, res) => {
+  const s = cmsStore.getSettings({ isAdmin: false });
+  servePublicHtml(req, res, ['index.html'], {
+    title: s.seo?.metaTitle || 'Ganiyu Usman · Fullstack Developer Portfolio',
+    description: s.seo?.metaDescription || s.siteDescription,
+    image: '/og-image/site.svg',
+    type: 'website'
+  });
 });
 
-app.get('/admin/messages.html', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/pages/admin/messages.html'));
+app.get(['/projects', '/projects.html'], (req, res) => {
+  const s = cmsStore.getSettings({ isAdmin: false });
+  servePublicHtml(req, res, ['projects.html'], {
+    title: `Projects · ${s.siteName || 'GEEOOH'} Portfolio`,
+    description: 'Explore full-stack applications, real-time systems, and engineering case studies by Ganiyu Usman (GEEOOH).',
+    image: '/og-image/site.svg',
+    type: 'website'
+  });
 });
 
-app.get('/admin/settings', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/pages/admin/settings.html'));
+app.get(['/project-detail.html', '/projects/:slug'], (req, res) => {
+  const slug = String(req.params.slug || req.query.slug || '');
+  const p = slug ? cmsStore.getProjectBySlugOrId(slug, { includeDrafts: false }) : null;
+  const heroImg = p?.images?.find((i) => i.isHero)?.url || p?.images?.[0]?.url || (p ? `/og-image/project/${p.slug}.svg` : '/og-image/site.svg');
+  servePublicHtml(req, res, ['project-detail.html'], {
+    title: p ? `${p.title} · GEEOOH Case Study` : 'Project Case Study · GEEOOH',
+    description: p ? (p.purpose || p.description) : 'Full-stack project case study by Ganiyu Usman (GEEOOH).',
+    image: heroImg,
+    type: 'article'
+  });
 });
 
-app.get('/admin/settings.html', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/pages/admin/settings.html'));
+app.get(['/blog', '/blog.html'], (req, res) => {
+  const s = cmsStore.getSettings({ isAdmin: false });
+  servePublicHtml(req, res, ['blog.html'], {
+    title: `Journal & Engineering Notes · ${s.siteName || 'GEEOOH'}`,
+    description: 'Engineering notes, architecture deep dives, and thoughts on building resilient real-time software by Ganiyu Usman.',
+    image: '/og-image/site.svg',
+    type: 'website'
+  });
 });
 
-// Blog pages
-app.get('/blog', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/blog.html'));
+app.get(['/blog-detail.html', '/blog/:slug'], (req, res) => {
+  const slug = String(req.params.slug || req.query.slug || '');
+  const b = slug ? cmsStore.getBlogBySlugOrId(slug, { includeDrafts: false }) : null;
+  const img = (b?.coverImage && !b.coverImage.includes('og-image')) ? b.coverImage : (b ? `/og-image/blog/${b.slug}.svg` : '/og-image/site.svg');
+  servePublicHtml(req, res, ['blog-detail.html'], {
+    title: b ? `${b.title} · GEEOOH Journal` : 'Article · GEEOOH Journal',
+    description: b ? b.excerpt : 'Engineering article on GEEOOH Portfolio.',
+    image: img,
+    type: 'article'
+  });
 });
 
-app.get('/blog/:slug', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/blog-detail.html'));
+app.get('/404.html', (_req, res) => {
+  sendHtmlCandidates(res, ['404.html'], 404);
 });
 
-app.get('/blog.html', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/blog.html'));
-});
-
-app.get('/blog-detail.html', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/blog-detail.html'));
-});
-app.get('/admin/blog.html', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/pages/admin/blog.html'));
-});
-
-app.get('/admin/testimonials.html', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/pages/admin/testimonials.html'));
-});
-
-// Skills page
-app.get('/admin/skills', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/pages/admin/skills.html'));
-});
-
-app.get('/admin/skills.html', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/pages/admin/skills.html'));
-});
-
-// Experience page
-app.get('/admin/experience', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/pages/admin/experience.html'));
-});
-
-app.get('/admin/experience.html', (req, res) => {
-  res.sendFile(path.join(__dirname, '../client/pages/admin/experience.html'));
-});
 // ===== ERROR HANDLING =====
 app.use((req, res) => {
   if (req.path.startsWith('/api/')) {
@@ -166,15 +366,22 @@ app.use((req, res) => {
       message: 'API route not found'
     });
   }
-  res.status(404).sendFile(path.join(__dirname, '../client/404.html'));
+  if (
+    req.path.startsWith('/uploads/') ||
+    req.path.startsWith('/assets/') ||
+    /\.(css|js|mjs|map|png|jpe?g|gif|webp|svg|ico|woff2?|ttf|webm|mp4|m4a|mp3|ogg|wav|pdf)$/i.test(req.path)
+  ) {
+    if (/\.css$/i.test(req.path)) return res.status(404).type('text/css').send('/* Not Found */');
+    if (/\.(js|mjs)$/i.test(req.path)) return res.status(404).type('application/javascript').send('// Not Found');
+    return res.status(404).type('text/plain').send('Not Found');
+  }
+  sendHtmlCandidates(res, ['404.html'], 404);
 });
 
-app.use((err, req, res, next) => {
+app.use((err, _req, res, _next) => {
   console.error('Error:', err);
-  
   const statusCode = err.statusCode || 500;
   const message = err.message || 'Internal Server Error';
-
   res.status(statusCode).json({
     success: false,
     message,

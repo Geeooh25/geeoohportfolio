@@ -1,44 +1,57 @@
-const mongoose = require('mongoose');
+let mongoose;
+try {
+  mongoose = require('mongoose');
+} catch (_) {
+  mongoose = null;
+}
 
-const projectSchema = new mongoose.Schema({
-  title: { type: String, required: true },
-  slug: { type: String, unique: true, sparse: true },
-  description: { type: String, required: true },
-  longDescription: { type: String, default: '' },
-  personalNote: { type: String, default: '' },
-  category: { type: String, default: 'fullstack' },
-  technologies: [String],
-  images: [{ url: String, caption: String, isHero: { type: Boolean, default: false } }],
-  features: [{ title: String, description: String, icon: String }],
-  challenges: [{ title: String, problem: String, solution: String }],
-  links: { live: String, github: String, demo: String, documentation: String },
-  credentials: {
-    hasCredentials: { type: Boolean, default: false },
-    adminUrl: String,
-    username: String,
-    password: String,
-    note: String
-  },
-  timeline: {
-    startDate: Date,
-    endDate: Date,
-    duration: String,
-    status: { type: String, enum: ['planning', 'in-progress', 'completed', 'maintained'], default: 'completed' }
-  },
-  stats: { stars: { type: Number, default: 0 }, forks: { type: Number, default: 0 }, views: { type: Number, default: 0 } },
-  impact: {
-    summary: String,
-    metrics: [{ label: String, value: String, icon: String }]
-  },
-  clientFeedback: {
-    quote: String,
-    name: String,
-    role: String
-  },
-  featured: { type: Boolean, default: false },
-  published: { type: Boolean, default: true },
-  order: { type: Number, default: 0 },
-  createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }
-}, { timestamps: true });
+if (!mongoose) {
+  module.exports = null;
+} else {
+  const projectSchema = new mongoose.Schema(
+    {
+      title: { type: String, required: true, trim: true },
+      slug: { type: String, trim: true, index: true },
+      category: { type: String, default: 'fullstack' },
+      description: { type: String, default: '' },
+      longDescription: { type: String, default: '' },
+      purpose: { type: String, default: '' },
+      inspiration: { type: String, default: '' },
+      personalNote: { type: String, default: '' },
+      technologies: [String],
+      tags: [String],
+      contributions: [String],
+      features: [mongoose.Schema.Types.Mixed],
+      challenges: [mongoose.Schema.Types.Mixed],
+      timelineSteps: [mongoose.Schema.Types.Mixed],
+      impact: mongoose.Schema.Types.Mixed,
+      credentials: mongoose.Schema.Types.Mixed,
+      clientFeedback: mongoose.Schema.Types.Mixed,
+      images: [mongoose.Schema.Types.Mixed],
+      stats: {
+        stars: { type: Number, default: 0 },
+        forks: { type: Number, default: 0 },
+        views: { type: Number, default: 0 }
+      },
+      links: {
+        live: String,
+        github: String,
+        demo: String
+      },
+      timeline: mongoose.Schema.Types.Mixed,
+      role: String,
+      duration: String,
+      status: { type: String, default: 'published' },
+      published: { type: Boolean, default: true },
+      featured: { type: Boolean, default: false },
+      order: { type: Number, default: 0 }
+    },
+    {
+      timestamps: true,
+      strict: false,
+      collection: 'projects'
+    }
+  );
 
-module.exports = mongoose.model('Project', projectSchema);
+  module.exports = mongoose.models.Project || mongoose.model('Project', projectSchema);
+}

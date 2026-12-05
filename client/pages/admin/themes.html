@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Theme Studio · GEEOOH Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+  <script>
+    (function () {
+      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme');
+      if (theme !== 'dark' && theme !== 'light') {
+        theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+      }
+      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || 'orange';
+      if (accent === 'green') accent = 'emerald';
+      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.setAttribute('data-accent', accent);
+      document.documentElement.classList.remove('dark-theme', 'light-theme');
+      document.documentElement.classList.add(theme + '-theme', 'accent-' + accent);
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/css/theme.css" />
+  <link rel="stylesheet" href="/assets/css/admin.css" />
+</head>
+<body class="admin-body">
+  <div class="admin-ambient" aria-hidden="true"></div>
+  <button class="menu-overlay-admin" id="menuOverlay" aria-hidden="true"></button>
+
+  <aside class="admin-sidebar" id="sidebar">
+    <div class="sidebar-header"><a href="./dashboard.html" class="sidebar-logo-link"><span class="logo-icon">G</span><div class="logo-text-group"><span class="logo-text">GEEOOH</span><span class="logo-subtext">Admin</span></div></a></div>
+    <nav class="sidebar-nav"></nav>
+    <div class="sidebar-footer">
+      <div class="user-info"><div class="user-avatar" id="userAvatar">G</div><div class="user-details"><div class="user-name" id="userName">Ganiyu Usman</div><div class="user-role" id="userRole">Admin</div></div></div>
+      <button class="logout-btn" id="logoutBtn" title="Logout"><span class="material-symbols-outlined">logout</span></button>
+    </div>
+  </aside>
+
+  <main class="admin-main">
+    <header class="admin-topbar">
+      <div class="topbar-greeting">
+        <h1 class="greeting-title">Theme Management Studio</h1>
+        <p class="greeting-subtitle">Create, customize, preview, and activate global site &amp; admin palettes in real time.</p>
+      </div>
+      <div class="top-bar-actions">
+        <button class="theme-toggle-admin" id="themeToggleDesk"><span class="material-symbols-outlined light-icon">light_mode</span><span class="material-symbols-outlined dark-icon">dark_mode</span></button>
+        <button type="button" class="btn-admin-primary" id="newThemeBtn" data-requires-role="admin">
+          <span class="material-symbols-outlined">add</span><span>New Custom Theme</span>
+        </button>
+      </div>
+    </header>
+
+    <section class="themes-hero-bar" aria-label="Active Site Theme Summary">
+      <div class="themes-active-summary">
+        <div class="themes-active-dot" id="activeThemeDot"></div>
+        <div class="themes-active-meta">
+          <h2 id="activeThemeTitle">Loading active site theme...</h2>
+          <p id="activeThemeSubtitle">Synchronized across homepage, portfolio pages, OG social cards, and admin console.</p>
+        </div>
+      </div>
+      <div class="themes-mode-controls">
+        <label class="themes-mode-label" for="siteDefaultModeSelect">Visitor Default Mode</label>
+        <select id="siteDefaultModeSelect" class="filter-select" data-requires-role="admin">
+          <option value="dark">Dark Mode</option>
+          <option value="light">Light Mode</option>
+        </select>
+        <a href="/index.html" target="_blank" rel="noopener noreferrer" class="btn-admin-secondary">
+          <span class="material-symbols-outlined">open_in_new</span><span>Inspect Public Site</span>
+        </a>
+      </div>
+    </section>
+
+    <div class="admin-tabs-bar" id="themeFilterTabs">
+      <button type="button" class="admin-tab-btn active" data-filter="all">All Themes</button>
+      <button type="button" class="admin-tab-btn" data-filter="active">Visible in Switcher</button>
+      <button type="button" class="admin-tab-btn" data-filter="custom">Custom Themes</button>
+      <button type="button" class="admin-tab-btn" data-filter="builtin">Built-in Presets</button>
+    </div>
+
+    <div class="themes-studio-grid">
+      <section aria-label="Theme Presets and Custom Themes">
+        <div class="themes-grid" id="themesGrid">
+          <div class="activity-empty span-full">Loading themes...</div>
+        </div>
+      </section>
+
+      <aside class="theme-preview-panel" aria-label="Live Theme Preview">
+        <div class="theme-preview-head">
+          <div>
+            <h3 id="previewThemeName">Live Preview</h3>
+            <div class="theme-card-slug" id="previewThemeSlug">orange</div>
+          </div>
+          <div class="themes-mode-controls">
+            <button type="button" class="btn-admin-sm active" id="previewDarkBtn">Dark</button>
+            <button type="button" class="btn-admin-sm" id="previewLightBtn">Light</button>
+          </div>
+        </div>
+
+        <div class="theme-preview-stage" id="themePreviewStage">
+          <div class="theme-preview-nav">
+            <span class="theme-preview-brand">GEEOOH</span>
+            <span class="theme-preview-pill">Available</span>
+          </div>
+          <div class="theme-preview-hero-title">Ganiyu Usman · Full-Stack Engineer</div>
+          <div class="theme-preview-hero-sub">Scalable web architectures, real-time sockets, and resilient digital products.</div>
+          <div class="theme-preview-cta-row">
+            <button type="button" class="theme-preview-btn-primary">View Projects</button>
+            <button type="button" class="theme-preview-btn-outline">Contact Me</button>
+          </div>
+          <div class="theme-preview-surface-box">
+            <div>
+              <strong style="font-size:0.84rem;display:block;">Card Surface Preview</strong>
+              <span style="font-size:0.74rem;opacity:0.72;">Tokens propagate cleanly across dark &amp; light modes</span>
+            </div>
+            <span class="theme-preview-pill" id="previewHexLabel">#FF6B00</span>
+          </div>
+        </div>
+
+        <button type="button" class="btn-admin-primary" id="activatePreviewedBtn" data-requires-role="admin">
+          <span class="material-symbols-outlined">check_circle</span><span>Set Previewed Theme as Site Default</span>
+        </button>
+      </aside>
+    </div>
+  </main>
+
+  <div class="modal-overlay" id="themeModal">
+    <div class="modal-premium">
+      <div class="modal-header">
+        <h2 id="themeModalTitle">Create Custom Theme</h2>
+        <button type="button" class="modal-close" id="closeThemeModal"><span class="material-symbols-outlined">close</span></button>
+      </div>
+      <form id="themeForm">
+        <input type="hidden" id="themeEditId" />
+        <div class="form-row-split">
+          <div class="form-group">
+            <label for="themeName">Theme Name *</label>
+            <input type="text" id="themeName" required maxlength="60" placeholder="e.g. Midnight Amber" />
+          </div>
+          <div class="form-group">
+            <label for="themeSlug">Identifier Slug</label>
+            <input type="text" id="themeSlug" maxlength="60" placeholder="midnight-amber (auto from name)" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="themeDesc">Description</label>
+          <input type="text" id="themeDesc" maxlength="180" placeholder="Brief note about tone, contrast, or usage..." />
+        </div>
+
+        <div class="admin-form-grid-3">
+          <div class="form-group">
+            <label for="themePrimaryHex">Primary Accent *</label>
+            <div class="theme-color-pair">
+              <input type="color" id="themePrimaryPicker" value="#FF6B00" aria-label="Primary Color Picker" />
+              <input type="text" id="themePrimaryHex" value="#FF6B00" required pattern="^#[0-9a-fA-F]{6}$" placeholder="#FF6B00" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="themeSecondaryHex">Secondary / Gradient</label>
+            <div class="theme-color-pair">
+              <input type="color" id="themeSecondaryPicker" value="#FF8C42" aria-label="Secondary Color Picker" />
+              <input type="text" id="themeSecondaryHex" value="#FF8C42" pattern="^#[0-9a-fA-F]{6}$" placeholder="#FF8C42" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="themeHoverHex">Hover State</label>
+            <div class="theme-color-pair">
+              <input type="color" id="themeHoverPicker" value="#E65100" aria-label="Hover Color Picker" />
+              <input type="text" id="themeHoverHex" value="#E65100" pattern="^#[0-9a-fA-F]{6}$" placeholder="#E65100" />
+            </div>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <h3>Optional Surface Overrides (Leave Blank for System Defaults)</h3>
+          <div class="form-row-split">
+            <div class="form-group">
+              <label for="themeDarkBg">Dark Canvas Background (Hex)</label>
+              <div class="theme-color-pair">
+                <input type="color" id="themeDarkBgPicker" value="#0B0F19" aria-label="Dark Background Picker" />
+                <input type="text" id="themeDarkBg" placeholder="Default (#0B0F19)" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="themeDarkSurface">Dark Card Surface (Hex)</label>
+              <div class="theme-color-pair">
+                <input type="color" id="themeDarkSurfacePicker" value="#111827" aria-label="Dark Surface Picker" />
+                <input type="text" id="themeDarkSurface" placeholder="Default (#111827)" />
+              </div>
+            </div>
+          </div>
+          <div class="form-row-split" style="margin-top:12px;">
+            <div class="form-group">
+              <label for="themeLightBg">Light Canvas Background (Hex)</label>
+              <div class="theme-color-pair">
+                <input type="color" id="themeLightBgPicker" value="#F8FAFC" aria-label="Light Background Picker" />
+                <input type="text" id="themeLightBg" placeholder="Default (#F8FAFC)" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="themeLightSurface">Light Card Surface (Hex)</label>
+              <div class="theme-color-pair">
+                <input type="color" id="themeLightSurfacePicker" value="#FFFFFF" aria-label="Light Surface Picker" />
+                <input type="text" id="themeLightSurface" placeholder="Default (#FFFFFF)" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="check-row-wrap">
+          <label class="checkbox-label"><input type="checkbox" id="themeIsActive" checked /> <span>Show in public accent switcher bar</span></label>
+          <label class="checkbox-label"><input type="checkbox" id="themeMakeDefault" /> <span>Activate immediately as site default</span></label>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-admin-danger btn-auto-left is-hidden" id="deleteThemeModalBtn" data-requires-role="admin">Delete Theme</button>
+          <button type="button" class="btn-admin-secondary" id="clearSurfaceBtn">Reset Surfaces</button>
+          <button type="button" class="btn-admin-secondary" id="cancelThemeModal">Cancel</button>
+          <button type="submit" class="btn-admin-primary" data-requires-role="admin">Save Theme</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/theme.js"></script>
+  <script src="/assets/js/admin.js"></script>
+  <script src="/assets/js/admin-shell.js"></script>
+  <script src="/assets/js/admin-themes.js"></script>
+</body>
+</html>

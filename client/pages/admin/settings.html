@@ -2,345 +2,357 @@
 <html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
- <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Settings · GEEOOH Admin</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&display=swap" rel="stylesheet" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Settings &amp; System · GEEOOH Admin</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
-  <link rel="stylesheet" href="../../assets/css/admin.css" />
   <script>
-  // Prevent the white flash of unstyled content (FOUC)
-  (function() {
-    var theme = localStorage.getItem('portfolio_theme');
-    if (!theme) {
-      theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    }
-    if (theme === 'dark') {
-      document.documentElement.setAttribute('data-theme', 'dark');
-      document.documentElement.classList.add('dark-theme');
-    } else {
-      document.documentElement.setAttribute('data-theme', 'light');
-      document.documentElement.classList.add('light-theme');
-    }
-  })();
-</script>
+    (function () {
+      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme');
+      if (theme !== 'dark' && theme !== 'light') {
+        theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+      }
+      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || 'orange';
+      if (accent === 'green') accent = 'emerald';
+      document.documentElement.setAttribute('data-theme', theme);
+      document.documentElement.setAttribute('data-accent', accent);
+      document.documentElement.classList.remove('dark-theme', 'light-theme');
+      document.documentElement.classList.add(theme + '-theme', 'accent-' + accent);
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/css/theme.css" />
+  <link rel="stylesheet" href="/assets/css/admin.css" />
 </head>
 <body class="admin-body">
-
-  <div class="admin-ambient">
-    <div class="admin-glow admin-glow-1"></div>
-    <div class="admin-glow admin-glow-2"></div>
-    <div class="admin-grid-overlay"></div>
-  </div>
+  <div class="admin-ambient" aria-hidden="true"></div>
+  <button class="menu-overlay-admin" id="menuOverlay" aria-hidden="true"></button>
 
   <aside class="admin-sidebar" id="sidebar">
-    <div class="sidebar-header">
-      <a href="./dashboard.html" class="sidebar-logo-link">
-       <img src="../../assets/images/logo.png" alt="GEEOOH" class="logo-icon" style="object-fit: cover; border-radius: 13px;" />
-        <div class="logo-text-group">
-          <span class="logo-text">GEEOOH</span>
-          <span class="logo-subtext">Admin</span>
-        </div>
-      </a>
-    </div>
-    <nav class="sidebar-nav">
-      <div class="nav-section">
-        <div class="nav-section-title">Overview</div>
-        <a href="./dashboard.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">dashboard</span>
-          <span>Dashboard</span>
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Content</div>
-        <a href="./projects.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">deployed_code</span>
-          <span>Projects</span>
-        </a>
-        <a href="./blog.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">edit_note</span>
-          <span>Blog</span>
-        </a>
-        <a href="./skills.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">trophy</span>
-          <span>Skills</span>
-        </a>
-        <a href="./experience.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">work_history</span>
-          <span>Experience</span>
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Engagement</div>
-        <a href="./messages.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">chat</span>
-          <span>Messages</span>
-        </a>
-        <a href="./testimonials.html" class="nav-item">
-          <span class="material-symbols-outlined nav-icon">reviews</span>
-          <span>Testimonials</span>
-        </a>
-      </div>
-      <div class="nav-section">
-        <div class="nav-section-title">Configuration</div>
-        <a href="./settings.html" class="nav-item active">
-          <span class="material-symbols-outlined nav-icon">settings</span>
-          <span>Settings</span>
-        </a>
-      </div>
-    </nav>
+    <div class="sidebar-header"><a href="./dashboard.html" class="sidebar-logo-link"><span class="logo-icon">G</span><div class="logo-text-group"><span class="logo-text">GEEOOH</span><span class="logo-subtext">Admin</span></div></a></div>
+    <nav class="sidebar-nav"></nav>
     <div class="sidebar-footer">
-      <div class="user-info">
-       <div class="user-avatar" id="userAvatar" style="background: none; padding: 0; overflow: hidden;">
-  <img src="../../assets/images/avatar.jpg" alt="Ganiyu" style="width: 100%; height: 100%; object-fit: cover;" />
-</div>
-        <div class="user-details">
-          <div class="user-name" id="userName">Ganiyu Usman</div>
-          <div class="user-role" id="userRole">Admin</div>
-        </div>
-      </div>
-      <button class="logout-btn" id="logoutBtn" title="Logout">
-        <span class="material-symbols-outlined">logout</span>
-      </button>
+      <div class="user-info"><div class="user-avatar" id="userAvatar">G</div><div class="user-details"><div class="user-name" id="userName">Ganiyu Usman</div><div class="user-role" id="userRole">Admin</div></div></div>
+      <button class="logout-btn" id="logoutBtn" title="Logout"><span class="material-symbols-outlined">logout</span></button>
     </div>
   </aside>
- 
-  <main class="admin-main">
-    
-    <div class="mobile-header">
-      <button class="menu-toggle" id="menuToggle">
-        <span class="material-symbols-outlined">menu</span>
-      </button>
-      <span class="mobile-logo">GEEOOH</span>
-      <button class="theme-toggle-admin" id="themeToggleMobile">
-        <span class="material-symbols-outlined light-icon">light_mode</span>
-        <span class="material-symbols-outlined dark-icon">dark_mode</span>
-      </button>
-    </div>
 
-    <div class="admin-topbar">
-      <div class="page-greeting">
-        <h1 class="greeting-title">Settings</h1>
-        <p class="greeting-subtitle">Configure your portfolio site</p>
+  <main class="admin-main">
+    <header class="admin-topbar">
+      <div class="topbar-greeting">
+        <h1 class="greeting-title">Site Settings, Media &amp; RBAC</h1>
+        <p class="greeting-subtitle">Control site copy, default accent &amp; theme, Hero/About/Contact sections, Résumé PDF, Media Library, Team RBAC, and Audit Logs.</p>
       </div>
       <div class="top-bar-actions">
-        <button class="theme-toggle-admin" id="themeToggleDesk" title="Toggle theme">
-          <span class="material-symbols-outlined light-icon">light_mode</span>
-          <span class="material-symbols-outlined dark-icon">dark_mode</span>
+        <button class="theme-toggle-admin" id="themeToggleDesk"><span class="material-symbols-outlined light-icon">light_mode</span><span class="material-symbols-outlined dark-icon">dark_mode</span></button>
+        <button type="button" class="btn-admin-primary" id="saveAllSettingsBtn" data-requires-role="admin">
+          <span class="material-symbols-outlined">save</span><span>Save Settings</span>
         </button>
       </div>
+    </header>
+
+    <div class="admin-tabs-bar" id="settingsTabs">
+      <button type="button" class="admin-tab-btn active" data-tab="general">Site &amp; Theme</button>
+      <button type="button" class="admin-tab-btn" data-tab="hero">Hero &amp; About</button>
+      <button type="button" class="admin-tab-btn" data-tab="contact">Newsletter &amp; Contact</button>
+      <button type="button" class="admin-tab-btn" data-tab="media">Résumé &amp; Media</button>
+      <button type="button" class="admin-tab-btn" data-tab="team">Team &amp; RBAC</button>
+      <button type="button" class="admin-tab-btn" data-tab="audit">Audit Log</button>
     </div>
 
     <form id="settingsForm">
-      
-      <div class="settings-section">
-        <div class="settings-section-header">
-          <span class="material-symbols-outlined settings-section-icon">home</span>
-          <div>
-            <h2>Hero Section</h2>
-            <p>Main landing section of your portfolio</p>
+      <!-- TAB 1: SITE & THEME -->
+      <div class="settings-panel" data-panel="general">
+        <section class="settings-section">
+          <div class="settings-section-header has-action">
+            <div class="settings-section-header-title">
+              <span class="material-symbols-outlined settings-section-icon">palette</span>
+              <div>
+                <h2>Identity, Theme &amp; Accent Synchronization</h2>
+                <p>Sets the default site-wide accent &amp; mode applied for visitors and OG share cards.</p>
+              </div>
+            </div>
+            <a href="./themes.html" class="btn-admin-sm"><span>Open Theme Studio</span><span class="material-symbols-outlined">arrow_forward</span></a>
           </div>
-        </div>
-        <div class="settings-grid">
-          <div class="form-group">
-            <label>Your Name</label>
-            <input type="text" name="heroTitle" id="heroTitle" placeholder="Ganiyu Usman" />
+          <div class="settings-grid">
+            <div class="form-group"><label>Site Name</label><input type="text" id="setSiteName" /></div>
+            <div class="form-group"><label>Site Tagline</label><input type="text" id="setSiteTagline" /></div>
+            <div class="form-group">
+              <label>Default Accent Color</label>
+              <select id="setAccentColor">
+                <option value="orange">Orange</option>
+                <option value="blue">Blue</option>
+                <option value="purple">Purple</option>
+                <option value="emerald">Emerald</option>
+                <option value="rose">Rose</option>
+                <option value="cyan">Cyan</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Default Appearance Mode</label>
+              <select id="setDefaultTheme">
+                <option value="dark">Dark Mode</option>
+                <option value="light">Light Mode</option>
+              </select>
+            </div>
+            <div class="form-group span-full"><label>Site Description</label><textarea id="setSiteDescription" rows="2"></textarea></div>
           </div>
-          <div class="form-group">
-            <label>Tagline</label>
-            <input type="text" name="heroSubtitle" id="heroSubtitle" placeholder="Fullstack Developer" />
+        </section>
+
+        <section class="settings-section">
+          <div class="settings-section-header">
+            <span class="material-symbols-outlined settings-section-icon">share</span>
+            <div>
+              <h2>SEO &amp; OpenGraph Share Metadata</h2>
+              <p>Powers default social share tags alongside per-project and per-article dynamic OG cards.</p>
+            </div>
           </div>
-          <div class="form-group" style="grid-column: 1 / -1;">
-            <label>Description</label>
-            <textarea name="heroDescription" id="heroDescription" rows="2" placeholder="Building scalable applications..."></textarea>
+          <div class="settings-grid">
+            <div class="form-group"><label>SEO Meta Title</label><input type="text" id="setSeoTitle" /></div>
+            <div class="form-group"><label>Canonical Base URL</label><input type="url" id="setSeoBase" placeholder="https://geeooh.dev" /></div>
+            <div class="form-group span-full"><label>SEO Meta Description</label><textarea id="setSeoDesc" rows="2"></textarea></div>
+            <div class="form-group span-full"><label>Keywords (comma-separated)</label><input type="text" id="setSeoKeywords" /></div>
           </div>
-          <div class="form-group">
-            <label>CTA Text</label>
-            <input type="text" name="heroCtaText" id="heroCtaText" placeholder="View Projects" />
+        </section>
+
+        <section class="settings-section">
+          <div class="settings-section-header">
+            <span class="material-symbols-outlined settings-section-icon">explore</span>
+            <div>
+              <h2>Discovery Ring &amp; Site Mode</h2>
+              <p>Control the GEEOOH — THE UNKNOWN hero discovery ring text and maintenance banner.</p>
+            </div>
           </div>
-          <div class="form-group">
-            <label>CTA Link</label>
-            <input type="text" name="heroCtaLink" id="heroCtaLink" placeholder="#projects" />
+          <div class="settings-grid">
+            <div class="form-group"><label>Discovery Ring Title</label><input type="text" id="setRingTitle" /></div>
+            <div class="form-group"><label>Discovery Hint Text</label><input type="text" id="setRingHint" /></div>
+            <div class="form-group">
+              <label class="checkbox-label"><input type="checkbox" id="setRingEnabled" checked /> <span>Discovery Ring Enabled</span></label>
+            </div>
+            <div class="form-group">
+              <label class="checkbox-label"><input type="checkbox" id="setMaintenanceEnabled" /> <span>Maintenance Banner Active</span></label>
+            </div>
+            <div class="form-group span-full"><label>Maintenance Banner Message</label><input type="text" id="setMaintenanceMsg" /></div>
           </div>
-        </div>
+        </section>
       </div>
 
-      <div class="settings-section">
-        <div class="settings-section-header">
-          <span class="material-symbols-outlined settings-section-icon">person</span>
-          <div>
-            <h2>About Section</h2>
-            <p>Personal introduction and story</p>
+      <!-- TAB 2: HERO & ABOUT -->
+      <div class="settings-panel is-hidden" data-panel="hero">
+        <section class="settings-section">
+          <div class="settings-section-header">
+            <span class="material-symbols-outlined settings-section-icon">person</span>
+            <div>
+              <h2>Hero Section Copy &amp; Avatar</h2>
+              <p>Updates hero headline, CTAs, and optional profile image URL.</p>
+            </div>
           </div>
-        </div>
-        <div class="settings-grid">
-          <div class="form-group" style="grid-column: 1 / -1;">
-            <label>About Content</label>
-            <textarea name="aboutContent" id="aboutContent" rows="4" placeholder="Tell your story..."></textarea>
+          <div class="settings-grid">
+            <div class="form-group"><label>Hero Badge</label><input type="text" id="setHeroBadge" /></div>
+            <div class="form-group"><label>Hero Title</label><input type="text" id="setHeroTitle" /></div>
+            <div class="form-group"><label>Hero Subtitle</label><input type="text" id="setHeroSubtitle" /></div>
+            <div class="form-group"><label>Primary CTA Label</label><input type="text" id="setHeroCta1" /></div>
+            <div class="form-group"><label>Secondary CTA Label</label><input type="text" id="setHeroCta2" /></div>
+            <div class="form-group">
+              <label>Profile Image URL</label>
+              <div class="upload-inline-row">
+                <input type="text" id="setHeroImage" class="form-input-grow" placeholder="/assets/images/..." />
+                <label class="upload-btn media-upload-label">
+                  <span class="material-symbols-outlined">upload</span><span>Upload</span>
+                  <input type="file" id="heroImageUpload" class="is-hidden" accept="image/*" />
+                </label>
+              </div>
+            </div>
+            <div class="form-group span-full"><label>Hero Description</label><textarea id="setHeroDesc" rows="3"></textarea></div>
           </div>
-          <div class="form-group">
-            <label>Resume URL</label>
-            <input type="text" name="resumeUrl" id="resumeUrl" placeholder="./assets/documents/resume.pdf" />
+        </section>
+
+        <section class="settings-section">
+          <div class="settings-section-header">
+            <span class="material-symbols-outlined settings-section-icon">badge</span>
+            <div>
+              <h2>About Section &amp; Signature</h2>
+              <p>Customize the interactive workspace caption, hover quote, and closing signature.</p>
+            </div>
           </div>
-          <div class="form-group">
-            <label>Upload Resume</label>
-            <input type="file" id="resumeUpload" accept=".pdf,.doc,.docx" />
-            <button type="button" class="btn-cancel upload-btn" id="uploadResumeBtn" style="margin-top:8px;">
-              <span class="material-symbols-outlined" style="font-size:16px;">upload</span>
-              Upload Resume
-            </button>
-            <div class="upload-progress" id="resumeProgress" style="display:none;"></div>
+          <div class="settings-grid">
+            <div class="form-group"><label>About Heading</label><input type="text" id="setAboutHeading" /></div>
+            <div class="form-group"><label>Workspace Caption</label><input type="text" id="setAboutCaption" /></div>
+            <div class="form-group"><label>Workspace Hover Quote</label><input type="text" id="setAboutQuote" /></div>
+            <div class="form-group"><label>Signature Line</label><input type="text" id="setAboutSig" /></div>
           </div>
-        </div>
+        </section>
       </div>
 
-      <div class="settings-section">
-        <div class="settings-section-header">
-          <span class="material-symbols-outlined settings-section-icon">share</span>
-          <div>
-            <h2>Social Links</h2>
-            <p>Your online presence</p>
+      <!-- TAB 3: NEWSLETTER & CONTACT -->
+      <div class="settings-panel is-hidden" data-panel="contact">
+        <section class="settings-section">
+          <div class="settings-section-header">
+            <span class="material-symbols-outlined settings-section-icon">mark_email_read</span>
+            <div>
+              <h2>Stay-in-the-Loop Newsletter Strip</h2>
+              <p>Appears on the homepage and blog archive page.</p>
+            </div>
           </div>
-        </div>
-        <div class="settings-grid">
-          <div class="form-group">
-            <label>GitHub</label>
-            <input type="url" name="github" id="socialGithub" placeholder="https://github.com/geeooh25" />
+          <div class="settings-grid">
+            <div class="form-group"><label>Eyebrow Label</label><input type="text" id="setNlEyebrow" /></div>
+            <div class="form-group"><label>Button Text</label><input type="text" id="setNlBtn" /></div>
+            <div class="form-group span-full"><label>Heading</label><input type="text" id="setNlHeading" /></div>
+            <div class="form-group span-full"><label>Subtitle</label><textarea id="setNlSubtitle" rows="2"></textarea></div>
+            <div class="form-group"><label class="checkbox-label"><input type="checkbox" id="setNlEnabled" checked /> <span>Newsletter Signup Enabled</span></label></div>
           </div>
-          <div class="form-group">
-            <label>LinkedIn</label>
-            <input type="url" name="linkedin" id="socialLinkedin" placeholder="https://linkedin.com/in/geeooh" />
+        </section>
+
+        <section class="settings-section">
+          <div class="settings-section-header">
+            <span class="material-symbols-outlined settings-section-icon">contact_mail</span>
+            <div>
+              <h2>Contact Info &amp; Social Profiles</h2>
+              <p>Synchronized across Homepage Contact section, Footer, and Public AI answers.</p>
+            </div>
           </div>
-          <div class="form-group">
-            <label>Twitter / X</label>
-            <input type="url" name="twitter" id="socialTwitter" placeholder="https://twitter.com/geeooh_dev" />
+          <div class="settings-grid">
+            <div class="form-group"><label>Contact Heading</label><input type="text" id="setContactHeading" /></div>
+            <div class="form-group"><label>Contact Email</label><input type="email" id="setContactEmail" /></div>
+            <div class="form-group"><label>Phone / WhatsApp</label><input type="text" id="setContactPhone" placeholder="+234 903 659 6606" /></div>
+            <div class="form-group"><label>Location</label><input type="text" id="setContactLocation" /></div>
+            <div class="form-group"><label>Availability</label><input type="text" id="setContactAvail" /></div>
+            <div class="form-group span-full"><label>Contact Lead Text</label><input type="text" id="setContactLead" /></div>
+            <div class="form-group"><label>GitHub URL</label><input type="url" id="setSocialGithub" /></div>
+            <div class="form-group"><label>LinkedIn URL</label><input type="url" id="setSocialLinkedin" /></div>
+            <div class="form-group"><label>Twitter / X URL</label><input type="url" id="setSocialTwitter" /></div>
           </div>
-          <div class="form-group">
-            <label>Instagram</label>
-            <input type="url" name="instagram" id="socialInstagram" placeholder="https://instagram.com/..." />
-          </div>
-        </div>
+        </section>
       </div>
-
-      <div class="settings-section">
-        <div class="settings-section-header">
-          <span class="material-symbols-outlined settings-section-icon">contact_mail</span>
-          <div>
-            <h2>Contact Info</h2>
-            <p>How visitors can reach you</p>
-          </div>
-        </div>
-        <div class="settings-grid">
-          <div class="form-group">
-            <label>Email</label>
-            <input type="email" name="email" id="contactEmail" placeholder="ganiyuusman43@gmail.com" />
-          </div>
-          <div class="form-group">
-            <label>Phone</label>
-            <input type="text" name="phone" id="contactPhone" placeholder="+234 903 659 6606" />
-          </div>
-          <div class="form-group">
-            <label>WhatsApp</label>
-            <input type="text" name="whatsapp" id="contactWhatsapp" placeholder="+2349036596606" />
-          </div>
-          <div class="form-group">
-            <label>Location</label>
-            <input type="text" name="address" id="contactAddress" placeholder="Lagos, Nigeria" />
-          </div>
-        </div>
-      </div>
-
-      <div class="settings-section">
-        <div class="settings-section-header">
-          <span class="material-symbols-outlined settings-section-icon">chat_bubble</span>
-          <div>
-            <h2>Chat Widget</h2>
-            <p>Configure the live chat settings</p>
-          </div>
-        </div>
-        <div class="settings-grid">
-          <div class="form-group">
-            <label class="checkbox-label">
-              <input type="checkbox" name="chatEnabled" id="chatEnabled" checked />
-              <span>Enable chat widget</span>
-            </label>
-          </div>
-          <div class="form-group" style="grid-column: 1 / -1;">
-            <label>Welcome Message</label>
-            <input type="text" name="chatWelcome" id="chatWelcome" placeholder="👋 Hi! How can I help you today?" />
-          </div>
-          <div class="form-group" style="grid-column: 1 / -1;">
-            <label>Offline Message</label>
-            <input type="text" name="chatOffline" id="chatOffline" placeholder="I'm currently away. Leave a message!" />
-          </div>
-        </div>
-      </div>
-
-      <div class="settings-section">
-  <div class="settings-section-header">
-    <span class="material-symbols-outlined settings-section-icon">palette</span>
-    <div>
-      <h2>Accent Color</h2>
-      <p>Choose the primary highlight color for your website.</p>
-    </div>
-  </div>
-  
-  <div style="display: flex; gap: 12px;">
-    <button class="theme-color-btn" data-color="orange" style="background: #FF6B00; width: 40px; height: 40px; border-radius: 50%; border: 2px solid var(--admin-text); cursor: pointer;" title="Orange"></button>
-    <button class="theme-color-btn" data-color="blue" style="background: #3B82F6; width: 40px; height: 40px; border-radius: 50%; border: 2px solid transparent; cursor: pointer;" title="Blue"></button>
-    <button class="theme-color-btn" data-color="emerald" style="background: #10B981; width: 40px; height: 40px; border-radius: 50%; border: 2px solid transparent; cursor: pointer;" title="Emerald"></button>
-    <button class="theme-color-btn" data-color="purple" style="background: #8B5CF6; width: 40px; height: 40px; border-radius: 50%; border: 2px solid transparent; cursor: pointer;" title="Purple"></button>
-    <button class="theme-color-btn" data-color="rose" style="background: #F43F5E; width: 40px; height: 40px; border-radius: 50%; border: 2px solid transparent; cursor: pointer;" title="Rose"></button>
-  </div>
-</div>
-
-      <div class="settings-section">
-        <div class="settings-section-header">
-          <span class="material-symbols-outlined settings-section-icon">image</span>
-          <div>
-            <h2>Uploads</h2>
-            <p>Upload images and files for your portfolio</p>
-          </div>
-        </div>
-        <div class="settings-grid">
-          <div class="form-group">
-            <label>Profile Image</label>
-            <input type="file" id="profileImageUpload" accept="image/*" />
-            <button type="button" class="btn-cancel upload-btn" id="uploadProfileBtn" style="margin-top:8px;">
-              <span class="material-symbols-outlined" style="font-size:16px;">upload</span>
-              Upload Image
-            </button>
-            <div class="upload-progress" id="profileUploadProgress" style="display:none;"></div>
-            <div class="upload-preview" id="profilePreview" style="margin-top:8px;"></div>
-          </div>
-          <div class="form-group">
-            <label>General Upload</label>
-            <input type="file" id="generalUpload" accept="image/*,.pdf,.doc,.docx" />
-            <button type="button" class="btn-cancel upload-btn" id="uploadGeneralBtn" style="margin-top:8px;">
-              <span class="material-symbols-outlined" style="font-size:16px;">upload</span>
-              Upload File
-            </button>
-            <div class="upload-progress" id="generalUploadProgress" style="display:none;"></div>
-            <div class="upload-result" id="generalUploadResult" style="margin-top:8px;"></div>
-          </div>
-        </div>
-      </div>
-
-      <div class="form-actions-bar">
-        <button type="submit" class="btn-primary-premium btn-lg">
-          <span class="material-symbols-outlined">save</span>
-          Save All Settings
-        </button>
-      </div>
-
     </form>
 
-  </main>
- 
-  <div class="toast-container" id="toastContainer"></div>
+    <!-- TAB 4: RESUME & MEDIA LIBRARY -->
+    <div class="settings-panel is-hidden" data-panel="media">
+      <section class="settings-section">
+        <div class="settings-section-header">
+          <span class="material-symbols-outlined settings-section-icon">description</span>
+          <div>
+            <h2>Downloadable Résumé PDF</h2>
+            <p>Served publicly from <code>/api/v1/public/resume</code> whenever uploaded.</p>
+          </div>
+        </div>
+        <div class="resume-status-row">
+          <div id="resumeStatusInfo" class="audit-log-detail">Checking résumé file...</div>
+          <div class="upload-inline-row">
+            <a href="/api/v1/public/resume" target="_blank" rel="noopener" id="resumeDownloadLink" class="btn-admin-secondary is-hidden"><span class="material-symbols-outlined">download</span><span>Download PDF</span></a>
+            <label class="btn-admin-primary media-upload-label" data-requires-role="editor">
+              <span class="material-symbols-outlined">upload_file</span><span>Upload New PDF</span>
+              <input type="file" id="resumeUploadInput" class="is-hidden" accept="application/pdf,.pdf" />
+            </label>
+          </div>
+        </div>
+      </section>
 
-  <script src="../../assets/js/api.js"></script>
-  <script src="../../assets/js/theme.js"></script>
-  <script src="../../assets/js/admin.js"></script>
-  <script src="../../assets/js/admin-settings.js"></script>
+      <section class="settings-section">
+        <div class="settings-section-header has-action">
+          <div class="settings-section-header-title">
+            <span class="material-symbols-outlined settings-section-icon">perm_media</span>
+            <div>
+              <h2>Media Library</h2>
+              <p>Copy asset URLs for projects/blogs or delete unused uploads.</p>
+            </div>
+          </div>
+          <label class="btn-admin-secondary media-upload-label" data-requires-role="editor">
+            <span class="material-symbols-outlined">add_photo_alternate</span><span>Upload Media</span>
+            <input type="file" id="mediaUploadInput" class="is-hidden" accept="image/*" />
+          </label>
+        </div>
+        <div class="media-grid" id="mediaGrid">
+          <div class="activity-empty">Loading media assets...</div>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 5: TEAM & RBAC -->
+    <div class="settings-panel is-hidden" data-panel="team">
+      <section class="settings-section">
+        <div class="settings-section-header has-action">
+          <div class="settings-section-header-title">
+            <span class="material-symbols-outlined settings-section-icon">admin_panel_settings</span>
+            <div>
+              <h2>Team Accounts &amp; Role-Based Access Control</h2>
+              <p>Roles: <strong>Admin</strong> (full control + settings + delete), <strong>Editor</strong> (content CRUD &amp; replies), <strong>Viewer</strong> (read-only).</p>
+            </div>
+          </div>
+          <button type="button" class="btn-admin-primary" id="newUserBtn" data-requires-role="admin"><span class="material-symbols-outlined">person_add</span><span>Add Member</span></button>
+        </div>
+        <div class="data-table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Member</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Last Login</th>
+                <th class="text-right-col">Actions</th>
+              </tr>
+            </thead>
+            <tbody id="teamTableBody">
+              <tr><td colspan="5" class="activity-empty">Loading team accounts...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 6: AUDIT LOG -->
+    <div class="settings-panel is-hidden" data-panel="audit">
+      <section class="settings-section">
+        <div class="settings-section-header">
+          <span class="material-symbols-outlined settings-section-icon">history</span>
+          <div>
+            <h2>CMS &amp; AI Activity Audit Log</h2>
+            <p>Latest 50 authenticated admin actions, AI approvals, and content mutations.</p>
+          </div>
+        </div>
+        <div id="auditLogList" class="modal-stack">
+          <div class="activity-empty">Loading audit logs...</div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <div class="modal-overlay" id="userModal">
+    <div class="modal-premium modal-sm">
+      <div class="modal-header">
+        <h2 id="userModalTitle">Add Team Member</h2>
+        <button type="button" class="modal-close" id="closeUserModal"><span class="material-symbols-outlined">close</span></button>
+      </div>
+      <form id="userForm">
+        <input type="hidden" id="teamUserId" />
+        <div class="form-group"><label>Full Name *</label><input type="text" id="teamUserName" required /></div>
+        <div class="form-group"><label>Email *</label><input type="email" id="teamUserEmail" required /></div>
+        <div class="form-row-split">
+          <div class="form-group">
+            <label>Role</label>
+            <select id="teamUserRole">
+              <option value="editor">Editor</option>
+              <option value="viewer">Viewer</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+          <div class="form-group"><label>Password <span id="teamPassHint">(min 8 chars)</span></label><input type="password" id="teamUserPassword" minlength="8" /></div>
+        </div>
+        <div>
+          <label class="checkbox-label"><input type="checkbox" id="teamUserActive" checked /> <span>Account Active</span></label>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-admin-secondary" id="cancelUserModal">Cancel</button>
+          <button type="submit" class="btn-admin-primary" data-requires-role="admin">Save Account</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/theme.js"></script>
+  <script src="/assets/js/admin.js"></script>
+  <script src="/assets/js/admin-shell.js"></script>
+  <script src="/assets/js/admin-settings.js"></script>
 </body>
 </html>
