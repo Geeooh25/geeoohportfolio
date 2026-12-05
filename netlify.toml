@@ -1,7 +1,7 @@
 [build]
   publish = "client"
 
-# 1. API and Socket Proxies to Render
+# 1. API and Socket Proxies
 [[redirects]]
   from = "/api/*"
   to = "https://geeoohportfolio-j34k.onrender.com/api/:splat"
@@ -14,21 +14,13 @@
   status = 200
   force = true
 
-# 2. Fix the Admin Redirect (Maps /admin/ to /pages/admin/)
+# 2. THE MAGIC FIX: Map /admin/* to /pages/admin/*
 [[redirects]]
   from = "/admin/*"
   to = "/pages/admin/:splat"
   status = 200
 
-# 3. Clean URLs (Remove .html automatically)
-# This lets users visit /pages/admin/dashboard instead of dashboard.html
-[[redirects]]
-  from = "/pages/admin/:file"
-  to = "/pages/admin/:file.html"
-  status = 200
-  force = false
-
-# 4. Final Catch-All for 404s
+# 3. Final Catch-All for 404s
 [[redirects]]
   from = "/*"
   to = "/404.html"
