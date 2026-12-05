@@ -333,22 +333,56 @@
         }
         if (bundleLoadedOrRequested) return;
         bundleLoadedOrRequested = true;
-        var s = document.createElement('script');
-        s.src = new URL('./assets/js/powerup-bundle.js', window.location.href).href;
-        s.async = true;
-        s.onload = function () {
-          if (!sceneCtrl && !finished) {
-            if (!tryMount3D()) {
+        var bundleUrl = new URL('./assets/js/powerup-bundle.js', window.location.href).href;
+
+        function appendBundleScript() {
+          if (sceneCtrl || finished || window.GeeoohPowerUpScene) {
+            tryMount3D();
+            return;
+          }
+          var s = document.createElement('script');
+          s.src = bundleUrl;
+          s.async = true;
+          s.onload = function () {
+            if (!sceneCtrl && !finished) {
+              if (!tryMount3D()) {
+                start2DFallback();
+              }
+            }
+          };
+          s.onerror = function () {
+            if (!sceneCtrl && !finished) {
               start2DFallback();
             }
-          }
-        };
-        s.onerror = function () {
-          if (!sceneCtrl && !finished) {
-            start2DFallback();
-          }
-        };
-        document.body.appendChild(s);
+          };
+          document.body.appendChild(s);
+        }
+
+        if (typeof window.fetch === 'function') {
+          window.fetch(bundleUrl, { credentials: 'same-origin' })
+            .then(function (res) {
+              if (!res || !res.ok) throw new Error('Bundle HTTP ' + (res ? res.status : 'error'));
+              var ctype = String(res.headers.get('content-type') || '').toLowerCase();
+              if (ctype.indexOf('text/html') !== -1) {
+                throw new Error('Bundle returned HTML fallback');
+              }
+              return res.text().then(function (txt) {
+                var head = String(txt || '').replace(/^\s+/, '').slice(0, 1);
+                if (!txt || head === '<') {
+                  throw new Error('Bundle content is HTML/empty');
+                }
+                appendBundleScript();
+              });
+            })
+            .catch(function () {
+              if (!sceneCtrl && !finished) {
+                start2DFallback();
+              }
+            });
+          return;
+        }
+
+        appendBundleScript();
       }
 
       moduleScriptEl = document.querySelector('script[type="module"][src*="powerup/entry"], script[type="module"][src*="/assets/index-"]');

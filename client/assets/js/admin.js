@@ -5,7 +5,9 @@
   'use strict';
 
   var Admin = {
-    API_BASE: '/api/v1',
+    API_BASE: (window.API_CONFIG && window.API_CONFIG.BASE_URL)
+      ? window.API_CONFIG.BASE_URL.replace(/\/$/, '')
+      : '/api/v1',
     currentUser: null,
 
     checkAuth: function () {

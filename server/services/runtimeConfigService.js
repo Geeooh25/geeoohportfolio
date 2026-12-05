@@ -201,12 +201,14 @@ function checkRateLimit(bucket, key, maxPerMinute) {
 
 function getPublicConfig() {
   const cfg = getConfig();
+  const publicSocketUrl = String(process.env.PUBLIC_SOCKET_URL || '').trim().replace(/\/$/, '');
   return {
     features: cfg.features,
     languages: cfg.languages,
     limits: {
       maxUploadBytes: cfg.limits.maxUploadBytes
-    }
+    },
+    ...(publicSocketUrl ? { socketUrl: publicSocketUrl } : {})
   };
 }
 

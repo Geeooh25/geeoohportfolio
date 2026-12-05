@@ -1230,7 +1230,28 @@
           ? 'http://localhost:5000'
           : window.location.origin);
 
-    socket = io(socketUrl, { transports: ['websocket', 'polling'], reconnection: true });
+    var isNetlifyProxy = false;
+    try {
+      var parsedSocketUrl = new URL(socketUrl, window.location.origin);
+      isNetlifyProxy = parsedSocketUrl.origin === window.location.origin && /(?:^|\.)netlify\.app$/i.test(parsedSocketUrl.hostname);
+    } catch (_) {}
+
+    socket = io(socketUrl, {
+      transports: isNetlifyProxy ? ['polling'] : ['polling', 'websocket'],
+      upgrade: !isNetlifyProxy,
+      reconnection: true,
+      reconnectionAttempts: 8,
+      reconnectionDelay: 1500,
+      reconnectionDelayMax: 10000
+    });
+    socket.on('connect_error', function (err) {
+      if (err && /websocket/i.test(String(err.message || err.description || ''))) {
+        try {
+          socket.io.opts.transports = ['polling'];
+          socket.io.opts.upgrade = false;
+        } catch (_) {}
+      }
+    });
     socket.on('connect', function () {
       socket.emit('user-join', { role: 'admin' });
     });

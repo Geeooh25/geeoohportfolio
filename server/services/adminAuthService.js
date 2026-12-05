@@ -223,24 +223,86 @@ function extractAdminFromRequest(req) {
   return null;
 }
 
+function getAllowedFrontendOrigins() {
+  const raw = [
+    'https://geeoohdev.netlify.app',
+    'https://geeooh.dev',
+    'https://www.geeooh.dev',
+    process.env.CLIENT_URL,
+    process.env.PUBLIC_SITE_URL,
+    process.env.APP_URL
+  ]
+    .filter(Boolean)
+    .join(',');
+
+  const set = new Set();
+  raw
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .forEach((entry) => {
+      try {
+        set.add(new URL(entry).origin.toLowerCase());
+      } catch (_) {}
+    });
+  return set;
+}
+
+function isTrustedOriginUrl(rawUrl, req) {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const originLower = parsed.origin.toLowerCase();
+    const originHost = parsed.host.toLowerCase();
+    const originHostname = parsed.hostname.toLowerCase();
+
+    const rawHostHeaders = [
+      req.headers?.['x-forwarded-host'],
+      req.headers?.host
+    ]
+      .filter(Boolean)
+      .join(',');
+    const reqHosts = rawHostHeaders
+      .split(',')
+      .map((h) => h.trim().toLowerCase())
+      .filter(Boolean);
+    if (reqHosts.includes(originHost)) return true;
+
+    if (originHostname === 'localhost' || originHostname === '127.0.0.1') {
+      return true;
+    }
+
+    const allowedOrigins = getAllowedFrontendOrigins();
+    if (allowedOrigins.has(originLower)) return true;
+  } catch (_) {}
+  return false;
+}
+
 function isSameOriginMutation(req) {
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return true;
   const origin = req.headers?.origin;
   if (origin) {
-    try {
-      const originHost = new URL(origin).host;
-      const reqHost = req.headers['x-forwarded-host'] || req.headers.host;
-      if (originHost && reqHost && originHost === reqHost) return true;
-    } catch (_) {}
-    return false;
+    return isTrustedOriginUrl(origin, req);
+  }
+  const referer = req.headers?.referer || req.headers?.referrer;
+  if (referer && isTrustedOriginUrl(referer, req)) {
+    return true;
   }
   // Same-origin XHR/fetch without cross-site CSRF
   return Boolean(req.headers['x-requested-with']);
 }
 
+function isSecureProxyRequest(req) {
+  const proto = String(req.headers?.['x-forwarded-proto'] || req.protocol || 'http')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  return proto === 'https' || Boolean(req.secure);
+}
+
 function setAdminSessionCookie(req, res, token, opts = {}) {
-  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').toLowerCase();
-  const isSecure = proto === 'https' || req.secure;
+  const isSecure = isSecureProxyRequest(req);
   const persistent = opts.persistent !== false;
   const maxAgeSeconds = Number(opts.maxAgeSeconds) > 0 ? Math.floor(Number(opts.maxAgeSeconds)) : 60 * 60 * 24 * 7;
   const attrs = [
@@ -260,8 +322,7 @@ function setAdminSessionCookie(req, res, token, opts = {}) {
 }
 
 function clearAdminSessionCookie(req, res) {
-  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').toLowerCase();
-  const isSecure = proto === 'https' || req.secure;
+  const isSecure = isSecureProxyRequest(req);
   const attrs = [
     `${SESSION_COOKIE_NAME}=`,
     'Path=/',

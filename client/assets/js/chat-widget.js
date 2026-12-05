@@ -402,8 +402,10 @@
       });
 
       this.renderQuickActions();
-      this.loadPublicConfig();
-      this._sessionReadyPromise = this.bootstrapSession().then(() => {
+      this._sessionReadyPromise = Promise.allSettled([
+        this.loadPublicConfig(),
+        this.bootstrapSession()
+      ]).then(() => {
         this.initSocket();
       });
     }
@@ -702,6 +704,15 @@
       });
     }
 
+    isProxiedStaticHost(originUrl) {
+      try {
+        var parsed = new URL(originUrl || window.location.origin, window.location.origin);
+        return parsed.origin === window.location.origin && /(?:^|\.)netlify\.app$/i.test(parsed.hostname);
+      } catch (_) {
+        return false;
+      }
+    }
+
     initSocket() {
       if (typeof io === 'undefined') {
         if (!navigator.onLine) {
@@ -712,11 +723,19 @@
         return;
       }
 
+      if (!this._backendReachable && this.socketOrigin === window.location.origin) {
+        this.setConnectionState(navigator.onLine ? 'unavailable' : 'offline');
+        return;
+      }
+
+      var pollingOnly = this.isProxiedStaticHost(this.socketOrigin);
       this.socket = io(this.socketOrigin, {
-        transports: ['websocket', 'polling'],
+        transports: pollingOnly ? ['polling'] : ['polling', 'websocket'],
+        upgrade: !pollingOnly,
         reconnection: true,
-        reconnectionAttempts: Infinity,
-        reconnectionDelay: 1000
+        reconnectionAttempts: 5,
+        reconnectionDelay: 1500,
+        reconnectionDelayMax: 10000
       });
 
       this.socket.on('connect', () => {
@@ -734,9 +753,25 @@
         this.setConnectionState(navigator.onLine ? 'reconnecting' : 'offline');
       });
 
-      this.socket.on('connect_error', () => {
-        this.setConnectionState(navigator.onLine ? 'reconnecting' : 'offline');
+      this.socket.on('connect_error', (err) => {
+        if (err && /websocket/i.test(String(err.message || err.description || ''))) {
+          try {
+            this.socket.io.opts.transports = ['polling'];
+            this.socket.io.opts.upgrade = false;
+          } catch (_) {}
+        }
+        this.setConnectionState(navigator.onLine ? (this._backendReachable ? 'reconnecting' : 'unavailable') : 'offline');
       });
+
+      if (this.socket.io && typeof this.socket.io.on === 'function') {
+        this.socket.io.on('reconnect_failed', () => {
+          if (!navigator.onLine) {
+            this.setConnectionState('offline');
+          } else {
+            this.setConnectionState(this._backendReachable ? 'ready' : 'unavailable');
+          }
+        });
+      }
 
       this.socket.on('chat:session', (data) => {
         if (data && data.conversation && data.conversation.status) {
@@ -1601,6 +1636,9 @@
         var d = await r.json();
         if (d && d.success && d.config) {
           this.publicConfig = d.config;
+          if (d.config.socketUrl && !(window.API_CONFIG && window.API_CONFIG.SOCKET_URL)) {
+            this.socketOrigin = String(d.config.socketUrl).replace(/\/$/, '');
+          }
           this.applyConfigToUI();
         }
       } catch (_) {}

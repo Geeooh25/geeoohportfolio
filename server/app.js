@@ -12,6 +12,7 @@ const cmsStore = require('./services/cmsStoreService');
 const shareCardService = require('./services/shareCardService');
 
 const app = express();
+app.set('trust proxy', 1);
 
 // ===== SECURITY MIDDLEWARE =====
 app.use(helmet({
@@ -247,7 +248,7 @@ function servePublicHtml(req, res, candidates, meta) {
       fs.existsSync(path.join(__dirname, '../client/assets/js/powerup-bundle.js'));
     if (bundleExists) {
       rawHtml = rawHtml.replace(
-        /<script\s+type="module"\s+src="\.\/src\/powerup\/entry\.js"><\/script>/g,
+        /<script\s+type=["']module["']\s+src=["']\.?\/src\/powerup\/entry\.js["']\s*><\/script>/gi,
         '<script src="./assets/js/powerup-bundle.js"></script>'
       );
     }

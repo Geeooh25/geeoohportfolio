@@ -1,11 +1,36 @@
 // ===== API CONFIGURATION =====
+const _readMetaContent = (name) => {
+  try {
+    const el = typeof document !== 'undefined' && document.querySelector(`meta[name="${name}"]`);
+    return el && el.getAttribute('content') ? el.getAttribute('content').trim() : '';
+  } catch (_) {
+    return '';
+  }
+};
+const _preCfg = (typeof window !== 'undefined' && window.API_CONFIG) || {};
+const _explicitBackend =
+  (typeof window !== 'undefined' && (window.GEEOOH_BACKEND_URL || window.GEEOOH_API_URL)) ||
+  _readMetaContent('geeooh-backend-url') ||
+  _readMetaContent('geeooh-api-url') ||
+  '';
+const _explicitSocket =
+  _preCfg.SOCKET_URL ||
+  (typeof window !== 'undefined' && window.GEEOOH_SOCKET_URL) ||
+  _readMetaContent('geeooh-socket-url') ||
+  (_explicitBackend ? _explicitBackend.replace(/\/api\/v1\/?$/, '').replace(/\/$/, '') : '');
+
 const API_CONFIG = {
   // Use same-origin /api/v1 on all server-backed origins (3000, 5000, 127.0.0.1, production); fall back to 5000 only for static Live Server
-  BASE_URL: (typeof window !== 'undefined' && window.location && /^https?:/i.test(window.location.origin) && !['5500', '5501', '59606'].includes(window.location.port))
-    ? `${window.location.origin}/api/v1`
-    : 'http://localhost:5000/api/v1',
-  TIMEOUT: 10000,
-  RETRY_ATTEMPTS: 3
+  BASE_URL: _preCfg.BASE_URL || (
+    _explicitBackend
+      ? (_explicitBackend.endsWith('/api/v1') ? _explicitBackend : `${_explicitBackend.replace(/\/$/, '')}/api/v1`)
+      : ((typeof window !== 'undefined' && window.location && /^https?:/i.test(window.location.origin) && !['5500', '5501', '59606'].includes(window.location.port))
+          ? `${window.location.origin}/api/v1`
+          : 'http://localhost:5000/api/v1')
+  ),
+  SOCKET_URL: _explicitSocket,
+  TIMEOUT: _preCfg.TIMEOUT || 10000,
+  RETRY_ATTEMPTS: _preCfg.RETRY_ATTEMPTS || 3
 };
 if (typeof window !== 'undefined') {
   window.API_CONFIG = API_CONFIG;
