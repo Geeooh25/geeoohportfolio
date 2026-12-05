@@ -14,13 +14,7 @@
   status = 200
   force = true
 
-# 2. THE MAGIC FIX: Map /admin/* to /pages/admin/*
-[[redirects]]
-  from = "/admin/*"
-  to = "/pages/admin/:splat"
-  status = 200
-
-# 3. Final Catch-All for 404s
+# 2. Final Catch-All for 404s
 [[redirects]]
   from = "/*"
   to = "/404.html"
