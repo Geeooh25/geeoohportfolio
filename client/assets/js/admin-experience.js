@@ -91,15 +91,27 @@
     wrap.querySelectorAll('.js-del-exp').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-id');
-        if (!id || !window.confirm('Delete this experience entry permanently?')) return;
+        if (!id) return;
+        const ok = await window.Admin.confirm({
+          title: 'Delete Experience Milestone',
+          message: 'Delete this experience entry permanently?',
+          confirmLabel: 'Delete Entry',
+          dangerous: true
+        });
+        if (!ok) return;
+        window.Admin.setButtonBusy(btn, true);
         try {
           const res = await window.api.deleteExperience(id);
           if (res?.success) {
             window.Admin.showToast('Milestone deleted', 'success');
             await loadExperiences();
+          } else {
+            window.Admin.showToast(res?.message || 'Delete failed', 'error');
           }
         } catch (err) {
           window.Admin.showToast(err.message || 'Delete failed', 'error');
+        } finally {
+          window.Admin.setButtonBusy(btn, false);
         }
       });
     });
@@ -181,30 +193,48 @@
         order: Number(document.getElementById('expOrder').value) || 0
       };
 
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      window.Admin.setButtonBusy(submitBtn, true, 'Saving...');
       try {
         const res = id ? await window.api.updateExperience(id, payload) : await window.api.createExperience(payload);
         if (res?.success) {
           window.Admin.showToast(id ? 'Milestone updated!' : 'Milestone added!', 'success');
           document.getElementById('expModal')?.classList.remove('open');
           await loadExperiences();
+        } else {
+          window.Admin.showToast(res?.message || 'Save failed', 'error');
         }
       } catch (err) {
         window.Admin.showToast(err.message || 'Save failed', 'error');
+      } finally {
+        window.Admin.setButtonBusy(submitBtn, false);
       }
     });
 
-    document.getElementById('deleteExpBtn')?.addEventListener('click', async () => {
+    document.getElementById('deleteExpBtn')?.addEventListener('click', async function () {
       const id = document.getElementById('expId').value.trim();
-      if (!id || !window.confirm('Delete this experience entry?')) return;
+      if (!id) return;
+      const ok = await window.Admin.confirm({
+        title: 'Delete Experience Milestone',
+        message: 'Delete this experience entry permanently?',
+        confirmLabel: 'Delete Entry',
+        dangerous: true
+      });
+      if (!ok) return;
+      window.Admin.setButtonBusy(this, true, 'Deleting...');
       try {
         const res = await window.api.deleteExperience(id);
         if (res?.success) {
           window.Admin.showToast('Milestone deleted', 'success');
           document.getElementById('expModal')?.classList.remove('open');
           await loadExperiences();
+        } else {
+          window.Admin.showToast(res?.message || 'Delete failed', 'error');
         }
       } catch (err) {
         window.Admin.showToast(err.message || 'Delete failed', 'error');
+      } finally {
+        window.Admin.setButtonBusy(this, false);
       }
     });
   }

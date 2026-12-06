@@ -19,6 +19,7 @@ const {
 } = require('../services/chatService');
 const { handleVisitorAiTurn } = require('../services/chatOrchestrator');
 const { initiateHandover, submitHandoverConsent, withdrawHandoverConsent } = require('../services/handoverService');
+const chatFallbackStore = require('../services/chatFallbackStore');
 
 const chatLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -633,6 +634,9 @@ async function handleContactSubmission(req, res) {
   const cleanContent = String(content || message || '').trim().slice(0, 4000);
   const formattedBody = cleanSubject ? `[${cleanSubject}]\n\n${cleanContent}` : cleanContent;
 
+  let savedViaMongo = false;
+  let contactMsgForSocket = null;
+
   if (isMongoReady()) {
     try {
       const Contact = require('../models/Contact');
@@ -648,7 +652,7 @@ async function handleContactSubmission(req, res) {
     }
     try {
       const conversationId = 'conv_contact_' + cleanEmail.replace(/[^a-zA-Z0-9]/g, '_');
-      await saveMessage({
+      const saved = await saveMessage({
         conversationId,
         senderType: 'visitor',
         type: 'visitor',
@@ -657,10 +661,40 @@ async function handleContactSubmission(req, res) {
         source: 'contact',
         metadata: { userAgent: req.headers['user-agent'], platform: 'web' }
       });
+      contactMsgForSocket = saved?.message || null;
+      savedViaMongo = true;
     } catch (err) {
       console.warn('Contact message persist error:', err.message);
     }
   }
+
+  if (!savedViaMongo) {
+    try {
+      const { message: fallbackMsg } = chatFallbackStore.createOrUpdateContactConversation({
+        name: cleanName,
+        email: cleanEmail,
+        subject: cleanSubject,
+        content: cleanContent
+      });
+      contactMsgForSocket = fallbackMsg;
+    } catch (err) {
+      console.warn('Contact fallback persist error:', err.message);
+    }
+  }
+
+  try {
+    const io = req.app?.get('io');
+    if (io && contactMsgForSocket) {
+      io.to('admin-room').emit('admin-notification', {
+        type: 'new-message',
+        importance: 'high',
+        priority: 'important',
+        sound: true,
+        message: contactMsgForSocket,
+        timestamp: new Date().toISOString()
+      });
+    }
+  } catch (_) {}
 
   const emailRes = await emailService
     .sendContactFormEmail({

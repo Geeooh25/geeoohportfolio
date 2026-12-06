@@ -244,11 +244,48 @@
     return { html: out.join('\n'), headings };
   }
 
+  function setMetaTag(attr, key, val) {
+    let el = document.querySelector(`meta[${attr}="${key}"]`);
+    if (!el) {
+      el = document.createElement('meta');
+      el.setAttribute(attr, key);
+      document.head.appendChild(el);
+    }
+    el.setAttribute('content', val);
+  }
+
+  function syncDocumentMeta(blog) {
+    const title = `${blog.title} · GEEOOH Journal`;
+    const desc = blog.excerpt || 'Engineering article on GEEOOH Portfolio.';
+    const url = `${window.location.origin}/blog/${encodeURIComponent(blog.slug)}`;
+    const rawCover = blog.coverImage && !String(blog.coverImage).includes('/og-image/')
+      ? blog.coverImage
+      : `${window.location.origin}/assets/images/og-preview.jpg`;
+    const absImg = /^https?:\/\//i.test(rawCover) ? rawCover : `${window.location.origin}${rawCover.startsWith('/') ? rawCover : '/' + rawCover}`;
+    document.title = title;
+    setMetaTag('name', 'description', desc);
+    setMetaTag('property', 'og:url', url);
+    setMetaTag('property', 'og:title', title);
+    setMetaTag('property', 'og:description', desc);
+    setMetaTag('property', 'og:image', absImg);
+    setMetaTag('property', 'twitter:url', url);
+    setMetaTag('property', 'twitter:title', title);
+    setMetaTag('property', 'twitter:description', desc);
+    setMetaTag('property', 'twitter:image', absImg);
+    let canon = document.querySelector('link[rel="canonical"]');
+    if (!canon) {
+      canon = document.createElement('link');
+      canon.setAttribute('rel', 'canonical');
+      document.head.appendChild(canon);
+    }
+    canon.setAttribute('href', url);
+  }
+
   function renderArticle(blog, related) {
     const container = document.getElementById('postContainer');
     if (!container) return;
 
-    document.title = `${blog.title} · GEEOOH Journal`;
+    syncDocumentMeta(blog);
     const shareUrl = `${window.location.origin}/blog/${encodeURIComponent(blog.slug)}`;
     const cover = blog.coverImage || `/og-image/blog/${encodeURIComponent(blog.slug)}.svg`;
     const authorName = blog.author?.name || 'Ganiyu Usman (GEEOOH)';
@@ -337,7 +374,7 @@
           ${
             (blog.tags || []).length
               ? `<div class="post-tags">
-                  ${blog.tags.map((t) => `<a href="/blog.html" class="post-tag">#${esc(t)}</a>`).join('')}
+                  ${blog.tags.map((t) => `<a href="/blog.html?tag=${encodeURIComponent(t)}" class="post-tag">#${esc(t)}</a>`).join('')}
                 </div>`
               : ''
           }
@@ -348,7 +385,7 @@
               <h4 class="author-card-name">${esc(authorName)}</h4>
               <p class="author-card-bio">${esc(authorBio)}</p>
               <div class="author-card-social">
-                <a href="/index.html?skipboot=true#contact">Work with Ganiyu</a>
+                <a href="/#contact">Work with Ganiyu</a>
                 <a href="/projects.html">View Projects</a>
               </div>
             </div>
@@ -365,7 +402,7 @@
                   .map((r) => {
                     const rc = r.coverImage || `/og-image/blog/${encodeURIComponent(r.slug)}.svg`;
                     return `
-                      <a href="/blog-detail.html?slug=${encodeURIComponent(r.slug)}" class="related-card">
+                      <a href="/blog/${encodeURIComponent(r.slug)}" class="related-card">
                         <img src="${esc(rc)}" alt="${esc(r.title)}" loading="lazy" />
                         <div class="related-card-body">
                           <h5>${esc(r.title)}</h5>
@@ -544,18 +581,15 @@
     sync();
   }
 
-  async function init() {
-    setupMobileNav();
-    setupBackToTop();
-    window.api.getSettings().then((res) => {
-      if (res?.settings && typeof window.geeoohApplyPublicChrome === 'function') {
-        window.geeoohApplyPublicChrome(res.settings);
-      }
-    }).catch(() => {});
+  async function loadArticle() {
     const slug = resolveSlug();
     const loading = document.getElementById('postLoading');
     const errEl = document.getElementById('postError');
     const postContainer = document.getElementById('postContainer');
+
+    if (loading) loading.style.display = 'block';
+    if (errEl) errEl.style.display = 'none';
+    if (postContainer) postContainer.style.display = 'none';
 
     if (!slug) {
       if (loading) loading.style.display = 'none';
@@ -572,11 +606,25 @@
       }
       if (postContainer) postContainer.style.display = 'block';
       renderArticle(res.blog, res.related || []);
+      window.scrollTo({ top: 0, behavior: 'auto' });
     } catch (_) {
       if (loading) loading.style.display = 'none';
       if (errEl) errEl.style.display = 'block';
     }
   }
+
+  function init() {
+    setupMobileNav();
+    setupBackToTop();
+    window.api.getSettings().then((res) => {
+      if (res?.settings && typeof window.geeoohApplyPublicChrome === 'function') {
+        window.geeoohApplyPublicChrome(res.settings);
+      }
+    }).catch(() => {});
+    loadArticle();
+  }
+
+  window.addEventListener('popstate', loadArticle);
 
   if (document.readyState !== 'loading') init();
   else document.addEventListener('DOMContentLoaded', init);

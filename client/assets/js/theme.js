@@ -429,7 +429,10 @@
       if (isHome) {
         location.hash = hash;
       } else {
-        window.location.href = '/index.html?skipboot=true' + hash;
+        if (typeof window.geeoohMarkInternalNav === 'function') {
+          window.geeoohMarkInternalNav('/' + hash);
+        }
+        window.location.href = '/' + (hash === '#home' ? '' : hash);
       }
     }
 
@@ -473,7 +476,10 @@
           if (window.GeeoohPowerUp && typeof window.GeeoohPowerUp.replay === 'function') {
             window.GeeoohPowerUp.replay();
           } else {
-            window.location.href = '/index.html';
+            if (typeof window.geeoohClearInternalNav === 'function') {
+              window.geeoohClearInternalNav();
+            }
+            window.location.href = '/?replayboot=1';
           }
         }},
         { id: 'open-chat', name: 'Open Live Chat', desc: 'Ask AI or message Ganiyu live', icon: '💬', action: function() {

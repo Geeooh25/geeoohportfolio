@@ -7,18 +7,17 @@ const {
   sanitizeConversation
 } = require('../services/chatService');
 const { handleVisitorAiTurn } = require('../services/chatOrchestrator');
+const { isAllowedCorsOrigin, extractAdminFromRequest } = require('../services/adminAuthService');
 
 const setupSocket = (server) => {
   const io = require('socket.io')(server, {
     cors: {
-      origin: [
-        'http://localhost:3000',
-        'http://127.0.0.1:3000',
-        'http://localhost:5000',
-        'http://127.0.0.1:5000',
-        'http://127.0.0.1:5500',
-        'https://geeoohdev.netlify.app'
-      ],
+      origin: (origin, cb) => {
+        if (!origin || isAllowedCorsOrigin(origin)) {
+          return cb(null, true);
+        }
+        return cb(new Error('Origin not allowed by CORS'));
+      },
       methods: ['GET', 'POST'],
       credentials: true
     }
@@ -47,11 +46,24 @@ const setupSocket = (server) => {
 
   io.on('connection', (socket) => {
     socket.data.verifiedConversations = new Set();
+    const socketAuth = extractAdminFromRequest({ headers: socket.handshake?.headers || {} });
+    socket.data.isAdmin = Boolean(socketAuth);
+    socket.data.adminRole = socketAuth?.role || null;
 
     // ── Visitor / Admin join ─────────────────────────────────────────
     socket.on('user-join', async (userData = {}) => {
       try {
         if (userData.role === 'admin') {
+          const auth = socketAuth || extractAdminFromRequest({ headers: socket.handshake?.headers || {} });
+          if (!auth) {
+            socket.emit('chat:error', {
+              code: 'UNAUTHORIZED_ADMIN',
+              message: 'Admin authentication required.'
+            });
+            return;
+          }
+          socket.data.isAdmin = true;
+          socket.data.adminRole = auth.role || 'viewer';
           adminOnline.add(socket.id);
           socket.join('admin-room');
           return;

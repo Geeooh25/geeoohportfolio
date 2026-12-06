@@ -35,9 +35,51 @@
 
   let currentPage = 1;
   let currentCategory = 'all';
+  let currentTag = '';
   let currentSearch = '';
   let loadedPosts = [];
   let hasMore = false;
+
+  function syncUrlFilters() {
+    try {
+      const next = new URL(window.location.href);
+      if (currentCategory && currentCategory !== 'all') next.searchParams.set('category', currentCategory);
+      else next.searchParams.delete('category');
+      if (currentTag) next.searchParams.set('tag', currentTag);
+      else next.searchParams.delete('tag');
+      if (currentSearch) next.searchParams.set('search', currentSearch);
+      else next.searchParams.delete('search');
+      window.history.replaceState({}, '', next.pathname + next.search);
+    } catch (_) {}
+  }
+
+  function renderActiveTagBanner() {
+    let banner = document.getElementById('blogActiveTagBanner');
+    const controls = document.querySelector('.blog-controls');
+    if (!controls) return;
+    if (!currentTag) {
+      if (banner) banner.remove();
+      return;
+    }
+    if (!banner) {
+      banner = document.createElement('div');
+      banner.id = 'blogActiveTagBanner';
+      banner.style.cssText = 'display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap;';
+      controls.appendChild(banner);
+    }
+    banner.innerHTML =
+      `<span class="filter-pill active" style="display:inline-flex;align-items:center;gap:6px;">` +
+      `<span>Topic: #${esc(currentTag)}</span>` +
+      `<button type="button" id="clearTagFilterBtn" aria-label="Clear topic filter" style="background:none;border:none;color:inherit;cursor:pointer;font-size:1rem;line-height:1;padding:0 2px;">×</button>` +
+      `</span>`;
+    document.getElementById('clearTagFilterBtn')?.addEventListener('click', () => {
+      currentTag = '';
+      currentPage = 1;
+      renderActiveTagBanner();
+      syncUrlFilters();
+      fetchBlogs(false);
+    });
+  }
 
   async function hydrateNewsletterCopy() {
     try {
@@ -69,6 +111,7 @@
 
     const params = new URLSearchParams({ page: String(currentPage), limit: '9' });
     if (currentCategory !== 'all') params.set('category', currentCategory);
+    if (currentTag) params.set('tag', currentTag);
     if (currentSearch) params.set('search', currentSearch);
 
     try {
@@ -101,7 +144,7 @@
       return;
     }
 
-    const showFeatured = currentCategory === 'all' && !currentSearch;
+    const showFeatured = currentCategory === 'all' && !currentTag && !currentSearch;
     const featured = showFeatured ? (loadedPosts.find((b) => b.featured) || loadedPosts[0]) : null;
     const rest = featured ? loadedPosts.filter((b) => b._id !== featured._id) : loadedPosts;
 
@@ -110,7 +153,7 @@
       const cover = featured.coverImage || `/og-image/blog/${encodeURIComponent(fSlug)}.svg`;
       featSec.style.display = 'block';
       featSec.innerHTML = `
-        <a href="/blog-detail.html?slug=${encodeURIComponent(fSlug)}" class="featured-card">
+        <a href="/blog/${encodeURIComponent(fSlug)}" class="featured-card">
           <div class="featured-image">
             <img src="${esc(cover)}" alt="${esc(featured.title)}" loading="lazy" />
             <span class="featured-badge"><span class="material-symbols-outlined" style="font-size:14px;">auto_awesome</span> Featured</span>
@@ -138,7 +181,7 @@
         const bSlug = b.slug || b._id || '';
         const cover = b.coverImage || `/og-image/blog/${encodeURIComponent(bSlug)}.svg`;
         return `
-          <a href="/blog-detail.html?slug=${encodeURIComponent(bSlug)}" class="blog-card">
+          <a href="/blog/${encodeURIComponent(bSlug)}" class="blog-card">
             <div class="blog-card-image">
               <img src="${esc(cover)}" alt="${esc(b.title)}" loading="lazy" />
               <span class="blog-card-category">${esc(b.category || 'article')}</span>
@@ -209,12 +252,33 @@
     setupMobileNav();
     hydrateNewsletterCopy();
     initNewsletter();
-    fetchBlogs(false);
 
     const searchInput = document.getElementById('blogSearchInput');
     const filters = document.getElementById('blogCategoryFilters');
     const resetBtn = document.getElementById('resetBlogFiltersBtn');
     const loadMoreBtn = document.getElementById('blogLoadMoreBtn');
+
+    const initParams = new URLSearchParams(window.location.search);
+    const paramCat = (initParams.get('category') || '').trim().toLowerCase();
+    const paramTag = (initParams.get('tag') || '').trim();
+    const paramSearch = (initParams.get('search') || '').trim();
+
+    if (paramCat) {
+      currentCategory = paramCat;
+      filters?.querySelectorAll('.filter-pill').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-category') === currentCategory);
+      });
+    }
+    if (paramTag) {
+      currentTag = paramTag;
+      renderActiveTagBanner();
+    }
+    if (paramSearch) {
+      currentSearch = paramSearch;
+      if (searchInput) searchInput.value = paramSearch;
+    }
+
+    fetchBlogs(false);
 
     let timer = null;
     searchInput?.addEventListener('input', () => {
@@ -222,6 +286,7 @@
       timer = setTimeout(() => {
         currentSearch = searchInput.value.trim();
         currentPage = 1;
+        syncUrlFilters();
         fetchBlogs(false);
       }, 240);
     });
@@ -233,15 +298,19 @@
       pill.classList.add('active');
       currentCategory = pill.getAttribute('data-category') || 'all';
       currentPage = 1;
+      syncUrlFilters();
       fetchBlogs(false);
     });
 
     resetBtn?.addEventListener('click', () => {
       currentCategory = 'all';
+      currentTag = '';
       currentSearch = '';
       currentPage = 1;
       if (searchInput) searchInput.value = '';
       filters?.querySelectorAll('.filter-pill').forEach((b) => b.classList.toggle('active', b.getAttribute('data-category') === 'all'));
+      renderActiveTagBanner();
+      syncUrlFilters();
       fetchBlogs(false);
     });
 

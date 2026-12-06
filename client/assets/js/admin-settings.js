@@ -162,6 +162,8 @@
       }
     };
 
+    const saveBtn = document.getElementById('saveAllSettingsBtn');
+    window.Admin.setButtonBusy(saveBtn, true, 'Saving...');
     try {
       const res = await window.api.updateSettings(payload);
       if (res?.success) {
@@ -174,9 +176,55 @@
         if (typeof window.setTheme === 'function' && payload.defaultTheme) {
           window.setTheme(payload.defaultTheme, false);
         }
+        await loadAuditLog();
+      } else {
+        window.Admin.showToast(res?.message || 'Failed to save settings', 'error');
       }
     } catch (err) {
       window.Admin.showToast(err.message || 'Failed to save settings', 'error');
+    } finally {
+      window.Admin.setButtonBusy(saveBtn, false);
+    }
+  }
+
+  async function resetSettingsSection(section, triggerBtn) {
+    const labels = {
+      all: 'all site settings (brand copy, theme defaults, Hero/About copy, contact details & ring)',
+      general: 'Site Identity, SEO, Appearance & Discovery Ring settings',
+      hero: 'Hero & About copy and profile image settings',
+      contact: 'Newsletter & Contact info settings'
+    };
+    const ok = await window.Admin.confirm({
+      title: 'Reset Settings to Default',
+      message: `Reset ${labels[section] || 'these settings'} back to built-in defaults?`,
+      confirmLabel: 'Reset to Default',
+      dangerous: true
+    });
+    if (!ok) return;
+
+    window.Admin.setButtonBusy(triggerBtn, true, 'Resetting...');
+    try {
+      const res = await window.api.resetAdminSettings(section);
+      if (res?.success) {
+        await loadSettings();
+        await loadAuditLog();
+        const s = res.settings || {};
+        if ((section === 'all' || section === 'general') && s.accentColor) {
+          localStorage.setItem('portfolio_server_accent', s.accentColor);
+          localStorage.removeItem('portfolio_accent_user_set');
+          if (typeof window.setAccent === 'function') window.setAccent(s.accentColor, false);
+        }
+        if ((section === 'all' || section === 'general') && s.defaultTheme && typeof window.setTheme === 'function') {
+          window.setTheme(s.defaultTheme, false);
+        }
+        window.Admin.showToast(res.message || 'Settings restored to defaults', 'success');
+      } else {
+        window.Admin.showToast(res?.message || 'Reset failed', 'error');
+      }
+    } catch (err) {
+      window.Admin.showToast(err.message || 'Reset failed', 'error');
+    } finally {
+      window.Admin.setButtonBusy(triggerBtn, false);
     }
   }
 
@@ -251,13 +299,23 @@
       grid.querySelectorAll('.js-del-media').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const id = btn.getAttribute('data-id');
-          if (!id || !window.confirm('Delete this media asset permanently?')) return;
+          if (!id) return;
+          const ok = await window.Admin.confirm({
+            title: 'Delete Media Asset',
+            message: 'Delete this media asset permanently?',
+            confirmLabel: 'Delete Asset',
+            dangerous: true
+          });
+          if (!ok) return;
+          window.Admin.setButtonBusy(btn, true, '...');
           try {
             await window.api.deleteAdminMedia(id);
             window.Admin.showToast('Media deleted', 'success');
-            await loadMedia();
+            await Promise.all([loadMedia(), loadAuditLog()]);
           } catch (err) {
             window.Admin.showToast(err.message || 'Delete failed', 'error');
+          } finally {
+            window.Admin.setButtonBusy(btn, false);
           }
         });
       });
@@ -315,15 +373,27 @@
       body.querySelectorAll('.js-del-user').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const id = btn.getAttribute('data-id');
-          if (!id || !window.confirm('Delete this user account?')) return;
+          if (!id) return;
+          const ok = await window.Admin.confirm({
+            title: 'Remove Team Account',
+            message: 'Delete this user account? They will immediately lose admin panel access.',
+            confirmLabel: 'Remove Account',
+            dangerous: true
+          });
+          if (!ok) return;
+          window.Admin.setButtonBusy(btn, true);
           try {
             const r = await window.api.deleteAdminUser(id);
             if (r?.success) {
               window.Admin.showToast('User removed', 'success');
-              await loadTeam();
+              await Promise.all([loadTeam(), loadAuditLog()]);
+            } else {
+              window.Admin.showToast(r?.message || 'Delete failed', 'error');
             }
           } catch (err) {
             window.Admin.showToast(err.message || 'Delete failed', 'error');
+          } finally {
+            window.Admin.setButtonBusy(btn, false);
           }
         });
       });
@@ -333,31 +403,44 @@
     }
   }
 
+  let cachedAuditLogs = [];
+
+  function renderAuditLog() {
+    const wrap = document.getElementById('auditLogList');
+    if (!wrap) return;
+    const filter = (document.getElementById('auditActionFilter')?.value || 'all').toLowerCase();
+    const logs = cachedAuditLogs.filter((l) => {
+      if (filter === 'all') return true;
+      const act = String(l.action || '').toLowerCase();
+      if (filter === 'ai') return act.includes('ai') || String(l.resourceType || '').toLowerCase().includes('ai');
+      return act === filter || act.includes(filter);
+    });
+    if (!logs.length) {
+      wrap.innerHTML = '<div class="activity-empty">No matching activity logs recorded yet.</div>';
+      return;
+    }
+    wrap.innerHTML = logs
+      .map(
+        (l) => `
+      <div class="audit-log-item">
+        <div class="audit-log-main">
+          <div class="audit-log-detail"><strong>${esc(l.action || 'activity')}</strong> — ${esc(l.summary || l.target || l.resourceType || '')}</div>
+          <div class="audit-log-meta">Actor: ${esc(l.actorEmail || 'system')} (${esc(l.actorRole || 'admin')})</div>
+        </div>
+        <span class="audit-log-meta">${l.createdAt ? new Date(l.createdAt).toLocaleString() : ''}</span>
+      </div>
+    `
+      )
+      .join('');
+  }
+
   async function loadAuditLog() {
     try {
       const res = await window.api.getAdminActivity(50);
-      const logs = res?.success
+      cachedAuditLogs = res?.success
         ? (Array.isArray(res.activity) ? res.activity : Array.isArray(res.logs) ? res.logs : [])
         : [];
-      const wrap = document.getElementById('auditLogList');
-      if (!wrap) return;
-      if (!logs.length) {
-        wrap.innerHTML = '<div class="activity-empty">No activity logs recorded yet.</div>';
-        return;
-      }
-      wrap.innerHTML = logs
-        .map(
-          (l) => `
-        <div class="audit-log-item">
-          <div class="audit-log-main">
-            <div class="audit-log-detail"><strong>${esc(l.action || 'activity')}</strong> — ${esc(l.summary || l.target || l.resourceType || '')}</div>
-            <div class="audit-log-meta">Actor: ${esc(l.actorEmail || 'system')} (${esc(l.actorRole || 'admin')})</div>
-          </div>
-          <span class="audit-log-meta">${l.createdAt ? new Date(l.createdAt).toLocaleString() : ''}</span>
-        </div>
-      `
-        )
-        .join('');
+      renderAuditLog();
     } catch (err) {
       const wrap = document.getElementById('auditLogList');
       if (wrap) wrap.innerHTML = `<div class="activity-empty">${esc(err.message || 'Unable to load audit log.')}</div>`;
@@ -382,7 +465,7 @@
     document.getElementById('userModal')?.classList.add('open');
   }
 
-  function activateSettingsTab(tab) {
+  function activateSettingsTab(tab, updateUrl = true) {
     if (!tab) return;
     const targetBtn = document.querySelector(`#settingsTabs .admin-tab-btn[data-tab="${tab}"]`);
     if (!targetBtn) return;
@@ -391,6 +474,16 @@
     document.querySelectorAll('.settings-panel').forEach((p) => {
       p.classList.toggle('is-hidden', p.getAttribute('data-panel') !== tab);
     });
+    if (updateUrl) {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('tab') !== tab) {
+        url.searchParams.set('tab', tab);
+        window.history.pushState({ tab }, '', url.toString());
+      }
+    }
+    if (window.AdminShell && typeof window.AdminShell.syncActiveNavTab === 'function') {
+      window.AdminShell.syncActiveNavTab(tab);
+    }
   }
 
   async function init() {
@@ -399,15 +492,30 @@
     await Promise.all([loadSettings(), loadMedia(), loadTeam(), loadAuditLog()]);
 
     const initialTab = new URLSearchParams(window.location.search).get('tab');
-    if (initialTab) activateSettingsTab(initialTab);
+    if (initialTab) activateSettingsTab(initialTab, false);
 
     document.getElementById('settingsTabs')?.addEventListener('click', (e) => {
       const btn = e.target.closest('.admin-tab-btn');
       if (!btn) return;
-      activateSettingsTab(btn.getAttribute('data-tab'));
+      activateSettingsTab(btn.getAttribute('data-tab'), true);
+    });
+
+    window.addEventListener('popstate', () => {
+      const tab = new URLSearchParams(window.location.search).get('tab') || 'general';
+      activateSettingsTab(tab, false);
     });
 
     document.getElementById('saveAllSettingsBtn')?.addEventListener('click', saveSettings);
+    document.getElementById('resetAllSettingsBtn')?.addEventListener('click', function () {
+      resetSettingsSection('all', this);
+    });
+    document.querySelectorAll('.js-reset-settings-section').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        resetSettingsSection(btn.getAttribute('data-section') || 'all', btn);
+      });
+    });
+    document.getElementById('auditActionFilter')?.addEventListener('change', renderAuditLog);
+    document.getElementById('refreshAuditBtn')?.addEventListener('click', loadAuditLog);
     document.getElementById('setAccentColor')?.addEventListener('change', (e) => {
       if (typeof window.setAccent === 'function') window.setAccent(e.target.value, false);
     });
@@ -423,7 +531,9 @@
         if (res?.success && res.url) {
           setVal('setHeroImage', res.url);
           window.Admin.showToast('Hero image uploaded! Click Save Settings to apply.', 'success');
-          await loadMedia();
+          await Promise.all([loadMedia(), loadAuditLog()]);
+        } else {
+          window.Admin.showToast(res?.message || 'Upload failed', 'error');
         }
       } catch (err) {
         window.Admin.showToast(err.message || 'Upload failed', 'error');
@@ -437,7 +547,9 @@
         const res = await window.api.uploadResume(file);
         if (res?.success) {
           window.Admin.showToast('Résumé PDF uploaded!', 'success');
-          await loadMedia();
+          await Promise.all([loadMedia(), loadAuditLog()]);
+        } else {
+          window.Admin.showToast(res?.message || 'Résumé upload failed', 'error');
         }
       } catch (err) {
         window.Admin.showToast(err.message || 'Résumé upload failed', 'error');
@@ -451,7 +563,9 @@
         const res = await window.api.uploadFile(file, 'media');
         if (res?.success) {
           window.Admin.showToast('Media uploaded!', 'success');
-          await loadMedia();
+          await Promise.all([loadMedia(), loadAuditLog()]);
+        } else {
+          window.Admin.showToast(res?.message || 'Upload failed', 'error');
         }
       } catch (err) {
         window.Admin.showToast(err.message || 'Upload failed', 'error');
@@ -474,15 +588,21 @@
       if (password) payload.password = password;
       if (!id) payload.email = document.getElementById('teamUserEmail').value.trim();
 
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      window.Admin.setButtonBusy(submitBtn, true, 'Saving...');
       try {
         const res = id ? await window.api.updateAdminUser(id, payload) : await window.api.createAdminUser(payload);
         if (res?.success) {
           window.Admin.showToast(id ? 'Account updated' : 'Team member added', 'success');
           document.getElementById('userModal')?.classList.remove('open');
-          await loadTeam();
+          await Promise.all([loadTeam(), loadAuditLog()]);
+        } else {
+          window.Admin.showToast(res?.message || 'Save user failed', 'error');
         }
       } catch (err) {
         window.Admin.showToast(err.message || 'Save user failed', 'error');
+      } finally {
+        window.Admin.setButtonBusy(submitBtn, false);
       }
     });
   }

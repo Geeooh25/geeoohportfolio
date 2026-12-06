@@ -72,9 +72,16 @@
   }
 
   async function loadBlogs() {
-    const res = await window.api.getBlogs({ limit: 100 });
-    allBlogs = res?.success && Array.isArray(res.blogs) ? res.blogs : [];
-    renderTable();
+    try {
+      const res = await window.api.getBlogs({ limit: 100 });
+      allBlogs = res?.success && Array.isArray(res.blogs) ? res.blogs : [];
+      renderTable();
+    } catch (err) {
+      allBlogs = [];
+      const tbody = document.getElementById('blogsTableBody');
+      if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="activity-empty">${esc(err.message || 'Unable to load articles.')}</td></tr>`;
+      window.Admin.showToast(err.message || 'Unable to load articles', 'error');
+    }
   }
 
   function renderTable() {
@@ -108,7 +115,7 @@
             <td class="activity-meta">❤ ${Number(b.likes || 0)} · 👁 ${Number(b.views || 0)} · 💬 ${cmts}</td>
             <td>
               <div class="table-actions-wrap">
-                <a href="/blog-detail.html?slug=${encodeURIComponent(b.slug)}" target="_blank" class="btn-admin-sm">Read</a>
+                <a href="/blog/${encodeURIComponent(b.slug || b._id)}" target="_blank" rel="noopener noreferrer" class="btn-admin-sm">Read</a>
                 <button type="button" class="btn-admin-sm js-mod-cmt" data-id="${esc(b._id)}">Engage (${cmts})</button>
                 ${
                   currentRole !== 'viewer'
@@ -136,10 +143,19 @@
         const b = allBlogs.find((x) => x._id === btn.getAttribute('data-id'));
         if (!b) return;
         const nextStatus = b.status === 'published' ? 'draft' : 'published';
-        const res = await window.api.updateBlog(b._id, { status: nextStatus });
-        if (res?.success) {
-          window.Admin.showToast(`Article marked ${nextStatus}`, 'success');
-          await loadBlogs();
+        window.Admin.setButtonBusy(btn, true, '...');
+        try {
+          const res = await window.api.updateBlog(b._id, { status: nextStatus });
+          if (res?.success) {
+            window.Admin.showToast(`Article marked ${nextStatus}`, 'success');
+            await loadBlogs();
+          } else {
+            window.Admin.showToast(res?.message || 'Status update failed', 'error');
+          }
+        } catch (err) {
+          window.Admin.showToast(err.message || 'Status update failed', 'error');
+        } finally {
+          window.Admin.setButtonBusy(btn, false);
         }
       });
     });
@@ -148,10 +164,19 @@
       btn.addEventListener('click', async () => {
         const b = allBlogs.find((x) => x._id === btn.getAttribute('data-id'));
         if (!b) return;
-        const res = await window.api.updateBlog(b._id, { featured: !b.featured });
-        if (res?.success) {
-          window.Admin.showToast(b.featured ? 'Unfeatured article' : 'Marked as Featured', 'success');
-          await loadBlogs();
+        window.Admin.setButtonBusy(btn, true);
+        try {
+          const res = await window.api.updateBlog(b._id, { featured: !b.featured });
+          if (res?.success) {
+            window.Admin.showToast(b.featured ? 'Unfeatured article' : 'Marked as Featured', 'success');
+            await loadBlogs();
+          } else {
+            window.Admin.showToast(res?.message || 'Update failed', 'error');
+          }
+        } catch (err) {
+          window.Admin.showToast(err.message || 'Update failed', 'error');
+        } finally {
+          window.Admin.setButtonBusy(btn, false);
         }
       });
     });
@@ -186,9 +211,18 @@
     modal?.classList.add('open');
     listEl.innerHTML = '<div class="activity-empty">Loading...</div>';
 
-    const res = await window.api.getBlog(blogId);
-    const blog = res?.blog;
-    if (!blog) return;
+    let blog = null;
+    try {
+      const res = await window.api.getBlog(blogId);
+      blog = res?.blog;
+    } catch (err) {
+      listEl.innerHTML = `<div class="activity-empty">${esc(err.message || 'Unable to load engagement data.')}</div>`;
+      return;
+    }
+    if (!blog) {
+      listEl.innerHTML = '<div class="activity-empty">Article not found.</div>';
+      return;
+    }
     document.getElementById('commentsModalTitle').textContent = `Engagement: ${blog.title}`;
     document.getElementById('modLikesCount').textContent = String(blog.likes || 0);
     const comments = Array.isArray(blog.comments) ? blog.comments : [];
@@ -224,21 +258,42 @@
       btn.addEventListener('click', async () => {
         const cid = btn.getAttribute('data-cid');
         const currentlyApproved = btn.getAttribute('data-approved') === '1';
-        await window.api.moderateBlogComment(blogId, cid, !currentlyApproved);
-        window.Admin.showToast(currentlyApproved ? 'Comment hidden' : 'Comment approved', 'success');
-        await openCommentsModal(blogId);
-        await loadBlogs();
+        window.Admin.setButtonBusy(btn, true, '...');
+        try {
+          await window.api.moderateBlogComment(blogId, cid, !currentlyApproved);
+          window.Admin.showToast(currentlyApproved ? 'Comment hidden' : 'Comment approved', 'success');
+          await openCommentsModal(blogId);
+          await loadBlogs();
+        } catch (err) {
+          window.Admin.showToast(err.message || 'Moderation failed', 'error');
+        } finally {
+          window.Admin.setButtonBusy(btn, false);
+        }
       });
     });
 
     listEl.querySelectorAll('.js-del-cmt').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const cid = btn.getAttribute('data-cid');
-        if (!cid || !window.confirm('Delete this comment permanently?')) return;
-        await window.api.deleteBlogComment(blogId, cid);
-        window.Admin.showToast('Comment deleted', 'success');
-        await openCommentsModal(blogId);
-        await loadBlogs();
+        if (!cid) return;
+        const ok = await window.Admin.confirm({
+          title: 'Delete Comment',
+          message: 'Delete this comment permanently?',
+          confirmLabel: 'Delete Comment',
+          dangerous: true
+        });
+        if (!ok) return;
+        window.Admin.setButtonBusy(btn, true, '...');
+        try {
+          await window.api.deleteBlogComment(blogId, cid);
+          window.Admin.showToast('Comment deleted', 'success');
+          await openCommentsModal(blogId);
+          await loadBlogs();
+        } catch (err) {
+          window.Admin.showToast(err.message || 'Delete failed', 'error');
+        } finally {
+          window.Admin.setButtonBusy(btn, false);
+        }
       });
     });
   }
@@ -287,34 +342,74 @@
         coverImage: document.getElementById('blogCoverImage').value.trim(),
         content: document.getElementById('blogContent').value.trim()
       };
-      const res = id ? await window.api.updateBlog(id, payload) : await window.api.createBlog(payload);
-      if (res?.success) {
-        window.Admin.showToast(id ? 'Article updated!' : 'Article saved!', 'success');
-        document.getElementById('blogModal')?.classList.remove('open');
-        await loadBlogs();
-      } else {
-        window.Admin.showToast(res?.message || 'Save failed', 'error');
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      window.Admin.setButtonBusy(submitBtn, true, 'Saving...');
+      try {
+        const res = id ? await window.api.updateBlog(id, payload) : await window.api.createBlog(payload);
+        if (res?.success) {
+          window.Admin.showToast(id ? 'Article updated!' : 'Article saved!', 'success');
+          document.getElementById('blogModal')?.classList.remove('open');
+          await loadBlogs();
+        } else {
+          window.Admin.showToast(res?.message || 'Save failed', 'error');
+        }
+      } catch (err) {
+        window.Admin.showToast(err.message || 'Save failed', 'error');
+      } finally {
+        window.Admin.setButtonBusy(submitBtn, false);
       }
     });
 
-    document.getElementById('deleteBlogModalBtn')?.addEventListener('click', async () => {
+    document.getElementById('deleteBlogModalBtn')?.addEventListener('click', async function () {
       const id = document.getElementById('blogId').value.trim();
-      if (!id || !window.confirm('Delete this article permanently?')) return;
-      const res = await window.api.deleteBlog(id);
-      if (res?.success) {
-        window.Admin.showToast('Article deleted', 'success');
-        document.getElementById('blogModal')?.classList.remove('open');
-        await loadBlogs();
+      if (!id) return;
+      const ok = await window.Admin.confirm({
+        title: 'Delete Article',
+        message: 'Delete this article permanently?',
+        confirmLabel: 'Delete Article',
+        dangerous: true
+      });
+      if (!ok) return;
+      window.Admin.setButtonBusy(this, true, 'Deleting...');
+      try {
+        const res = await window.api.deleteBlog(id);
+        if (res?.success) {
+          window.Admin.showToast('Article deleted', 'success');
+          document.getElementById('blogModal')?.classList.remove('open');
+          await loadBlogs();
+        } else {
+          window.Admin.showToast(res?.message || 'Delete failed', 'error');
+        }
+      } catch (err) {
+        window.Admin.showToast(err.message || 'Delete failed', 'error');
+      } finally {
+        window.Admin.setButtonBusy(this, false);
       }
     });
 
-    document.getElementById('resetBlogLikesBtn')?.addEventListener('click', async () => {
-      if (!activeCommentsBlogId || !window.confirm('Reset persistent likes on this article to 0?')) return;
-      const res = await window.api.resetBlogLikes(activeCommentsBlogId);
-      if (res?.success) {
-        window.Admin.showToast('Likes reset to 0', 'success');
-        await openCommentsModal(activeCommentsBlogId);
-        await loadBlogs();
+    document.getElementById('resetBlogLikesBtn')?.addEventListener('click', async function () {
+      if (!activeCommentsBlogId) return;
+      const ok = await window.Admin.confirm({
+        title: 'Reset Article Likes',
+        message: 'Reset persistent likes on this article back to 0?',
+        confirmLabel: 'Reset to 0',
+        dangerous: true
+      });
+      if (!ok) return;
+      window.Admin.setButtonBusy(this, true, 'Resetting...');
+      try {
+        const res = await window.api.resetBlogLikes(activeCommentsBlogId);
+        if (res?.success) {
+          window.Admin.showToast('Likes reset to 0', 'success');
+          await openCommentsModal(activeCommentsBlogId);
+          await loadBlogs();
+        } else {
+          window.Admin.showToast(res?.message || 'Reset failed', 'error');
+        }
+      } catch (err) {
+        window.Admin.showToast(err.message || 'Reset failed', 'error');
+      } finally {
+        window.Admin.setButtonBusy(this, false);
       }
     });
   }

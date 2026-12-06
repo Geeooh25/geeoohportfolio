@@ -51,7 +51,7 @@
           <div class="testimonial-card-top">
             <div class="testimonial-avatar-admin">${esc(initials)}</div>
             <div class="testimonial-info">
-              <span class="testimonial-name">${esc(t.name)} ${t.featured ? '<span class="admin-role-pill" style="margin-left:6px;">Featured</span>' : ''}</span>
+              <span class="testimonial-name">${esc(t.name)} ${t.featured ? '<span class="admin-role-pill featured-inline-pill">Featured</span>' : ''}</span>
               <span class="testimonial-role">${esc(t.role || '')}${t.company ? ' @ ' + esc(t.company) : ''}</span>
               <div class="testimonial-stars">${stars}</div>
             </div>
@@ -88,14 +88,19 @@
         const item = allItems.find((x) => x._id === btn.getAttribute('data-id'));
         if (!item) return;
         const nextStatus = item.status === 'approved' ? 'hidden' : 'approved';
+        window.Admin.setButtonBusy(btn, true);
         try {
           const res = await window.api.updateTestimonial(item._id, { status: nextStatus });
           if (res?.success) {
             window.Admin.showToast(`Marked as ${nextStatus}`, 'success');
             await loadTestimonials();
+          } else {
+            window.Admin.showToast(res?.message || 'Update failed', 'error');
           }
         } catch (err) {
           window.Admin.showToast(err.message || 'Update failed', 'error');
+        } finally {
+          window.Admin.setButtonBusy(btn, false);
         }
       });
     });
@@ -110,15 +115,27 @@
     grid.querySelectorAll('.js-del-test').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-id');
-        if (!id || !window.confirm('Delete this testimonial permanently?')) return;
+        if (!id) return;
+        const ok = await window.Admin.confirm({
+          title: 'Delete Testimonial',
+          message: 'Delete this testimonial permanently?',
+          confirmLabel: 'Delete',
+          dangerous: true
+        });
+        if (!ok) return;
+        window.Admin.setButtonBusy(btn, true);
         try {
           const res = await window.api.deleteTestimonial(id);
           if (res?.success) {
             window.Admin.showToast('Testimonial deleted', 'success');
             await loadTestimonials();
+          } else {
+            window.Admin.showToast(res?.message || 'Delete failed', 'error');
           }
         } catch (err) {
           window.Admin.showToast(err.message || 'Delete failed', 'error');
+        } finally {
+          window.Admin.setButtonBusy(btn, false);
         }
       });
     });
@@ -139,7 +156,7 @@
     document.getElementById('testOrder').value = item?.order ?? 0;
     document.getElementById('testFeatured').checked = Boolean(item?.featured);
     document.getElementById('testModalTitle').textContent = item ? `Edit: ${item.name}` : 'Add Testimonial';
-    document.getElementById('deleteTestBtn').style.display = item && currentRole === 'admin' ? 'inline-flex' : 'none';
+    document.getElementById('deleteTestBtn')?.classList.toggle('is-hidden', !(item && currentRole === 'admin'));
     document.getElementById('testModal')?.classList.add('open');
   }
 
@@ -176,30 +193,48 @@
         featured: document.getElementById('testFeatured').checked
       };
 
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      window.Admin.setButtonBusy(submitBtn, true, 'Saving...');
       try {
         const res = id ? await window.api.updateTestimonial(id, payload) : await window.api.createTestimonial(payload);
         if (res?.success) {
           window.Admin.showToast(id ? 'Testimonial updated!' : 'Testimonial created!', 'success');
           document.getElementById('testModal')?.classList.remove('open');
           await loadTestimonials();
+        } else {
+          window.Admin.showToast(res?.message || 'Save failed', 'error');
         }
       } catch (err) {
         window.Admin.showToast(err.message || 'Save failed', 'error');
+      } finally {
+        window.Admin.setButtonBusy(submitBtn, false);
       }
     });
 
-    document.getElementById('deleteTestBtn')?.addEventListener('click', async () => {
+    document.getElementById('deleteTestBtn')?.addEventListener('click', async function () {
       const id = document.getElementById('testId').value.trim();
-      if (!id || !window.confirm('Delete this testimonial?')) return;
+      if (!id) return;
+      const ok = await window.Admin.confirm({
+        title: 'Delete Testimonial',
+        message: 'Delete this testimonial permanently?',
+        confirmLabel: 'Delete',
+        dangerous: true
+      });
+      if (!ok) return;
+      window.Admin.setButtonBusy(this, true, 'Deleting...');
       try {
         const res = await window.api.deleteTestimonial(id);
         if (res?.success) {
           window.Admin.showToast('Testimonial deleted', 'success');
           document.getElementById('testModal')?.classList.remove('open');
           await loadTestimonials();
+        } else {
+          window.Admin.showToast(res?.message || 'Delete failed', 'error');
         }
       } catch (err) {
         window.Admin.showToast(err.message || 'Delete failed', 'error');
+      } finally {
+        window.Admin.setButtonBusy(this, false);
       }
     });
   }

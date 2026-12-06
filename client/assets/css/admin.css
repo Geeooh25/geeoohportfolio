@@ -4759,3 +4759,36 @@ html[data-theme="dark"] .login-error {
   }
 }
 
+.admin-dialog-overlay {
+  z-index: 12000;
+}
+
+.admin-confirm-message {
+  margin: 0 0 18px;
+  color: var(--admin-text-secondary);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+
+.audit-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.audit-toolbar .filter-select {
+  min-width: 160px;
+}
+
+.section-reset-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+

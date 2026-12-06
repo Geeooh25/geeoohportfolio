@@ -21,10 +21,17 @@
   }
 
   function isSkipBootRequested() {
-    if (document.documentElement.classList.contains('geeooh-skip-boot')) return true;
     try {
       var params = new URLSearchParams(window.location.search);
+      if (params.get('replayboot') === '1') return false;
       if (params.get('skipboot') === 'true' || params.get('skipBoot') === '1') return true;
+      if (window.__geeoohSkipBootByNav || document.documentElement.classList.contains('geeooh-skip-boot')) {
+        return true;
+      }
+      var navEntry = (window.performance && typeof window.performance.getEntriesByType === 'function')
+        ? window.performance.getEntriesByType('navigation')[0]
+        : null;
+      if (navEntry && navEntry.type === 'reload') return false;
       var hash = window.location.hash || '';
       if (hash && hash !== '#' && hash !== '#home') {
         return true;
@@ -206,6 +213,11 @@
       setTimeout(function () {
         screen.classList.add('hidden');
         if (screen.parentNode) screen.parentNode.removeChild(screen);
+        var postHash = window.location.hash;
+        if (postHash && postHash.length > 1 && postHash !== '#home') {
+          var target = document.getElementById(postHash.slice(1));
+          if (target) target.scrollIntoView({ behavior: 'auto', block: 'start' });
+        }
       }, exitDelay);
     }
 
@@ -448,5 +460,14 @@
     }
 
     runPowerUpSequence({ forceFull: false, isReplay: false });
+  });
+
+  window.addEventListener('pageshow', function (ev) {
+    if (ev && ev.persisted && window.__geeoohBootDone) {
+      document.documentElement.classList.remove('geeooh-skip-boot');
+      if (document.body) document.body.classList.remove('boot-active');
+      var screen = document.getElementById('loadingScreen');
+      if (screen && screen.parentNode) screen.parentNode.removeChild(screen);
+    }
   });
 })();

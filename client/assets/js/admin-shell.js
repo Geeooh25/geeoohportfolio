@@ -4,8 +4,9 @@
 (function (window) {
   'use strict';
 
-  var currentPage = (window.location.pathname.split('/').pop() || 'dashboard.html').toLowerCase();
-  var currentTab = new URLSearchParams(window.location.search).get('tab') || '';
+  var rawPage = (window.location.pathname.split('/').pop() || 'dashboard.html').toLowerCase();
+  var currentPage = rawPage.endsWith('.html') ? rawPage : rawPage + '.html';
+  var currentTab = (new URLSearchParams(window.location.search).get('tab') || '').toLowerCase();
 
   var NAV_SECTIONS = [
     {
@@ -95,6 +96,43 @@
 
       return '<div class="nav-section"><div class="nav-section-title">' + sec.title + '</div>' + links + '</div>';
     }).join('');
+  }
+
+  function syncActiveNavTab(tab) {
+    currentTab = String(tab || '').toLowerCase();
+    var nav = document.querySelector('#sidebar .sidebar-nav');
+    if (nav) {
+      var links = nav.querySelectorAll('.nav-item');
+      var idx = 0;
+      NAV_SECTIONS.forEach(function (sec) {
+        sec.items.forEach(function (item) {
+          var link = links[idx++];
+          if (!link) return;
+          var activeMatch = isNavItemActive(item);
+          link.classList.toggle('active', activeMatch);
+          if (activeMatch) link.setAttribute('aria-current', 'page');
+          else link.removeAttribute('aria-current');
+        });
+      });
+    }
+    var bc = document.querySelector('.admin-breadcrumb');
+    if (bc) {
+      var activeSection = 'Admin';
+      var activeLabel = 'Dashboard';
+      NAV_SECTIONS.forEach(function (sec) {
+        sec.items.forEach(function (it) {
+          if (isNavItemActive(it)) {
+            activeSection = sec.title;
+            activeLabel = it.label;
+          }
+        });
+      });
+      var spans = bc.querySelectorAll('span:not([aria-hidden])');
+      if (spans.length >= 2) {
+        spans[0].textContent = activeSection;
+        spans[1].textContent = activeLabel;
+      }
+    }
   }
 
   function ensureShellControls() {
@@ -363,13 +401,19 @@
 
     document.querySelectorAll('[data-requires-role]').forEach(function (el) {
       var reqRole = el.getAttribute('data-requires-role');
-      if (!allowed.includes(reqRole)) {
-        el.disabled = true;
+      var isAllowed = allowed.includes(reqRole);
+      var nestedControls = el.querySelectorAll('input, button, select, textarea');
+      if (!isAllowed) {
+        if ('disabled' in el) el.disabled = true;
+        el.setAttribute('aria-disabled', 'true');
         el.title = 'Requires ' + reqRole + ' permissions (signed in as ' + role + ')';
         el.classList.add('is-rbac-disabled');
+        nestedControls.forEach(function (ctrl) { ctrl.disabled = true; });
       } else {
-        el.disabled = false;
+        if ('disabled' in el) el.disabled = false;
+        el.removeAttribute('aria-disabled');
         el.classList.remove('is-rbac-disabled');
+        nestedControls.forEach(function (ctrl) { ctrl.disabled = false; });
       }
     });
   }
@@ -412,6 +456,7 @@
       return;
     }
 
+    window.Admin.currentUser = auth.user;
     applyRbacHints(auth.user);
 
     try {
@@ -427,7 +472,8 @@
       return readyPromise;
     },
     applyRbacHints: applyRbacHints,
-    syncUnreadIndicators: syncUnreadIndicators
+    syncUnreadIndicators: syncUnreadIndicators,
+    syncActiveNavTab: syncActiveNavTab
   };
 
   if (document.readyState === 'loading') {

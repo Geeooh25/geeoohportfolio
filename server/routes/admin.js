@@ -40,11 +40,11 @@ async function getMergedAdminCollection(jsonItems, modelPath, normalizer, keyFn)
     const mongoDocs = await Model.find({}).lean();
     if (!Array.isArray(mongoDocs) || mongoDocs.length === 0) return jsonItems;
     const merged = new Map();
-    for (const item of jsonItems) merged.set(keyFn(item), item);
     mongoDocs.forEach((raw, idx) => {
       const norm = normalizer(raw, idx);
       if (norm) merged.set(keyFn(norm), norm);
     });
+    for (const item of jsonItems) merged.set(keyFn(item), item);
     return Array.from(merged.values());
   } catch (_) {
     return jsonItems;
@@ -251,8 +251,14 @@ router.put('/skills/:id', requireRole('admin', 'editor'), (req, res) => {
   res.json({ success: true, skill });
 });
 
-router.delete('/skills/:id', requireRole('admin'), (req, res) => {
+router.delete('/skills/:id', requireRole('admin'), async (req, res) => {
   const removed = cmsStore.deleteSkill(req.params.id, req.user);
+  if (isMongoReady() && removed) {
+    try {
+      const Skill = require('../models/Skill');
+      if (Skill) await Skill.deleteMany({ $or: [{ _id: req.params.id }, ...(removed.name ? [{ name: removed.name }] : [])] }).catch(() => {});
+    } catch (_) {}
+  }
   if (!removed) return res.status(404).json({ success: false, message: 'Skill not found.' });
   res.json({ success: true, removed });
 });
@@ -285,8 +291,14 @@ router.put('/experiences/:id', requireRole('admin', 'editor'), (req, res) => {
   res.json({ success: true, experience });
 });
 
-router.delete('/experiences/:id', requireRole('admin'), (req, res) => {
+router.delete('/experiences/:id', requireRole('admin'), async (req, res) => {
   const removed = cmsStore.deleteExperience(req.params.id, req.user);
+  if (isMongoReady() && removed) {
+    try {
+      const Experience = require('../models/Experience');
+      if (Experience) await Experience.deleteMany({ title: removed.title, organization: removed.organization }).catch(() => {});
+    } catch (_) {}
+  }
   if (!removed) return res.status(404).json({ success: false, message: 'Experience entry not found.' });
   res.json({ success: true, removed });
 });
@@ -319,8 +331,14 @@ router.put('/testimonials/:id', requireRole('admin', 'editor'), (req, res) => {
   res.json({ success: true, testimonial });
 });
 
-router.delete('/testimonials/:id', requireRole('admin'), (req, res) => {
+router.delete('/testimonials/:id', requireRole('admin'), async (req, res) => {
   const removed = cmsStore.deleteTestimonial(req.params.id, req.user);
+  if (isMongoReady() && removed) {
+    try {
+      const Testimonial = require('../models/Testimonial');
+      if (Testimonial) await Testimonial.deleteMany({ name: removed.name, quote: removed.quote }).catch(() => {});
+    } catch (_) {}
+  }
   if (!removed) return res.status(404).json({ success: false, message: 'Testimonial not found.' });
   res.json({ success: true, removed });
 });
@@ -333,6 +351,16 @@ router.get('/settings', requireRole('admin', 'editor', 'viewer'), (_req, res) =>
 router.put('/settings', requireRole('admin'), (req, res) => {
   const settings = cmsStore.updateSettings(req.body || {}, req.user);
   res.json({ success: true, settings });
+});
+
+router.post('/settings/reset', requireRole('admin'), (req, res) => {
+  try {
+    const section = String(req.body?.section || 'all');
+    const settings = cmsStore.resetSettings(section, req.user);
+    res.json({ success: true, settings, section });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err?.message || 'Could not reset settings.' });
+  }
 });
 
 router.get('/themes', requireRole('admin', 'editor', 'viewer'), (_req, res) => {
@@ -368,6 +396,25 @@ router.patch('/themes/:id/activate', requireRole('admin'), (req, res) => {
   const result = cmsStore.activateTheme(req.params.id, req.body || {}, req.user);
   if (!result) return res.status(404).json({ success: false, message: 'Theme not found.' });
   res.json({ success: true, ...result });
+});
+
+router.post('/themes/reset', requireRole('admin'), (req, res) => {
+  try {
+    const result = cmsStore.resetThemeToDefault('all', req.user);
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err?.message || 'Could not reset themes.' });
+  }
+});
+
+router.post('/themes/:id/reset', requireRole('admin'), (req, res) => {
+  try {
+    const result = cmsStore.resetThemeToDefault(req.params.id, req.user);
+    if (!result) return res.status(404).json({ success: false, message: 'Theme preset not found.' });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err?.message || 'Could not reset theme preset.' });
+  }
 });
 
 router.delete('/themes/:id', requireRole('admin'), (req, res) => {
@@ -638,7 +685,8 @@ router.get('/usage', requireRole('admin', 'editor', 'viewer'), (_req, res) => {
 router.post('/maintenance/prune', requireRole('admin'), async (req, res) => {
   const cfg = getConfig();
   const days = Math.max(7, Math.min(365, parseInt(req.body?.retentionDays || cfg.retention?.retentionDays || 90, 10) || 90));
-  const cutoff = new Date(Date.now() - days * 86400000);
+  const cutoffMs = Date.now() - days * 86400000;
+  const cutoff = new Date(cutoffMs);
   let deletedCount = 0;
   if (isMongoReady()) {
     try {
@@ -646,6 +694,8 @@ router.post('/maintenance/prune', requireRole('admin'), async (req, res) => {
       const result = await Message.deleteMany({ createdAt: { $lt: cutoff } });
       deletedCount = result?.deletedCount || 0;
     } catch (_) {}
+  } else {
+    deletedCount = chatFallbackStore.pruneMessagesOlderThan(cutoffMs);
   }
   updateConfig({ retention: { retentionDays: days } });
   res.json({
@@ -664,16 +714,7 @@ router.get('/analytics', requireRole('admin', 'editor', 'viewer'), async (_req, 
     return res.json({
       success: true,
       privacyNote: 'Aggregate metrics only. Private AI transcripts and personal identifiers are excluded; topic trends require >= 3 distinct visitors.',
-      analytics: {
-        totalSessions: 0,
-        privateAiSessions: 0,
-        handoverTotal: 0,
-        contactFormSubmissions: 0,
-        statusCounts,
-        consentCounts,
-        kThreshold,
-        topics: []
-      }
+      analytics: chatFallbackStore.getAnalyticsSummary()
     });
   }
 

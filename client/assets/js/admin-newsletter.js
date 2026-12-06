@@ -82,14 +82,19 @@
         const sub = allSubscribers.find((x) => x._id === btn.getAttribute('data-id'));
         if (!sub) return;
         const nextStatus = sub.status === 'active' ? 'unsubscribed' : 'active';
+        window.Admin.setButtonBusy(btn, true);
         try {
           const res = await window.api.updateNewsletterSubscriber(sub._id, { status: nextStatus });
           if (res?.success) {
             window.Admin.showToast(`Subscriber marked ${nextStatus}`, 'success');
             await loadSubscribers();
+          } else {
+            window.Admin.showToast(res?.message || 'Update failed', 'error');
           }
         } catch (err) {
           window.Admin.showToast(err.message || 'Update failed', 'error');
+        } finally {
+          window.Admin.setButtonBusy(btn, false);
         }
       });
     });
@@ -97,21 +102,34 @@
     body.querySelectorAll('.js-del-nl').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-id');
-        if (!id || !window.confirm('Remove this subscriber record?')) return;
+        if (!id) return;
+        const ok = await window.Admin.confirm({
+          title: 'Delete Subscriber',
+          message: 'Remove this subscriber record permanently?',
+          confirmLabel: 'Remove Subscriber',
+          dangerous: true
+        });
+        if (!ok) return;
+        window.Admin.setButtonBusy(btn, true);
         try {
           const res = await window.api.deleteNewsletterSubscriber(id);
           if (res?.success) {
             window.Admin.showToast('Subscriber deleted', 'success');
             await loadSubscribers();
+          } else {
+            window.Admin.showToast(res?.message || 'Delete failed', 'error');
           }
         } catch (err) {
           window.Admin.showToast(err.message || 'Delete failed', 'error');
+        } finally {
+          window.Admin.setButtonBusy(btn, false);
         }
       });
     });
   }
 
-  async function downloadExport(format) {
+  async function downloadExport(format, triggerBtn) {
+    window.Admin.setButtonBusy(triggerBtn, true, 'Exporting...');
     try {
       const url = `${window.API_CONFIG.BASE_URL}/admin/newsletter/export?format=${encodeURIComponent(format)}`;
       const res = await fetch(url, {
@@ -119,7 +137,10 @@
         credentials: 'include',
         headers: { 'X-Requested-With': 'XMLHttpRequest' }
       });
-      if (!res.ok) throw new Error('Export failed');
+      if (!res.ok) {
+        const errData = await window.Admin.parseResponseJson(res);
+        throw new Error(errData?.message || `Export failed (HTTP ${res.status})`);
+      }
       const blob = await res.blob();
       const objUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -132,6 +153,8 @@
       window.Admin.showToast(`Exported ${format.toUpperCase()}`, 'success');
     } catch (err) {
       window.Admin.showToast(err.message || 'Export failed', 'error');
+    } finally {
+      window.Admin.setButtonBusy(triggerBtn, false);
     }
   }
 
@@ -142,8 +165,8 @@
 
     document.getElementById('nlSearch')?.addEventListener('input', renderTable);
     document.getElementById('nlStatusFilter')?.addEventListener('change', renderTable);
-    document.getElementById('exportCsvBtn')?.addEventListener('click', () => downloadExport('csv'));
-    document.getElementById('exportJsonBtn')?.addEventListener('click', () => downloadExport('json'));
+    document.getElementById('exportCsvBtn')?.addEventListener('click', function () { downloadExport('csv', this); });
+    document.getElementById('exportJsonBtn')?.addEventListener('click', function () { downloadExport('json', this); });
   }
 
   document.addEventListener('DOMContentLoaded', init);

@@ -71,7 +71,7 @@
         const heroImg = rawImg || `/og-image/project/${encodeURIComponent(projKey)}.svg`;
         const liveHref = p.links?.live && p.links.live !== '#' ? p.links.live : '';
         const githubHref = p.links?.github && p.links.github !== '#' ? p.links.github : '';
-        const detailHref = `/project-detail.html?slug=${encodeURIComponent(projKey)}`;
+        const detailHref = `/projects/${encodeURIComponent(projKey)}`;
 
         return `
           <article class="project-catalog-card">
@@ -90,7 +90,7 @@
                 <div class="project-catalog-links">
                   ${githubHref ? `<a href="${esc(githubHref)}" target="_blank" rel="noopener noreferrer" class="project-catalog-icon-btn" title="Source Code" aria-label="Source Code on GitHub"><span class="material-symbols-outlined" style="font-size:18px;">code</span></a>` : ''}
                   ${liveHref ? `<a href="${esc(liveHref)}" target="_blank" rel="noopener noreferrer" class="project-catalog-icon-btn" title="Live Demo" aria-label="Open Live Demo"><span class="material-symbols-outlined" style="font-size:18px;">open_in_new</span></a>` : ''}
-                  <button type="button" class="project-catalog-icon-btn js-share-proj" data-slug="${esc(p.slug)}" data-title="${esc(p.title)}" title="Share Project" aria-label="Share ${esc(p.title)}">
+                  <button type="button" class="project-catalog-icon-btn js-share-proj" data-slug="${esc(projKey)}" data-title="${esc(p.title)}" title="Share Project" aria-label="Share ${esc(p.title)}">
                     <span class="material-symbols-outlined" style="font-size:18px;">share</span>
                   </button>
                 </div>

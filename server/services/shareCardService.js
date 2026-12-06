@@ -1,3 +1,5 @@
+const DEFAULT_SITE_ORIGIN = 'https://geeoohdev.netlify.app';
+
 const ACCENT_PALETTES = {
   orange: { primary: '#FF6B00', secondary: '#FF8C42', glow: 'rgba(255,107,0,0.28)' },
   blue: { primary: '#3B82F6', secondary: '#60A5FA', glow: 'rgba(59,130,246,0.28)' },
@@ -23,6 +25,23 @@ function escapeHtmlAttr(str) {
     .replace(/"/g, '&quot;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
+}
+
+function normalizeOrigin(origin) {
+  const raw = String(origin || '').trim().replace(/\/+$/, '');
+  if (!raw || raw === 'https://geeooh.dev' || raw === 'http://geeooh.dev' || raw === 'https://www.geeooh.dev') {
+    return DEFAULT_SITE_ORIGIN;
+  }
+  return raw;
+}
+
+function toAbsoluteUrl(urlOrPath, origin = DEFAULT_SITE_ORIGIN) {
+  const base = normalizeOrigin(origin);
+  const val = String(urlOrPath || '').trim();
+  if (!val) return `${base}/assets/images/og-preview.jpg`;
+  if (/^https?:\/\//i.test(val)) return val;
+  const normalized = val.replace(/^\.\//, '/');
+  return `${base}${normalized.startsWith('/') ? normalized : `/${normalized}`}`;
 }
 
 function wrapLines(text, maxChars = 34, maxLines = 3) {
@@ -55,7 +74,7 @@ function renderShareCardSvg({
   title = 'Ganiyu Usman · Full-Stack Engineer',
   subtitle = 'Building Scalable Applications, Real-Time Systems, and Premium Digital Experiences',
   tags = [],
-  metaLine = 'geeooh.dev · Lagos, Nigeria',
+  metaLine = 'geeoohdev.netlify.app · Lagos, Nigeria',
   accent = 'orange',
   palette = null
 }) {
@@ -137,38 +156,63 @@ function renderShareCardSvg({
 
 function injectHtmlMeta(html, meta = {}) {
   let out = String(html || '');
+  const origin = normalizeOrigin(meta.origin || DEFAULT_SITE_ORIGIN);
   const title = escapeHtmlAttr(meta.title || 'Ganiyu Usman · GEEOOH');
   const desc = escapeHtmlAttr(meta.description || 'Full-stack developer crafting fast, scalable web apps.');
-  const url = escapeHtmlAttr(meta.url || 'https://geeooh.dev');
-  const image = escapeHtmlAttr(meta.image || '/og-image/site.svg');
+  const url = escapeHtmlAttr(meta.url || origin);
+  const rawImage = toAbsoluteUrl(meta.image || '/assets/images/og-preview.jpg', origin);
+  const fallbackRaster = toAbsoluteUrl('/assets/images/og-preview.jpg', origin);
+  const isSvgPrimary = /\.svg(?:$|\?)/i.test(rawImage);
+  // Crawlers like WhatsApp/Facebook require raster images (JPG/PNG) cleanly; use raster first when primary is SVG, and also advertise SVG card.
+  const primarySocialImg = escapeHtmlAttr(isSvgPrimary ? fallbackRaster : rawImage);
+  const secondarySvgImg = isSvgPrimary ? escapeHtmlAttr(rawImage) : '';
+  const imageAlt = escapeHtmlAttr(meta.imageAlt || meta.title || 'GEEOOH Portfolio');
+  const siteName = escapeHtmlAttr(meta.siteName || 'GEEOOH');
   const type = escapeHtmlAttr(meta.type || 'website');
 
   if (/<title>[\s\S]*?<\/title>/i.test(out)) {
     out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`);
   }
 
+  // Strip existing og:image tags (with any trailing spaces/newline) before upserting cleanly
+  out = out.replace(/[ \t]*<meta\s+[^>]*property=["']og:image(?::alt|:width|:height)?["'][^>]*>[ \t]*\r?\n?/gi, '');
+  out = out.replace(/[ \t]*<script[^>]*id=["']geeooh-ld-json["'][^>]*>[\s\S]*?<\/script>[ \t]*\r?\n?/gi, '');
+
   const upsertMeta = (attr, key, val) => {
-    const rx = new RegExp(`<meta\\s+[^>]*${attr}=["']${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["'][^>]*>`, 'i');
+    const rx = new RegExp(`<meta\\s+[^>]*${attr}=["']${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["'][^>]*>`, 'gi');
     const tag = `<meta ${attr}="${key}" content="${val}" />`;
     if (rx.test(out)) {
-      out = out.replace(rx, tag);
+      let replaced = false;
+      out = out.replace(rx, () => {
+        if (replaced) return '';
+        replaced = true;
+        return tag;
+      });
     } else {
       out = out.replace(/<\/head>/i, `  ${tag}\n</head>`);
     }
   };
 
   upsertMeta('name', 'description', desc);
+  upsertMeta('property', 'og:site_name', siteName);
   upsertMeta('property', 'og:type', type);
   upsertMeta('property', 'og:url', url);
   upsertMeta('property', 'og:title', title);
   upsertMeta('property', 'og:description', desc);
-  upsertMeta('property', 'og:image', image);
   upsertMeta('name', 'twitter:card', 'summary_large_image');
   upsertMeta('property', 'twitter:card', 'summary_large_image');
   upsertMeta('property', 'twitter:url', url);
   upsertMeta('property', 'twitter:title', title);
   upsertMeta('property', 'twitter:description', desc);
-  upsertMeta('property', 'twitter:image', image);
+  upsertMeta('property', 'twitter:image', primarySocialImg);
+  upsertMeta('name', 'twitter:image', primarySocialImg);
+
+  const imageMetaLines = [
+    `  <meta property="og:image" content="${primarySocialImg}" />`,
+    `  <meta property="og:image:alt" content="${imageAlt}" />`,
+    secondarySvgImg ? `  <meta property="og:image" content="${secondarySvgImg}" />` : ''
+  ].filter(Boolean).join('\n');
+  out = out.replace(/<\/head>/i, `${imageMetaLines}\n</head>`);
 
   if (/<link\s+rel=["']canonical["'][^>]*>/i.test(out)) {
     out = out.replace(/<link\s+rel=["']canonical["'][^>]*>/i, `<link rel="canonical" href="${url}" />`);
@@ -176,10 +220,18 @@ function injectHtmlMeta(html, meta = {}) {
     out = out.replace(/<\/head>/i, `  <link rel="canonical" href="${url}" />\n</head>`);
   }
 
+  if (meta.jsonLd) {
+    const safeJson = JSON.stringify(meta.jsonLd).replace(/</g, '\\u003c');
+    out = out.replace(/<\/head>/i, `  <script id="geeooh-ld-json" type="application/ld+json">${safeJson}</script>\n</head>`);
+  }
+
   return out;
 }
 
 module.exports = {
+  DEFAULT_SITE_ORIGIN,
+  normalizeOrigin,
+  toAbsoluteUrl,
   renderShareCardSvg,
   injectHtmlMeta
 };

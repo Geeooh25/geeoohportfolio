@@ -508,7 +508,7 @@ function createInitialSeedData() {
         metaDescription:
           'Full-stack developer crafting fast, scalable web apps with premium digital experiences.',
         keywords: 'fullstack developer, react, node.js, portfolio, ganiyu usman, geeooh, geeooh25',
-        canonicalBase: 'https://geeooh.dev'
+        canonicalBase: 'https://geeoohdev.netlify.app'
       },
       discoveryRing: {
         enabled: true,
@@ -536,6 +536,10 @@ function loadStore() {
       if (raw && raw.trim()) {
         const parsed = JSON.parse(raw);
         const seed = createInitialSeedData();
+        const mergedSeo = { ...seed.settings.seo, ...(parsed.settings?.seo || {}) };
+        if (!mergedSeo.canonicalBase || mergedSeo.canonicalBase === 'https://geeooh.dev') {
+          mergedSeo.canonicalBase = seed.settings.seo.canonicalBase;
+        }
         const mergedSettings = {
           ...seed.settings,
           ...(parsed.settings || {}),
@@ -544,7 +548,7 @@ function loadStore() {
           newsletterSection: { ...seed.settings.newsletterSection, ...(parsed.settings?.newsletterSection || {}) },
           contactInfo: { ...seed.settings.contactInfo, ...(parsed.settings?.contactInfo || {}) },
           socialLinks: { ...seed.settings.socialLinks, ...(parsed.settings?.socialLinks || {}) },
-          seo: { ...seed.settings.seo, ...(parsed.settings?.seo || {}) },
+          seo: mergedSeo,
           discoveryRing: { ...seed.settings.discoveryRing, ...(parsed.settings?.discoveryRing || {}) },
           maintenance: { ...seed.settings.maintenance, ...(parsed.settings?.maintenance || {}) }
         };
@@ -2163,6 +2167,80 @@ function deleteTheme(idOrSlug, actor = null) {
   return removed;
 }
 
+function resetThemeToDefault(idOrSlug = 'all', actor = null) {
+  const store = loadStore();
+  const now = new Date().toISOString();
+  const key = String(idOrSlug || 'all').trim();
+
+  if (!key || key === 'all') {
+    const builtInIds = new Set(BUILTIN_THEME_PRESETS.map((p) => p.slug));
+    const customThemes = (store.themes || []).filter((t) => t && !t.isBuiltIn && !builtInIds.has(t.slug));
+    const freshBuiltIns = buildSeedThemes('orange', now);
+    store.themes = [
+      ...freshBuiltIns,
+      ...customThemes.map((t) => ({ ...t, isDefault: false, updatedAt: now }))
+    ];
+    store.settings.accentColor = 'orange';
+    store.settings.defaultTheme = 'dark';
+    store.settings.updatedAt = now;
+    saveStore(store);
+    recordActivity({
+      actor,
+      action: 'reset',
+      resourceType: 'theme',
+      resourceId: 'all',
+      summary: 'Reset all built-in themes and site appearance to factory defaults (Solar Flare · Dark)'
+    });
+    return {
+      themes: store.themes,
+      defaultAccent: store.settings.accentColor,
+      defaultThemeMode: store.settings.defaultTheme
+    };
+  }
+
+  const normalizedKey = key === 'green' ? 'emerald' : key;
+  const preset = BUILTIN_THEME_PRESETS.find((p) => p.slug === normalizedKey || p._id === normalizedKey);
+  if (!preset) {
+    const existsCustom = (store.themes || []).some((t) => t._id === key || t.slug === key);
+    if (existsCustom) {
+      throw new Error('Only built-in presets have factory defaults. Custom themes can be edited or deleted.');
+    }
+    return null;
+  }
+
+  const idx = store.themes.findIndex((t) => t.slug === preset.slug || t._id === preset._id);
+  const existing = idx !== -1 ? store.themes[idx] : null;
+  const restored = {
+    _id: preset._id,
+    slug: preset.slug,
+    name: preset.name,
+    description: preset.description,
+    isBuiltIn: true,
+    isActive: true,
+    isDefault: Boolean(existing?.isDefault || store.settings.accentColor === preset.slug),
+    tokens: buildThemeTokens(preset, preset),
+    createdAt: existing?.createdAt || now,
+    updatedAt: now
+  };
+  if (idx !== -1) store.themes[idx] = restored;
+  else store.themes.unshift(restored);
+
+  saveStore(store);
+  recordActivity({
+    actor,
+    action: 'reset',
+    resourceType: 'theme',
+    resourceId: restored._id,
+    summary: `Reset preset theme "${restored.name}" to factory colors`
+  });
+  return {
+    theme: restored,
+    themes: store.themes,
+    defaultAccent: store.settings.accentColor,
+    defaultThemeMode: store.settings.defaultTheme
+  };
+}
+
 function getSettings({ isAdmin = false } = {}) {
   const store = loadStore();
   if (isAdmin) return store.settings;
@@ -2212,6 +2290,78 @@ function updateSettings(patch = {}, actor = null) {
   store.settings = next;
   saveStore(store);
   recordActivity({ actor, action: 'update', resourceType: 'settings', summary: 'Updated portfolio site settings' });
+  return next;
+}
+
+function resetSettings(section = 'all', actor = null) {
+  const store = loadStore();
+  const seedSettings = createInitialSeedData().settings;
+  const cur = store.settings;
+  const sec = String(section || 'all').trim();
+  const now = new Date().toISOString();
+  let next;
+
+  if (sec === 'all') {
+    next = { ...seedSettings, updatedAt: now };
+    if (Array.isArray(store.themes)) {
+      store.themes.forEach((t) => {
+        t.isDefault = t.slug === next.accentColor;
+        if (t.isDefault) t.isActive = true;
+      });
+    }
+  } else if (sec === 'general') {
+    next = {
+      ...cur,
+      siteName: seedSettings.siteName,
+      siteTagline: seedSettings.siteTagline,
+      siteDescription: seedSettings.siteDescription,
+      accentColor: seedSettings.accentColor,
+      defaultTheme: seedSettings.defaultTheme,
+      seo: { ...seedSettings.seo },
+      discoveryRing: { ...seedSettings.discoveryRing },
+      maintenance: { ...seedSettings.maintenance },
+      updatedAt: now
+    };
+    if (Array.isArray(store.themes)) {
+      store.themes.forEach((t) => {
+        t.isDefault = t.slug === next.accentColor;
+        if (t.isDefault) t.isActive = true;
+      });
+    }
+  } else if (sec === 'hero') {
+    next = {
+      ...cur,
+      heroSection: { ...seedSettings.heroSection },
+      aboutSection: { ...seedSettings.aboutSection },
+      updatedAt: now
+    };
+  } else if (sec === 'contact') {
+    next = {
+      ...cur,
+      newsletterSection: { ...seedSettings.newsletterSection },
+      contactInfo: { ...seedSettings.contactInfo },
+      socialLinks: { ...seedSettings.socialLinks },
+      updatedAt: now
+    };
+  } else if (Object.prototype.hasOwnProperty.call(seedSettings, sec) && typeof seedSettings[sec] === 'object') {
+    next = {
+      ...cur,
+      [sec]: { ...seedSettings[sec] },
+      updatedAt: now
+    };
+  } else {
+    throw new Error(`Unknown settings section "${sec}".`);
+  }
+
+  store.settings = next;
+  saveStore(store);
+  recordActivity({
+    actor,
+    action: 'reset',
+    resourceType: 'settings',
+    resourceId: sec,
+    summary: sec === 'all' ? 'Reset all site settings to factory defaults' : `Reset settings section "${sec}" to defaults`
+  });
   return next;
 }
 
@@ -2428,8 +2578,10 @@ module.exports = {
   updateTheme,
   activateTheme,
   deleteTheme,
+  resetThemeToDefault,
   getSettings,
   updateSettings,
+  resetSettings,
   listMediaAssets,
   recordMediaAsset,
   deleteMediaAsset,

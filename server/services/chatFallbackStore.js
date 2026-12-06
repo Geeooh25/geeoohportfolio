@@ -48,7 +48,8 @@ function defaultState() {
     conversations: [],
     messages: [],
     handovers: [],
-    channelLogs: []
+    channelLogs: [],
+    whatsappLinks: []
   };
 }
 
@@ -62,7 +63,8 @@ function loadState() {
         conversations: Array.isArray(parsed.conversations) ? parsed.conversations : [],
         messages: Array.isArray(parsed.messages) ? parsed.messages : [],
         handovers: Array.isArray(parsed.handovers) ? parsed.handovers : [],
-        channelLogs: Array.isArray(parsed.channelLogs) ? parsed.channelLogs : []
+        channelLogs: Array.isArray(parsed.channelLogs) ? parsed.channelLogs : [],
+        whatsappLinks: Array.isArray(parsed.whatsappLinks) ? parsed.whatsappLinks : []
       };
     }
   } catch (err) {
@@ -78,6 +80,18 @@ function loadState() {
 function saveState(state) {
   writeJsonAtomic(CHAT_FILE, state);
   return state;
+}
+
+function hashToken(token) {
+  return crypto.createHash('sha256').update(String(token || '')).digest('hex');
+}
+
+function safeCompareHash(a, b) {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(String(a), 'utf8');
+  const bufB = Buffer.from(String(b), 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
 }
 
 function deriveShortRef(cid) {
@@ -103,7 +117,9 @@ function isConversationVisibleToAdmin(convDoc, msgs = []) {
       (m) => m.source === 'contact' || m.senderType === 'admin' || m.source === 'whatsapp' || m.source === 'telegram'
     );
   }
-  if (convDoc.metadata?.isContactForm || convDoc.isContactForm || convDoc.metadata?.hasHumanHandover) return true;
+  if (convDoc.metadata?.isContactForm || convDoc.isContactForm || convDoc.metadata?.hasHumanHandover || convDoc.hasHumanHandover) {
+    return true;
+  }
   if (['requested', 'waiting', 'human_active', 'resolved', 'closed'].includes(convDoc.status)) {
     if (convDoc.status === 'requested' && convDoc.handoverState === 'consent_pending') {
       return false;
@@ -122,10 +138,18 @@ function filterVisibleMessagesForAdmin(messages = [], convDoc, hoDoc) {
   const cutoff = hoDoc?.consentedAt || convDoc.consentedAt || convDoc.consentRevokedAt || hoDoc?.createdAt || null;
   const cutoffTs = cutoff ? new Date(cutoff).getTime() : 0;
 
-  if (consentMode === 'declined') {
+  if (convDoc.consentRevokedAt || consentMode === 'declined' || !consentMode || consentMode === 'none') {
     return messages.filter((m) => {
       if (m.senderType === 'ai' || m.source === 'ai') return false;
-      if (m.senderType === 'admin' || m.senderType === 'system' || m.source === 'contact') return true;
+      if (
+        m.senderType === 'admin' ||
+        m.senderType === 'system' ||
+        m.source === 'contact' ||
+        m.source === 'whatsapp' ||
+        m.source === 'telegram'
+      ) {
+        return true;
+      }
       const t = new Date(m.createdAt || 0).getTime();
       return cutoffTs > 0 && t >= cutoffTs;
     });
@@ -136,7 +160,15 @@ function filterVisibleMessagesForAdmin(messages = [], convDoc, hoDoc) {
       (convDoc.consentedMessageIds || hoDoc?.consentedMessageIds || []).map((id) => String(id))
     );
     return messages.filter((m) => {
-      if (m.senderType === 'admin' || m.senderType === 'system' || m.source === 'contact') return true;
+      if (
+        m.senderType === 'admin' ||
+        m.senderType === 'system' ||
+        m.source === 'contact' ||
+        m.source === 'whatsapp' ||
+        m.source === 'telegram'
+      ) {
+        return true;
+      }
       if (allowedIds.has(String(m._id)) || (m.clientMessageId && allowedIds.has(String(m.clientMessageId)))) return true;
       const t = new Date(m.createdAt || 0).getTime();
       return cutoffTs > 0 && t >= cutoffTs && m.senderType !== 'ai';
@@ -155,9 +187,16 @@ function sanitizeConversationSummary(c) {
     status: c.status || 'waiting',
     handoverState: c.handoverState || 'waiting',
     consentMode: c.consentMode || 'none',
+    consentRevokedAt: c.consentRevokedAt || null,
+    isContactForm: Boolean(c.isContactForm || c.metadata?.isContactForm || c.channel === 'email'),
+    hasHumanHandover: Boolean(c.hasHumanHandover || c.metadata?.hasHumanHandover),
     visitorName: c.visitorName || 'Website Visitor',
+    visitorEmail: c.visitorEmail || '',
+    visitorPhone: c.visitorPhone || '',
+    pageUrl: c.pageUrl || '',
     unreadCount: c.unreadCount || 0,
     lastMessageText: c.lastMessageText || '',
+    lastMessageSender: c.lastMessageSender || '',
     lastMessageAt: c.lastMessageAt || c.createdAt || new Date().toISOString(),
     createdAt: c.createdAt,
     updatedAt: c.updatedAt
@@ -203,9 +242,10 @@ function getMessages() {
     visibleMessages.push(...threadMsgs);
     const newestMsg = threadMsgs[0] || null;
     const unreadFromMsgs = threadMsgs.filter(
-      (m) => !m.read && m.type !== 'admin' && m.senderType === 'visitor'
+      (m) => !m.read && m.type !== 'admin' && m.senderType !== 'system' && m.senderType !== 'ai'
     ).length;
     const unreadCount = convDoc ? Math.max(convDoc.unreadCount || 0, unreadFromMsgs) : unreadFromMsgs;
+    const summaryText = convDoc?.consentMode === 'declined' ? '' : convDoc?.approvedSummary || hoDoc?.summary || hoDoc?.reason || '';
 
     conversations.push({
       _id: cid,
@@ -214,14 +254,27 @@ function getMessages() {
       visitorEmail: convDoc?.visitorEmail || hoDoc?.visitorContact?.email || '',
       visitorPhone: convDoc?.visitorPhone || hoDoc?.visitorContact?.phone || '',
       channel: convDoc?.channel || newestMsg?.source || 'website',
+      isContactForm: Boolean(convDoc?.isContactForm || convDoc?.metadata?.isContactForm || newestMsg?.source === 'contact'),
       status: convDoc?.status || 'waiting',
       handoverState: convDoc?.handoverState || 'waiting',
       consentMode: convDoc?.consentMode || hoDoc?.consentMode || 'none',
+      consentRevokedAt: convDoc?.consentRevokedAt || null,
       shortRef: convDoc?.metadata?.shortRef || hoDoc?.shortRef || deriveShortRef(cid),
-      handoverSummary: convDoc?.consentMode === 'declined' ? '' : convDoc?.approvedSummary || hoDoc?.summary || '',
+      metadata: {
+        ...(convDoc?.metadata || {}),
+        shortRef: convDoc?.metadata?.shortRef || hoDoc?.shortRef || deriveShortRef(cid),
+        isContactForm: Boolean(convDoc?.isContactForm || convDoc?.metadata?.isContactForm || newestMsg?.source === 'contact'),
+        hasHumanHandover: Boolean(convDoc?.hasHumanHandover || convDoc?.metadata?.hasHumanHandover)
+      },
+      approvedSummary: summaryText,
+      handoverSummary: summaryText,
       ownerChannelStatus: convDoc?.ownerChannelStatus || {},
       pageUrl: convDoc?.pageUrl || '',
       lastMessage: newestMsg,
+      lastMessageText:
+        newestMsg?.content ||
+        (convDoc?.consentMode === 'declined' ? 'Notification-only handover (history withheld)' : convDoc?.lastMessageText || ''),
+      lastMessageSender: convDoc?.lastMessageSender || newestMsg?.senderType || '',
       unreadCount,
       totalMessages: threadMsgs.length,
       lastMessageAt: convDoc?.lastMessageAt || newestMsg?.createdAt || convDoc?.createdAt || new Date().toISOString()
@@ -250,33 +303,56 @@ function getConversations({ filter = 'all', search = '' } = {}) {
     .slice()
     .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
     .forEach((m) => {
-      if (!msgsByCid[m.conversationId]) msgsByCid[m.conversationId] = [];
-      msgsByCid[m.conversationId].push(m);
+      const cid = m.conversationId || 'unknown';
+      if (!msgsByCid[cid]) msgsByCid[cid] = [];
+      msgsByCid[cid].push(m);
     });
 
+  const convByCid = {};
+  st.conversations.forEach((c) => {
+    convByCid[c.conversationId] = c;
+  });
+
+  const allCids = Array.from(new Set([...Object.keys(convByCid), ...Object.keys(msgsByCid)]));
   let items = [];
-  for (const c of st.conversations) {
-    const ho = latestHo[c.conversationId];
-    const rawThread = msgsByCid[c.conversationId] || [];
+  for (const cid of allCids) {
+    const c = convByCid[cid];
+    const ho = latestHo[cid];
+    const rawThread = msgsByCid[cid] || [];
     if (!isConversationVisibleToAdmin(c, rawThread)) continue;
     const thread = filterVisibleMessagesForAdmin(rawThread, c, ho);
     const newest = thread[0] || null;
+    const summaryText = c?.consentMode === 'declined' ? '' : c?.approvedSummary || ho?.summary || '';
     items.push({
-      ...sanitizeConversationSummary(c),
-      visitorName: resolveConversationDisplayName(c.conversationId, c, thread),
-      visitorEmail: c.visitorEmail || ho?.visitorContact?.email || '',
-      shortRef: c.metadata?.shortRef || ho?.shortRef || deriveShortRef(c.conversationId),
-      handoverSummary: c.consentMode === 'declined' ? '' : c.approvedSummary || ho?.summary || '',
-      ownerChannelStatus: c.ownerChannelStatus || {},
+      ...(c ? sanitizeConversationSummary(c) : { conversationId: cid, status: 'waiting', handoverState: 'waiting', consentMode: 'none', unreadCount: 0 }),
+      visitorName: resolveConversationDisplayName(cid, c, thread),
+      visitorEmail: c?.visitorEmail || ho?.visitorContact?.email || '',
+      visitorPhone: c?.visitorPhone || ho?.visitorContact?.phone || '',
+      channel: c?.channel || newest?.source || 'website',
+      isContactForm: Boolean(c?.isContactForm || c?.metadata?.isContactForm || newest?.source === 'contact' || c?.channel === 'email'),
+      shortRef: c?.metadata?.shortRef || ho?.shortRef || deriveShortRef(cid),
+      metadata: {
+        ...(c?.metadata || {}),
+        shortRef: c?.metadata?.shortRef || ho?.shortRef || deriveShortRef(cid),
+        isContactForm: Boolean(c?.isContactForm || c?.metadata?.isContactForm || newest?.source === 'contact' || c?.channel === 'email'),
+        hasHumanHandover: Boolean(c?.hasHumanHandover || c?.metadata?.hasHumanHandover)
+      },
+      approvedSummary: summaryText,
+      handoverSummary: summaryText,
+      ownerChannelStatus: c?.ownerChannelStatus || {},
       lastMessageText:
         newest?.content ||
-        (c.consentMode === 'declined' ? 'Notification-only handover (history withheld)' : c.lastMessageText || ''),
-      totalMessages: thread.length
+        (c?.consentMode === 'declined' ? 'Notification-only handover (history withheld)' : c?.lastMessageText || ''),
+      lastMessageSender: c?.lastMessageSender || newest?.senderType || '',
+      totalMessages: thread.length,
+      lastMessageAt: c?.lastMessageAt || newest?.createdAt || c?.createdAt || new Date().toISOString()
     });
   }
 
   if (f === 'unread') items = items.filter((c) => (c.unreadCount || 0) > 0);
   else if (f === 'human_needed') items = items.filter((c) => ['requested', 'waiting', 'human_active'].includes(c.status));
+  else if (f === 'contact') items = items.filter((c) => c.isContactForm || c.channel === 'email');
+  else if (f === 'ai_active') items = items.filter((c) => ['ai_active', 'returned_to_ai'].includes(c.status));
   else if (f === 'resolved') items = items.filter((c) => c.status === 'resolved' || c.status === 'closed');
 
   if (q) {
@@ -286,7 +362,7 @@ function getConversations({ filter = 'all', search = '' } = {}) {
         (c.visitorEmail || '').toLowerCase().includes(q) ||
         (c.shortRef || '').toLowerCase().includes(q) ||
         (c.lastMessageText || '').toLowerCase().includes(q);
-      const visibleThread = filterVisibleMessagesForAdmin(msgsByCid[c.conversationId] || [], c, latestHo[c.conversationId]);
+      const visibleThread = filterVisibleMessagesForAdmin(msgsByCid[c.conversationId] || [], convByCid[c.conversationId], latestHo[c.conversationId]);
       const msgMatch = visibleThread.some((m) => (m.content || '').toLowerCase().includes(q));
       return textMatch || msgMatch;
     });
@@ -299,9 +375,10 @@ function getConversations({ filter = 'all', search = '' } = {}) {
 function getConversationDetail(cid) {
   const st = loadState();
   const conv = st.conversations.find((c) => c.conversationId === cid) || null;
-  const handover = st.handovers
-    .filter((h) => h.conversationId === cid)
-    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))[0] || null;
+  const handover =
+    st.handovers
+      .filter((h) => h.conversationId === cid)
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))[0] || null;
   const rawMessages = st.messages
     .filter((m) => m.conversationId === cid)
     .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
@@ -332,6 +409,702 @@ function getConversationDetail(cid) {
     handover: safeHandover,
     channelLogs,
     messages
+  };
+}
+
+function ensureWelcomeMessage(conversationId, welcomeMessage) {
+  const st = loadState();
+  const existing = st.messages.some((m) => m.conversationId === conversationId);
+  if (!existing && welcomeMessage) {
+    const now = new Date().toISOString();
+    st.messages.push({
+      _id: 'welcome_' + conversationId,
+      conversationId,
+      sender: { name: 'GEEOOH Assistant', email: 'assistant@geeooh.dev' },
+      senderType: 'ai',
+      type: 'admin',
+      source: 'ai',
+      clientMessageId: 'welcome_' + conversationId,
+      content: welcomeMessage,
+      read: true,
+      delivered: true,
+      deliveryStatus: 'delivered',
+      replied: false,
+      createdAt: now
+    });
+    saveState(st);
+  }
+}
+
+function verifyGuestAccess(conversationId, guestToken) {
+  if (!conversationId) return { ok: false, status: 400, error: 'conversationId is required' };
+  const st = loadState();
+  const conv = st.conversations.find((c) => c.conversationId === conversationId) || null;
+  if (!conv) {
+    const hasLegacy = st.messages.some((m) => m.conversationId === conversationId);
+    if (!hasLegacy) return { ok: false, status: 404, error: 'Conversation not found' };
+    return { ok: true, conversation: null };
+  }
+  const contact = st.contacts.find((c) => c.guestId === conv.guestId);
+  if (contact && contact.guestTokenHash) {
+    if (!guestToken || !safeCompareHash(hashToken(guestToken), contact.guestTokenHash)) {
+      return { ok: false, status: 401, error: 'Invalid or missing guest session token' };
+    }
+  }
+  return { ok: true, conversation: conv };
+}
+
+function bootstrapGuestSession({ guestId, guestToken, conversationId, name, pageUrl, forceNew, welcomeMessage, quickActions = [] } = {}) {
+  const st = loadState();
+  let contact = null;
+  let plainToken = guestToken || '';
+  let tokenMatched = false;
+  const now = new Date().toISOString();
+
+  if (guestId && guestToken) {
+    const found = st.contacts.find((c) => c.guestId === guestId);
+    if (found && safeCompareHash(hashToken(guestToken), found.guestTokenHash)) {
+      contact = found;
+      tokenMatched = true;
+      contact.lastSeenAt = now;
+    }
+  }
+
+  if (!contact) {
+    const newGuestId = 'guest_' + crypto.randomBytes(8).toString('hex');
+    plainToken = crypto.randomBytes(24).toString('hex');
+    contact = {
+      guestId: newGuestId,
+      guestTokenHash: hashToken(plainToken),
+      name: (name && String(name).trim()) || 'Website Visitor',
+      channel: 'website',
+      lastSeenAt: now,
+      createdAt: now
+    };
+    st.contacts.push(contact);
+  }
+
+  let conversation = null;
+  if (!forceNew && conversationId && tokenMatched) {
+    const foundConv = st.conversations.find((c) => c.conversationId === conversationId && c.guestId === contact.guestId);
+    if (foundConv) conversation = foundConv;
+  }
+
+  if (!conversation) {
+    const newConvId = 'conv_' + Date.now() + '_' + crypto.randomBytes(5).toString('hex');
+    conversation = {
+      conversationId: newConvId,
+      guestId: contact.guestId,
+      channel: 'website',
+      status: 'ai_active',
+      handoverState: 'none',
+      consentMode: 'none',
+      visitorName: contact.name,
+      pageUrl: pageUrl || '',
+      unreadCount: 0,
+      lastMessageText: welcomeMessage || '',
+      lastMessageSender: 'ai',
+      lastMessageAt: now,
+      metadata: {
+        shortRef: deriveShortRef(newConvId),
+        hasHumanHandover: false,
+        isContactForm: false
+      },
+      createdAt: now,
+      updatedAt: now
+    };
+    st.conversations.push(conversation);
+  }
+
+  if (welcomeMessage && !st.messages.some((m) => m.conversationId === conversation.conversationId)) {
+    st.messages.push({
+      _id: 'welcome_' + conversation.conversationId,
+      conversationId: conversation.conversationId,
+      sender: { name: 'GEEOOH Assistant', email: 'assistant@geeooh.dev' },
+      senderType: 'ai',
+      type: 'admin',
+      source: 'ai',
+      clientMessageId: 'welcome_' + conversation.conversationId,
+      content: welcomeMessage,
+      read: true,
+      delivered: true,
+      deliveryStatus: 'delivered',
+      replied: false,
+      createdAt: now
+    });
+  }
+
+  saveState(st);
+  const messages = st.messages.filter((m) => m.conversationId === conversation.conversationId);
+  return {
+    guestId: contact.guestId,
+    guestToken: plainToken,
+    conversationId: conversation.conversationId,
+    conversation,
+    quickActions,
+    messages
+  };
+}
+
+function getConversation(cid) {
+  const st = loadState();
+  return st.conversations.find((c) => c.conversationId === cid) || null;
+}
+
+function getThreadMessages(cid) {
+  const st = loadState();
+  return st.messages
+    .filter((m) => m.conversationId === cid)
+    .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+}
+
+function saveChatMessage(payload = {}) {
+  const st = loadState();
+  const cid = payload.conversationId;
+  if (payload.clientMessageId) {
+    const existing = st.messages.find(
+      (m) => m.conversationId === cid && m.clientMessageId === payload.clientMessageId
+    );
+    if (existing) {
+      return { message: existing, duplicate: true, conv: st.conversations.find((c) => c.conversationId === cid) || null };
+    }
+  }
+
+  const now = new Date().toISOString();
+  const senderType = payload.senderType || (payload.type === 'admin' ? 'admin' : 'visitor');
+  const content = String(payload.content || '').trim() || (payload.fileName ? '📎 ' + payload.fileName : '');
+  const id = 'msg_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex');
+  const source = payload.source || (senderType === 'ai' ? 'ai' : senderType === 'system' ? 'system' : 'website');
+
+  const message = {
+    _id: id,
+    conversationId: cid,
+    sender: payload.sender || { name: senderType === 'admin' ? 'Ganiyu Usman' : 'Website Visitor' },
+    senderType,
+    type: senderType === 'visitor' ? 'visitor' : senderType === 'system' ? 'system' : 'admin',
+    source,
+    content,
+    fileUrl: payload.fileUrl || undefined,
+    fileName: payload.fileName || undefined,
+    clientMessageId: payload.clientMessageId,
+    read: senderType === 'admin' || senderType === 'system' || senderType === 'ai',
+    readAt: senderType === 'admin' ? now : null,
+    delivered: Boolean(payload.delivered),
+    deliveryStatus: payload.delivered ? 'delivered' : 'sent',
+    metadata: payload.metadata || undefined,
+    createdAt: now
+  };
+  st.messages.push(message);
+
+  let conv = st.conversations.find((c) => c.conversationId === cid) || null;
+  if (!conv) {
+    conv = {
+      conversationId: cid,
+      guestId: 'guest_' + cid,
+      channel: source === 'ai' || source === 'system' ? 'website' : source,
+      status: senderType === 'admin' ? 'human_active' : 'ai_active',
+      handoverState: senderType === 'admin' ? 'active' : 'none',
+      consentMode: 'none',
+      visitorName: message.sender?.name || 'Website Visitor',
+      visitorEmail: message.sender?.email || '',
+      unreadCount: senderType === 'visitor' ? 1 : 0,
+      lastMessageText: content.slice(0, 240),
+      lastMessageSender: senderType,
+      lastMessageAt: now,
+      metadata: {
+        shortRef: deriveShortRef(cid),
+        hasHumanHandover: senderType === 'admin',
+        isContactForm: source === 'contact'
+      },
+      createdAt: now,
+      updatedAt: now
+    };
+    st.conversations.push(conv);
+  } else {
+    conv.lastMessageText = content.slice(0, 240);
+    conv.lastMessageSender = senderType;
+    conv.lastMessageAt = now;
+    conv.updatedAt = now;
+    if (senderType === 'visitor') {
+      conv.unreadCount = (conv.unreadCount || 0) + 1;
+    } else if (senderType === 'admin') {
+      conv.unreadCount = 0;
+    }
+  }
+
+  saveState(st);
+  return { message, duplicate: false, conv };
+}
+
+function createOrUpdateContactConversation({ name, email, subject, content }) {
+  const st = loadState();
+  const cleanName = String(name || '').trim().slice(0, 100);
+  const cleanEmail = String(email || '').trim().toLowerCase().slice(0, 150);
+  const cleanSubject = String(subject || '').trim().slice(0, 140);
+  const cleanContent = String(content || '').trim().slice(0, 4000);
+  const conversationId = 'conv_contact_' + cleanEmail.replace(/[^a-zA-Z0-9]/g, '_');
+  const nowIso = new Date().toISOString();
+  const formattedBody = cleanSubject ? `[${cleanSubject}]\n\n${cleanContent}` : cleanContent;
+
+  let existingConv = st.conversations.find((c) => c.conversationId === conversationId);
+  if (existingConv) {
+    existingConv.visitorName = cleanName;
+    existingConv.visitorEmail = cleanEmail;
+    existingConv.status = 'waiting';
+    existingConv.handoverState = 'waiting';
+    existingConv.isContactForm = true;
+    existingConv.hasHumanHandover = true;
+    existingConv.metadata = {
+      ...(existingConv.metadata || {}),
+      shortRef: existingConv.metadata?.shortRef || deriveShortRef(conversationId),
+      isContactForm: true,
+      hasHumanHandover: true
+    };
+    existingConv.unreadCount = (existingConv.unreadCount || 0) + 1;
+    existingConv.lastMessageText = formattedBody.slice(0, 220);
+    existingConv.lastMessageSender = 'visitor';
+    existingConv.lastMessageAt = nowIso;
+    existingConv.updatedAt = nowIso;
+  } else {
+    existingConv = {
+      conversationId,
+      guestId: 'contact_' + cleanEmail,
+      channel: 'email',
+      status: 'waiting',
+      handoverState: 'waiting',
+      consentMode: 'full_history',
+      isContactForm: true,
+      hasHumanHandover: true,
+      visitorName: cleanName,
+      visitorEmail: cleanEmail,
+      unreadCount: 1,
+      lastMessageText: formattedBody.slice(0, 220),
+      lastMessageSender: 'visitor',
+      lastMessageAt: nowIso,
+      metadata: {
+        shortRef: deriveShortRef(conversationId),
+        isContactForm: true,
+        hasHumanHandover: true
+      },
+      createdAt: nowIso,
+      updatedAt: nowIso
+    };
+    st.conversations.push(existingConv);
+  }
+
+  const newMsg = {
+    _id: 'contact_' + Date.now() + '_' + crypto.randomBytes(2).toString('hex'),
+    conversationId,
+    sender: { name: cleanName, email: cleanEmail },
+    senderType: 'visitor',
+    source: 'contact',
+    content: formattedBody,
+    type: 'visitor',
+    read: false,
+    delivered: true,
+    deliveryStatus: 'delivered',
+    createdAt: nowIso
+  };
+  st.messages.push(newMsg);
+  st.contacts.push({
+    name: cleanName,
+    email: cleanEmail,
+    subject: cleanSubject,
+    message: cleanContent,
+    conversationId,
+    createdAt: nowIso
+  });
+
+  saveState(st);
+  return { conv: existingConv, message: newMsg };
+}
+
+function initiateHandover({ conversationId, reason, requestedBy }) {
+  const st = loadState();
+  const conv = st.conversations.find((c) => c.conversationId === conversationId);
+  if (!conv) return null;
+  const shortRef = deriveShortRef(conversationId);
+  const nowIso = new Date().toISOString();
+  conv.status = 'requested';
+  conv.handoverState = 'consent_pending';
+  conv.updatedAt = nowIso;
+
+  const handover = {
+    _id: 'ho_' + Date.now() + '_' + crypto.randomBytes(2).toString('hex'),
+    conversationId,
+    shortRef,
+    requestedBy: requestedBy === 'ai_suggestion' ? 'ai_suggestion' : 'visitor',
+    reason: String(reason || '').slice(0, 800),
+    status: 'consent_pending',
+    consentMode: 'none',
+    createdAt: nowIso
+  };
+  st.handovers.push(handover);
+  saveState(st);
+  return { conv, handover, shortRef };
+}
+
+function submitHandoverConsent({
+  conversationId,
+  consentMode,
+  visitorName,
+  visitorContact,
+  reason,
+  selectedMessageIds,
+  customSummary
+}) {
+  const st = loadState();
+  const conv = st.conversations.find((c) => c.conversationId === conversationId);
+  if (!conv) return null;
+
+  if (visitorName && String(visitorName).trim()) {
+    conv.visitorName = String(visitorName).trim().slice(0, 80);
+  }
+  if (visitorContact?.email) conv.visitorEmail = String(visitorContact.email).trim().slice(0, 120);
+  if (visitorContact?.phone) conv.visitorPhone = String(visitorContact.phone).trim().slice(0, 30);
+
+  const nowIso = new Date().toISOString();
+  const shortRef = deriveShortRef(conversationId);
+  conv.status = 'waiting';
+  conv.handoverState = 'waiting';
+  conv.consentMode = consentMode;
+  conv.hasHumanHandover = true;
+  conv.metadata = {
+    ...(conv.metadata || {}),
+    shortRef,
+    hasHumanHandover: true
+  };
+  conv.consentedAt = nowIso;
+  conv.consentRevokedAt = undefined;
+  conv.updatedAt = nowIso;
+
+  const threadMsgs = st.messages.filter((m) => m.conversationId === conversationId && m.senderType !== 'system');
+  const visitorMsgs = threadMsgs.filter((m) => m.senderType === 'visitor' || m.type === 'visitor');
+  const latestMessage = visitorMsgs.length ? visitorMsgs[visitorMsgs.length - 1].content : '';
+
+  let sharedHistory = [];
+  let derivedSummary = '';
+  let consentedIds = [];
+
+  if (consentMode === 'declined') {
+    sharedHistory = [];
+    derivedSummary = '';
+    consentedIds = [];
+  } else if (consentMode === 'selected_or_summary' || consentMode === 'summary_plus_latest') {
+    const idSet = new Set(Array.isArray(selectedMessageIds) ? selectedMessageIds.map((x) => String(x)) : []);
+    sharedHistory = idSet.size
+      ? threadMsgs.filter((m) => idSet.has(String(m._id)) || (m.clientMessageId && idSet.has(String(m.clientMessageId))))
+      : visitorMsgs.length
+        ? [visitorMsgs[visitorMsgs.length - 1]]
+        : [];
+    consentedIds = sharedHistory.map((m) => String(m._id));
+    derivedSummary = String(
+      customSummary || reason || (latestMessage ? `Latest inquiry: ${latestMessage.slice(0, 140)}` : 'Visitor requested human support.')
+    )
+      .trim()
+      .slice(0, 1800);
+  } else {
+    sharedHistory = threadMsgs.slice(-25);
+    consentedIds = sharedHistory.map((m) => String(m._id));
+    derivedSummary = String(customSummary || reason || latestMessage || 'Full conversation shared by visitor.')
+      .trim()
+      .slice(0, 1800);
+  }
+
+  conv.consentedMessageIds = consentedIds;
+  conv.approvedSummary = derivedSummary;
+  conv.sharedHistorySnapshot = sharedHistory;
+
+  let handover = st.handovers.filter((h) => h.conversationId === conversationId).pop();
+  if (!handover) {
+    handover = { _id: 'ho_' + Date.now(), conversationId, shortRef, createdAt: nowIso };
+    st.handovers.push(handover);
+  }
+  handover.consentMode = consentMode;
+  handover.consentedAt = nowIso;
+  handover.consentRevokedAt = undefined;
+  handover.consentedMessageIds = consentedIds;
+  handover.summary = derivedSummary;
+  handover.latestMessage = consentMode === 'declined' ? '' : latestMessage;
+  handover.status = 'waiting';
+  handover.visitorContact = visitorContact || {};
+
+  const sysText =
+    consentMode === 'declined'
+      ? "Ganiyu has been notified that you'd like to speak directly (no AI chat history was shared). Messages you type from now on will go straight to Ganiyu."
+      : "I've notified Ganiyu Usman directly with the context you approved. You can keep messaging here — Ganiyu can reply live on the website.";
+
+  const systemMessage = {
+    _id: 'msg_' + Date.now() + '_' + crypto.randomBytes(2).toString('hex'),
+    conversationId,
+    sender: { name: 'System' },
+    senderType: 'system',
+    type: 'system',
+    source: 'system',
+    content: sysText,
+    clientMessageId: 'sys_ho_' + Date.now(),
+    read: true,
+    delivered: true,
+    deliveryStatus: 'delivered',
+    createdAt: nowIso
+  };
+  st.messages.push(systemMessage);
+  conv.lastMessageText = sysText.slice(0, 240);
+  conv.lastMessageSender = 'system';
+  conv.lastMessageAt = nowIso;
+
+  saveState(st);
+  return { conv, handover, systemMessage, sharedHistory, derivedSummary, latestMessage, shortRef };
+}
+
+function recordChannelLogs(conversationId, ownerChannelStatus, logs = []) {
+  const st = loadState();
+  const conv = st.conversations.find((c) => c.conversationId === conversationId);
+  if (conv && ownerChannelStatus) {
+    conv.ownerChannelStatus = ownerChannelStatus;
+  }
+  if (Array.isArray(logs) && logs.length) {
+    st.channelLogs.push(...logs);
+  }
+  saveState(st);
+}
+
+function findConversationIdByProviderMsgId(channel, providerMsgId) {
+  if (!providerMsgId) return null;
+  const st = loadState();
+  const target = String(providerMsgId);
+  for (let i = st.channelLogs.length - 1; i >= 0; i--) {
+    const l = st.channelLogs[i];
+    if (l.channel === channel && String(l.providerMessageId || '') === target) {
+      return l.conversationId;
+    }
+  }
+  return null;
+}
+
+function withdrawHandoverConsent(conversationId) {
+  const st = loadState();
+  const conv = st.conversations.find((c) => c.conversationId === conversationId);
+  if (!conv) return null;
+  const nowIso = new Date().toISOString();
+  conv.consentMode = 'declined';
+  conv.consentRevokedAt = nowIso;
+  conv.consentedMessageIds = [];
+  conv.approvedSummary = '';
+  conv.sharedHistorySnapshot = [];
+  conv.updatedAt = nowIso;
+
+  st.handovers.forEach((h) => {
+    if (h.conversationId === conversationId) {
+      h.consentMode = 'declined';
+      h.consentRevokedAt = nowIso;
+      h.consentedMessageIds = [];
+      h.summary = '';
+      h.latestMessage = '';
+    }
+  });
+
+  const systemMessage = {
+    _id: 'msg_' + Date.now() + '_' + crypto.randomBytes(2).toString('hex'),
+    conversationId,
+    sender: { name: 'System' },
+    senderType: 'system',
+    type: 'system',
+    source: 'system',
+    content: 'You withdrew shared AI conversation context. Prior AI messages and summaries are no longer visible in the owner inbox.',
+    clientMessageId: 'sys_withdraw_' + Date.now(),
+    read: true,
+    delivered: true,
+    deliveryStatus: 'delivered',
+    createdAt: nowIso
+  };
+  st.messages.push(systemMessage);
+  saveState(st);
+  return { conv, systemMessage };
+}
+
+function createWhatsappLink(conversationId) {
+  const st = loadState();
+  const now = Date.now();
+  st.whatsappLinks = st.whatsappLinks.filter((w) => Number(w.expiresAt || 0) > now);
+  const linkCode = 'GEEOOH-' + crypto.randomBytes(4).toString('hex').toUpperCase();
+  const tokenHash = hashToken(linkCode);
+  const expiresAt = now + 15 * 60 * 1000;
+  st.whatsappLinks.push({ conversationId, tokenHash, expiresAt });
+  saveState(st);
+  return { linkCode, expiresAt: new Date(expiresAt).toISOString() };
+}
+
+function consumeWhatsappLink(linkCode) {
+  const st = loadState();
+  const now = Date.now();
+  const targetHash = hashToken(String(linkCode || '').toUpperCase());
+  const idx = st.whatsappLinks.findIndex((w) => safeCompareHash(w.tokenHash, targetHash));
+  if (idx === -1) return null;
+  const rec = st.whatsappLinks[idx];
+  st.whatsappLinks.splice(idx, 1);
+  if (Number(rec.expiresAt || 0) <= now) {
+    saveState(st);
+    return null;
+  }
+  const conv = st.conversations.find((c) => c.conversationId === rec.conversationId);
+  if (!conv) {
+    saveState(st);
+    return null;
+  }
+  const nowIso = new Date().toISOString();
+  conv.channel = 'whatsapp';
+  conv.updatedAt = nowIso;
+  const sysMsg = {
+    _id: 'msg_' + Date.now() + '_' + crypto.randomBytes(2).toString('hex'),
+    conversationId: conv.conversationId,
+    sender: { name: 'System' },
+    senderType: 'system',
+    type: 'system',
+    source: 'system',
+    content: 'WhatsApp verified & connected to this conversation.',
+    read: true,
+    delivered: true,
+    deliveryStatus: 'delivered',
+    createdAt: nowIso
+  };
+  st.messages.push(sysMsg);
+  saveState(st);
+  return { conv, sysMsg };
+}
+
+function resolveConvByRef(ref) {
+  const st = loadState();
+  if (ref) {
+    const clean = String(ref).trim().toUpperCase();
+    return (
+      st.conversations.find(
+        (c) => deriveShortRef(c.conversationId) === clean || c.conversationId === ref
+      ) || null
+    );
+  }
+  const open = st.conversations.filter((c) => ['waiting', 'human_active', 'requested'].includes(c.status));
+  return open.length === 1 ? open[0] : null;
+}
+
+function markConversationHumanActive(cid) {
+  const st = loadState();
+  const conv = st.conversations.find((c) => c.conversationId === cid);
+  if (!conv) return null;
+  conv.status = 'human_active';
+  conv.handoverState = 'active';
+  conv.unreadCount = 0;
+  conv.updatedAt = new Date().toISOString();
+  saveState(st);
+  return conv;
+}
+
+function markMessagesReadBySide(cid, side) {
+  const st = loadState();
+  const now = new Date().toISOString();
+  let changed = 0;
+  st.messages.forEach((m) => {
+    if (m.conversationId !== cid) return;
+    if (side === 'visitor') {
+      if ((m.type === 'admin' || m.senderType === 'admin' || m.senderType === 'ai') && !m.read) {
+        m.read = true;
+        m.readAt = now;
+        m.deliveryStatus = 'read';
+        changed += 1;
+      }
+    } else if (side === 'admin') {
+      if (m.type !== 'admin' && m.senderType === 'visitor' && !m.read) {
+        m.read = true;
+        m.readAt = now;
+        m.deliveryStatus = 'read';
+        changed += 1;
+      }
+    }
+  });
+  if (side === 'admin') {
+    const conv = st.conversations.find((c) => c.conversationId === cid);
+    if (conv && conv.unreadCount !== 0) {
+      conv.unreadCount = 0;
+      changed += 1;
+    }
+  }
+  if (changed > 0) saveState(st);
+  return changed;
+}
+
+function setConversationUnread(cid, unreadCount = 1) {
+  const st = loadState();
+  const conv = st.conversations.find((c) => c.conversationId === cid);
+  if (conv) {
+    conv.unreadCount = Number(unreadCount);
+    conv.updatedAt = new Date().toISOString();
+    saveState(st);
+  }
+  return conv || null;
+}
+
+function pruneMessagesOlderThan(cutoffMs) {
+  const st = loadState();
+  const before = st.messages.length;
+  st.messages = st.messages.filter((m) => new Date(m.createdAt || 0).getTime() >= cutoffMs);
+  const deletedCount = before - st.messages.length;
+  if (deletedCount > 0) saveState(st);
+  return deletedCount;
+}
+
+function getAnalyticsSummary() {
+  const st = loadState();
+  const statusCounts = { ai_active: 0, waiting: 0, human_active: 0, resolved: 0, returned_to_ai: 0 };
+  const consentCounts = { full_history: 0, selected_or_summary: 0, declined: 0 };
+  const convGuestMap = {};
+
+  st.conversations.forEach((c) => {
+    if (statusCounts[c.status] !== undefined) statusCounts[c.status] += 1;
+    convGuestMap[c.conversationId] = c.guestId || c.conversationId;
+  });
+  st.handovers.forEach((h) => {
+    if (h.consentMode === 'full_history') consentCounts.full_history += 1;
+    else if (h.consentMode === 'selected_or_summary' || h.consentMode === 'summary_plus_latest') {
+      consentCounts.selected_or_summary += 1;
+    } else if (h.consentMode === 'declined') consentCounts.declined += 1;
+  });
+
+  const topicRules = [
+    { key: 'projects', label: 'Portfolio & Projects', rx: /\b(project|portfolio|built|demo|github|repo|code)\b/i },
+    { key: 'hiring', label: 'Hiring & Collaboration', rx: /\b(hire|work with|freelance|contract|job|role|collaborat|quote|pricing)\b/i },
+    { key: 'skills', label: 'Tech Stack & Skills', rx: /\b(skill|stack|react|node|mongo|sql|backend|frontend|api)\b/i },
+    { key: 'about', label: 'About GEEOOH / Background', rx: /\b(who|geeooh|ganiyu|background|lagos|origin)\b/i },
+    { key: 'handover', label: 'Direct Owner Request', rx: /\b(human|person|ganiyu|owner|call|email|whatsapp)\b/i }
+  ];
+
+  const topicBuckets = topicRules.map((r) => ({ ...r, visitors: new Set(), count: 0 }));
+  st.messages.forEach((m) => {
+    if (m.senderType !== 'visitor' && m.type !== 'visitor') return;
+    const txt = String(m.content || '');
+    if (!txt) return;
+    const visitorKey = convGuestMap[m.conversationId] || m.conversationId;
+    for (const b of topicBuckets) {
+      if (b.rx.test(txt)) {
+        b.count += 1;
+        b.visitors.add(visitorKey);
+      }
+    }
+  });
+
+  const kThreshold = 3;
+  const topics = topicBuckets
+    .filter((b) => b.visitors.size >= kThreshold)
+    .map((b) => ({ key: b.key, label: b.label, distinctVisitors: b.visitors.size, messageCount: b.count }));
+
+  return {
+    totalSessions: st.conversations.length,
+    privateAiSessions: st.conversations.filter((c) => c.status === 'ai_active' || c.status === 'returned_to_ai').length,
+    handoverTotal: st.handovers.length,
+    contactFormSubmissions: st.messages.filter((m) => m.source === 'contact').length,
+    statusCounts,
+    consentCounts,
+    kThreshold,
+    topics
   };
 }
 
@@ -395,6 +1168,7 @@ function sendMessage(body = {}, user = null) {
     st.conversations.push(conv);
   }
   conv.lastMessageText = msg.content || (msg.fileName ? `[File: ${msg.fileName}]` : '');
+  conv.lastMessageSender = msg.senderType;
   conv.lastMessageAt = now;
   conv.updatedAt = now;
   if (isAdminReply) {
@@ -467,26 +1241,45 @@ function markConversationUnread(cid) {
 
 function updateConversationStatus(cid, action) {
   const st = loadState();
-  const conv = st.conversations.find((c) => c.conversationId === cid);
-  if (!conv) return null;
+  let conv = st.conversations.find((c) => c.conversationId === cid);
   const now = new Date().toISOString();
+  if (!conv) {
+    conv = {
+      conversationId: cid,
+      guestId: 'legacy_' + cid,
+      channel: 'website',
+      status: 'ai_active',
+      handoverState: 'none',
+      consentMode: 'none',
+      visitorName: st.messages.find((m) => m.conversationId === cid && m.type !== 'admin')?.sender?.name || 'Website Visitor',
+      unreadCount: 0,
+      lastMessageText: '',
+      lastMessageSender: 'visitor',
+      lastMessageAt: now,
+      metadata: { shortRef: deriveShortRef(cid), hasHumanHandover: false, isContactForm: false },
+      createdAt: now,
+      updatedAt: now
+    };
+    st.conversations.push(conv);
+  }
   let notice = '';
   if (action === 'resolve') {
     conv.status = 'resolved';
     conv.handoverState = 'resolved';
-    notice = 'Conversation marked as resolved.';
+    notice = 'This conversation has been marked as resolved.';
   } else if (action === 'reopen') {
     conv.status = 'waiting';
     conv.handoverState = 'waiting';
-    notice = 'Conversation reopened.';
   } else if (action === 'return_to_ai') {
     conv.status = 'returned_to_ai';
-    conv.handoverState = 'returned_to_ai';
-    notice = 'Conversation returned to GEEOOH AI Assistant.';
+    conv.handoverState = 'none';
+    notice = 'GEEOOH Assistant (AI) is back to help with any other questions.';
   } else if (action === 'takeover') {
     conv.status = 'human_active';
-    conv.handoverState = 'human_active';
-    notice = 'Ganiyu Usman joined the chat.';
+    conv.handoverState = 'active';
+    notice = 'Ganiyu connected to chat.';
+  } else {
+    return null;
   }
   conv.updatedAt = now;
   let sysMsg = null;
@@ -494,16 +1287,20 @@ function updateConversationStatus(cid, action) {
     sysMsg = {
       _id: 'sys_' + Date.now() + '_' + crypto.randomBytes(2).toString('hex'),
       conversationId: cid,
+      sender: { name: 'System' },
       senderType: 'system',
       type: 'system',
       content: notice,
       source: 'system',
+      read: true,
+      delivered: true,
+      deliveryStatus: 'delivered',
       createdAt: now
     };
     st.messages.push(sysMsg);
   }
   saveState(st);
-  return { conversation: sanitizeConversationSummary(conv), systemMessage: sysMsg };
+  return { conversation: conv, systemMessage: sysMsg };
 }
 
 function deleteConversation(cid) {
@@ -570,6 +1367,30 @@ module.exports = {
   isMongoReady,
   loadState,
   saveState,
+  hashToken,
+  safeCompareHash,
+  deriveShortRef,
+  isConversationVisibleToAdmin,
+  bootstrapGuestSession,
+  verifyGuestAccess,
+  ensureWelcomeMessage,
+  getConversation,
+  getThreadMessages,
+  saveChatMessage,
+  createOrUpdateContactConversation,
+  initiateHandover,
+  submitHandoverConsent,
+  withdrawHandoverConsent,
+  recordChannelLogs,
+  findConversationIdByProviderMsgId,
+  createWhatsappLink,
+  consumeWhatsappLink,
+  resolveConvByRef,
+  markConversationHumanActive,
+  markMessagesReadBySide,
+  setConversationUnread,
+  pruneMessagesOlderThan,
+  getAnalyticsSummary,
   getMessages,
   getConversations,
   getConversationDetail,

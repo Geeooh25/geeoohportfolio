@@ -50,6 +50,27 @@ class PortfolioAPI {
     };
   }
 
+  async parseResponseJson(response) {
+    try {
+      const text = await response.text();
+      if (!text || !text.trim()) return {};
+      try {
+        return JSON.parse(text);
+      } catch (_) {
+        return {
+          success: false,
+          nonJson: true,
+          message:
+            response.status >= 500
+              ? 'Backend service is temporarily unavailable or waking up. Please try again in a moment.'
+              : `Unexpected server response (HTTP ${response.status}).`
+        };
+      }
+    } catch (_) {
+      return {};
+    }
+  }
+
   // Generic fetch with retry
   async fetchAPI(endpoint, options = {}, retryCount = 0) {
     const controller = new AbortController();
@@ -68,16 +89,24 @@ class PortfolioAPI {
 
       clearTimeout(timeoutId);
 
-      // Handle 401 - Unauthorized
+      const data = await this.parseResponseJson(response);
+
+      // Handle 401 - Preserve explicit server message for auth endpoints (e.g. bad credentials)
       if (response.status === 401) {
         this.user = null;
-        throw new Error('Session expired. Please sign in again.');
+        const ep = String(endpoint || '');
+        const isAuthAttempt =
+          ep.startsWith('/auth/login') || ep.startsWith('/auth/bootstrap') || ep.startsWith('/auth/register');
+        const err = new Error(
+          data.message || (isAuthAttempt ? 'Invalid admin email or password.' : 'Session expired. Please sign in again.')
+        );
+        err.status = 401;
+        err.data = data;
+        throw err;
       }
 
-      const data = await response.json();
-
       if (!response.ok) {
-        const err = new Error(data.message || 'Something went wrong');
+        const err = new Error(data.message || `Request failed (HTTP ${response.status})`);
         err.status = response.status;
         err.data = data;
         throw err;
@@ -87,7 +116,7 @@ class PortfolioAPI {
     } catch (error) {
       clearTimeout(timeoutId);
 
-      // Retry logic for network errors
+      // Retry logic for network/timeout errors
       if (error.name === 'AbortError' && retryCount < API_CONFIG.RETRY_ATTEMPTS) {
         return this.fetchAPI(endpoint, options, retryCount + 1);
       }
@@ -104,7 +133,7 @@ class PortfolioAPI {
         credentials: 'include',
         headers: { 'X-Requested-With': 'XMLHttpRequest' }
       });
-      const data = await response.json();
+      const data = await this.parseResponseJson(response);
       if (data && data.authenticated) {
         this.user = data.user || null;
       } else {
@@ -439,9 +468,9 @@ class PortfolioAPI {
       body: formData
     });
 
-    const data = await response.json();
+    const data = await this.parseResponseJson(response);
     if (!response.ok) {
-      throw new Error(data.message || 'Upload failed');
+      throw new Error(data.message || `Upload failed (HTTP ${response.status})`);
     }
     return data;
   }
@@ -486,6 +515,13 @@ class PortfolioAPI {
     });
   }
 
+  async resetAdminTheme(id = 'all') {
+    const endpoint = id && id !== 'all'
+      ? `/admin/themes/${encodeURIComponent(id)}/reset`
+      : '/admin/themes/reset';
+    return this.fetchAPI(endpoint, { method: 'POST' });
+  }
+
   // Settings
   async getAdminSettings() {
     return this.fetchAPI('/admin/settings');
@@ -495,6 +531,13 @@ class PortfolioAPI {
     return this.fetchAPI('/admin/settings', {
       method: 'PUT',
       body: JSON.stringify(settingsData)
+    });
+  }
+
+  async resetAdminSettings(section = 'all') {
+    return this.fetchAPI('/admin/settings/reset', {
+      method: 'POST',
+      body: JSON.stringify({ section })
     });
   }
 }

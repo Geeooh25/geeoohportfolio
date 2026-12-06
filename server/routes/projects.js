@@ -23,7 +23,6 @@ router.get('/', requireRole('admin', 'editor', 'viewer'), async (req, res) => {
     if (Project && typeof Project.find === 'function') {
       const mongoDocs = await Project.find({}).lean();
       const mergedBySlug = new Map();
-      for (const p of jsonProjects) mergedBySlug.set(String(p.slug || p._id), p);
       for (const raw of mongoDocs) {
         const slug = String(raw.slug || cmsStore.slugify(raw.title || raw._id));
         const rawStatus = typeof raw.status === 'string' ? raw.status.trim().toLowerCase() : '';
@@ -38,6 +37,7 @@ router.get('/', requireRole('admin', 'editor', 'viewer'), async (req, res) => {
           status
         });
       }
+      for (const p of jsonProjects) mergedBySlug.set(String(p.slug || p._id), p);
       return res.json({ success: true, projects: Array.from(mergedBySlug.values()) });
     }
   } catch (_) {}
@@ -83,8 +83,18 @@ router.put('/:id', requireRole('admin', 'editor'), (req, res) => {
   res.json({ success: true, project });
 });
 
-router.delete('/:id', requireRole('admin'), (req, res) => {
+router.delete('/:id', requireRole('admin'), async (req, res) => {
   const removed = cmsStore.deleteProject(req.params.id, req.user);
+  if (isMongoReady()) {
+    try {
+      const Project = require('../models/Project');
+      const target = String(req.params.id || '');
+      const query = /^[a-f0-9]{24}$/i.test(target)
+        ? { $or: [{ _id: target }, { slug: target }, ...(removed?.slug ? [{ slug: removed.slug }] : [])] }
+        : { $or: [{ slug: target }, ...(removed?.slug ? [{ slug: removed.slug }] : [])] };
+      if (Project) await Project.deleteMany(query);
+    } catch (_) {}
+  }
   if (!removed) {
     return res.status(404).json({ success: false, message: 'Project not found.' });
   }

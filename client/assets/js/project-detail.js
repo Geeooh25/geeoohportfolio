@@ -292,7 +292,7 @@
           <h2 class="pd-error-title">${safeHTML(title)}</h2>
           <p class="pd-error-message">${safeHTML(message)}</p>
           <div class="pd-error-actions">
-            <a href="/index.html?skipboot=true#projects" class="pd-btn pd-btn-primary">← Back to Projects</a>
+            <a href="/projects.html" class="pd-btn pd-btn-primary">← Back to Projects</a>
             ${showRetry ? '<button type="button" class="pd-btn pd-btn-outline" id="pdRetryBtn">🔄 Try Again</button>' : ''}
           </div>
         </div>
@@ -320,7 +320,7 @@
         </div>
         <div class="pd-hero-inner">
           <div class="pd-hero-text">
-            <a href="/index.html?skipboot=true#projects" class="pd-back">← Back to Projects</a>
+            <a href="/projects.html" class="pd-back">← Back to Projects</a>
             <div class="pd-category-badge">${safeHTML(p.category || 'Project')}</div>
             <div class="pd-tldr">
               <div class="pd-tldr-item"><span class="pd-tldr-icon">📅</span> ${safeHTML(tl.duration || 'Recent')}</div>
@@ -616,7 +616,7 @@
   }
 
   function renderShare(p) {
-    const shareTarget = `${window.location.origin}/project-detail.html?slug=${encodeURIComponent(p.slug)}`;
+    const shareTarget = `${window.location.origin}/projects/${encodeURIComponent(p.slug || p._id)}`;
     const url = encodeURIComponent(shareTarget);
     const title = encodeURIComponent(p.title + ' — Case Study by Ganiyu Usman');
     return `
@@ -674,7 +674,7 @@
                 const imgs = Array.isArray(rp.images) ? rp.images.filter((x) => x && safeUrl(x.url)) : [];
                 const rImg = imgs.length > 0 ? safeUrl((imgs.find((x) => x.isHero) || imgs[0]).url) : `/og-image/project/${encodeURIComponent(rp.slug)}.svg`;
                 return `
-                  <a href="/project-detail.html?slug=${encodeURIComponent(rp.slug)}" class="pd-related-card pd-reveal pd-reveal-delay-${Math.min(i + 2, 5)}">
+                  <a href="/projects/${encodeURIComponent(rp.slug || rp._id)}" class="pd-related-card pd-reveal pd-reveal-delay-${Math.min(i + 2, 5)}">
                     ${rImg ? `<img src="${safeHTML(rImg)}" alt="${safeHTML(rp.title)}" loading="lazy" decoding="async" />` : ''}
                     <div class="pd-related-body"><h5>${safeHTML(rp.title)}</h5><span>${safeHTML(rp.category || '')}</span></div>
                   </a>
@@ -695,7 +695,7 @@
       <section class="pd-next-project">
         <div class="pd-section-inner">
           <div class="pd-next-label">Next Project</div>
-          <a href="/project-detail.html?slug=${encodeURIComponent(next.slug)}" class="pd-next-title-link"><h3 class="pd-next-title">${safeHTML(next.title)} →</h3></a>
+          <a href="/projects/${encodeURIComponent(next.slug || next._id)}" class="pd-next-title-link"><h3 class="pd-next-title">${safeHTML(next.title)} →</h3></a>
         </div>
       </section>
     `;
@@ -751,7 +751,8 @@
           chatToggle.click();
           return;
         }
-        window.location.href = '/index.html?skipboot=true&openChat=1#contact';
+        if (typeof window.geeoohMarkInternalNav === 'function') window.geeoohMarkInternalNav();
+        window.location.href = '/?openChat=1#contact';
       });
     }
 
@@ -885,6 +886,46 @@
     });
   }
 
+  function setMetaTag(attr, key, val) {
+    let el = document.querySelector(`meta[${attr}="${key}"]`);
+    if (!el) {
+      el = document.createElement('meta');
+      el.setAttribute(attr, key);
+      document.head.appendChild(el);
+    }
+    el.setAttribute('content', val);
+  }
+
+  function syncDocumentMeta(project) {
+    const slug = project.slug || project._id || '';
+    const title = `${project.title} · Case Study · Ganiyu Usman`;
+    const desc = project.description || project.longDescription || 'Software engineering case study on GEEOOH Portfolio.';
+    const url = `${window.location.origin}/projects/${encodeURIComponent(slug)}`;
+    const imgs = Array.isArray(project.images) ? project.images.filter((i) => i && safeUrl(i.url)) : [];
+    const heroImg = imgs.length > 0 ? imgs.find((i) => i.isHero) || imgs[0] : null;
+    const rawCover = heroImg && !String(heroImg.url).includes('/og-image/')
+      ? heroImg.url
+      : `${window.location.origin}/assets/images/og-preview.jpg`;
+    const absImg = /^https?:\/\//i.test(rawCover) ? rawCover : `${window.location.origin}${rawCover.startsWith('/') ? rawCover : '/' + rawCover}`;
+    document.title = title;
+    setMetaTag('name', 'description', desc);
+    setMetaTag('property', 'og:url', url);
+    setMetaTag('property', 'og:title', title);
+    setMetaTag('property', 'og:description', desc);
+    setMetaTag('property', 'og:image', absImg);
+    setMetaTag('property', 'twitter:url', url);
+    setMetaTag('property', 'twitter:title', title);
+    setMetaTag('property', 'twitter:description', desc);
+    setMetaTag('property', 'twitter:image', absImg);
+    let canon = document.querySelector('link[rel="canonical"]');
+    if (!canon) {
+      canon = document.createElement('link');
+      canon.setAttribute('rel', 'canonical');
+      document.head.appendChild(canon);
+    }
+    canon.setAttribute('href', url);
+  }
+
   // ===== LOAD =====
   async function loadProject() {
     const slug = resolveSlug();
@@ -919,7 +960,7 @@
         throw err;
       }
 
-      document.title = data.project.title + ' · Case Study · Ganiyu Usman';
+      syncDocumentMeta(data.project);
       container.innerHTML = buildProjectHTML(data.project, data);
       ensureLightbox();
       setupToc(data.project);

@@ -14,6 +14,28 @@
   }
 
   async function loadAll() {
+    if (currentRole === 'viewer') {
+      try {
+        const projRes = await window.api.getProjects();
+        if (projRes?.success && Array.isArray(projRes.projects)) {
+          allProjects = projRes.projects;
+        }
+      } catch (_) {
+        allProjects = [];
+      }
+      renderProjectSelect();
+      const readOnlyNotice = '<div class="activity-empty ai-empty-compact">Viewers have read-only access. Sign in as Editor or Admin to view or manage Private AI Copilot workflows.</div>';
+      const instEl = document.getElementById('aiInstructionsList');
+      const gapEl = document.getElementById('aiIncompleteList');
+      const feedEl = document.getElementById('aiChatFeed');
+      const propEl = document.getElementById('aiProposalsList');
+      if (instEl) instEl.innerHTML = readOnlyNotice;
+      if (gapEl) gapEl.innerHTML = '<div class="activity-empty ai-empty-compact">Read-only mode.</div>';
+      if (feedEl) feedEl.innerHTML = readOnlyNotice;
+      if (propEl) propEl.innerHTML = '<div class="activity-empty">Private AI proposals require Editor or Admin permissions.</div>';
+      return;
+    }
+
     try {
       const [stateRes, projRes] = await Promise.all([
         window.api.getAdminAiState(),
@@ -148,13 +170,23 @@
     wrap.querySelectorAll('.js-del-rule').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-id');
-        if (!id || !window.confirm('Delete this persistent instruction?')) return;
+        if (!id) return;
+        const ok = await window.Admin.confirm({
+          title: 'Delete Persistent Rule',
+          message: 'Delete this persistent instruction?',
+          confirmLabel: 'Delete Rule',
+          dangerous: true
+        });
+        if (!ok) return;
+        window.Admin.setButtonBusy(btn, true);
         try {
           await window.api.deleteAdminAiInstruction(id);
           window.Admin.showToast('Rule removed', 'success');
           await loadAll();
         } catch (err) {
           window.Admin.showToast(err.message || 'Delete failed', 'error');
+        } finally {
+          window.Admin.setButtonBusy(btn, false);
         }
       });
     });
@@ -280,28 +312,38 @@
 
     wrap.querySelectorAll('.js-approve-prop').forEach((btn) => {
       btn.addEventListener('click', async () => {
+        window.Admin.setButtonBusy(btn, true, 'Applying...');
         try {
           const res = await window.api.approveAdminAiProposal(btn.getAttribute('data-id'));
           if (res?.success) {
             window.Admin.showToast(res.message || 'Proposal approved and applied!', 'success');
             await loadAll();
+          } else {
+            window.Admin.showToast(res?.message || 'Approval failed', 'error');
           }
         } catch (err) {
           window.Admin.showToast(err.message || 'Approval failed', 'error');
+        } finally {
+          window.Admin.setButtonBusy(btn, false);
         }
       });
     });
 
     wrap.querySelectorAll('.js-reject-prop').forEach((btn) => {
       btn.addEventListener('click', async () => {
+        window.Admin.setButtonBusy(btn, true, 'Rejecting...');
         try {
           const res = await window.api.rejectAdminAiProposal(btn.getAttribute('data-id'));
           if (res?.success) {
             window.Admin.showToast('Proposal rejected', 'info');
             await loadAll();
+          } else {
+            window.Admin.showToast(res?.message || 'Reject failed', 'error');
           }
         } catch (err) {
           window.Admin.showToast(err.message || 'Reject failed', 'error');
+        } finally {
+          window.Admin.setButtonBusy(btn, false);
         }
       });
     });
@@ -377,14 +419,23 @@
       }
     });
 
-    document.getElementById('clearHistoryBtn')?.addEventListener('click', async () => {
-      if (!window.confirm('Clear Private AI chat history? (Saved persistent instructions stay intact)')) return;
+    document.getElementById('clearHistoryBtn')?.addEventListener('click', async function () {
+      const ok = await window.Admin.confirm({
+        title: 'Clear AI Chat History',
+        message: 'Clear Private AI chat history? Saved persistent instructions will stay intact.',
+        confirmLabel: 'Clear Chat',
+        dangerous: true
+      });
+      if (!ok) return;
+      window.Admin.setButtonBusy(this, true, 'Clearing...');
       try {
         await window.api.clearAdminAiHistory();
         window.Admin.showToast('AI history cleared', 'info');
         await loadAll();
       } catch (err) {
         window.Admin.showToast(err.message || 'Clear failed', 'error');
+      } finally {
+        window.Admin.setButtonBusy(this, false);
       }
     });
   }

@@ -1237,6 +1237,7 @@
     } catch (_) {}
 
     socket = io(socketUrl, {
+      withCredentials: true,
       transports: isNetlifyProxy ? ['polling'] : ['polling', 'websocket'],
       upgrade: !isNetlifyProxy,
       reconnection: true,
@@ -1579,11 +1580,20 @@
 
     if (DOM.deleteConversationBtn) {
       DOM.deleteConversationBtn.addEventListener('click', async function () {
-        if (!activeConversationId || !confirm('Permanently delete this conversation and its messages?')) return;
+        if (!activeConversationId) return;
+        var ok = await Admin.confirm({
+          title: 'Delete Conversation',
+          message: 'Permanently delete this conversation and its messages?',
+          confirmLabel: 'Delete Conversation',
+          dangerous: true
+        });
+        if (!ok) return;
         var cid = activeConversationId;
-        try {
-          await apiMessagesRequest('/messages/conversations/' + encodeURIComponent(cid), { method: 'DELETE' });
-        } catch (e) {}
+        var res = await apiMessagesRequest('/messages/conversations/' + encodeURIComponent(cid), { method: 'DELETE' });
+        if (!res || res.success === false) {
+          Admin.showToast((res && res.message) || 'Failed to delete conversation', 'error');
+          return;
+        }
         delete conversations[cid];
         activeConversationId = null;
         if (DOM.chatActive) DOM.chatActive.style.display = 'none';
@@ -1743,7 +1753,7 @@
         }
       });
       if (res && res.success) Admin.showToast('Knowledge base updated', 'success');
-      else Admin.showToast('Failed to save knowledge base', 'error');
+      else Admin.showToast((res && res.message) || 'Failed to save knowledge base', 'error');
     });
   }
 
@@ -1813,10 +1823,10 @@
       rows;
 
     document.getElementById('syncGithubNowBtn').addEventListener('click', async function () {
-      this.disabled = true;
-      this.textContent = 'Syncing...';
+      Admin.setButtonBusy(this, true, 'Syncing...');
       var res = await Admin.request('/admin/github/sync', { method: 'POST' });
-      Admin.showToast(res && res.success ? 'GitHub synced (' + (res.snapshot?.repos?.length || 0) + ' repos)' : 'GitHub sync failed — kept last good snapshot', res && res.success ? 'success' : 'error');
+      Admin.setButtonBusy(this, false);
+      Admin.showToast(res && res.success ? 'GitHub synced (' + (res.snapshot?.repos?.length || 0) + ' repos)' : ((res && res.message) || 'GitHub sync failed — kept last good snapshot'), res && res.success ? 'success' : 'error');
       renderGitHubTab();
     });
 
@@ -1830,8 +1840,10 @@
           customDescription: row.querySelector('.repo-desc-in').value,
           adminNotes: row.querySelector('.repo-notes-in').value
         };
+        Admin.setButtonBusy(this, true, 'Saving...');
         var res = await Admin.request('/admin/github/repos/' + encodeURIComponent(name), { method: 'PATCH', body: payload });
-        Admin.showToast(res && res.success ? 'Saved ' + name : 'Failed to save repo override', res && res.success ? 'success' : 'error');
+        Admin.setButtonBusy(this, false);
+        Admin.showToast(res && res.success ? 'Saved ' + name : ((res && res.message) || 'Failed to save repo override'), res && res.success ? 'success' : 'error');
       });
     });
   }
@@ -1887,6 +1899,7 @@
     document.getElementById('saveAiConfigBtn').addEventListener('click', async function () {
       var selectedLangs = Array.from(DOM.aiConsoleBody.querySelectorAll('.cfg-lang-cb:checked')).map(function (cb) { return cb.value; });
       if (!selectedLangs.length) selectedLangs = ['auto', 'en'];
+      Admin.setButtonBusy(this, true, 'Saving...');
       var res = await Admin.request('/admin/ai-config', {
         method: 'PUT',
         body: {
@@ -1904,7 +1917,8 @@
           }
         }
       });
-      Admin.showToast(res && res.success ? 'AI settings saved' : 'Failed to save AI settings', res && res.success ? 'success' : 'error');
+      Admin.setButtonBusy(this, false);
+      Admin.showToast(res && res.success ? 'AI settings saved' : ((res && res.message) || 'Failed to save AI settings'), res && res.success ? 'success' : 'error');
     });
   }
 
@@ -2018,8 +2032,10 @@
 
     document.getElementById('pruneRetentionBtn').addEventListener('click', async function () {
       var days = parseInt(document.getElementById('retentionDaysIn').value, 10) || 90;
+      Admin.setButtonBusy(this, true, 'Pruning...');
       var res = await Admin.request('/admin/maintenance/prune', { method: 'POST', body: { retentionDays: days } });
-      Admin.showToast(res && res.success ? 'Retention updated (' + (res.deletedMessages || 0) + ' archived removed)' : 'Prune failed', res && res.success ? 'success' : 'error');
+      Admin.setButtonBusy(this, false);
+      Admin.showToast(res && res.success ? 'Retention updated (' + (res.deletedMessages || 0) + ' archived removed)' : ((res && res.message) || 'Prune failed'), res && res.success ? 'success' : 'error');
     });
   }
 

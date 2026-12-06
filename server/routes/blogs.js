@@ -22,7 +22,6 @@ async function getMergedAdminBlogs() {
     if (!Array.isArray(mongoDocs) || mongoDocs.length === 0) return jsonAll;
 
     const bySlug = new Map();
-    for (const b of jsonAll) bySlug.set(String(b.slug || b._id), b);
     mongoDocs.forEach((raw, idx) => {
       const norm = cmsStore.normalizeStoredBlog(raw, idx);
       if (!norm) return;
@@ -32,6 +31,7 @@ async function getMergedAdminBlogs() {
         commentsCount: comments.filter((c) => c && c.approved !== false).length
       });
     });
+    for (const b of jsonAll) bySlug.set(String(b.slug || b._id), b);
     return Array.from(bySlug.values()).sort(
       (a, b) => new Date(b.publishedAt || b.createdAt || 0).getTime() - new Date(a.publishedAt || a.createdAt || 0).getTime()
     );
@@ -144,8 +144,18 @@ router.patch('/:id/status', requireRole('admin', 'editor'), (req, res) => {
   res.json({ success: true, blog });
 });
 
-router.delete('/:id', requireRole('admin'), (req, res) => {
+router.delete('/:id', requireRole('admin'), async (req, res) => {
   const removed = cmsStore.deleteBlog(req.params.id, req.user);
+  if (isMongoReady()) {
+    try {
+      const Blog = require('../models/Blog');
+      const target = String(req.params.id || '');
+      const query = /^[a-f0-9]{24}$/i.test(target)
+        ? { $or: [{ _id: target }, { slug: target }, ...(removed?.slug ? [{ slug: removed.slug }] : [])] }
+        : { $or: [{ slug: target }, ...(removed?.slug ? [{ slug: removed.slug }] : [])] };
+      if (Blog) await Blog.deleteMany(query);
+    } catch (_) {}
+  }
   if (!removed) {
     return res.status(404).json({ success: false, message: 'Blog post not found.' });
   }

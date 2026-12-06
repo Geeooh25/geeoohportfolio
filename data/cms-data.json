@@ -126,7 +126,7 @@
       "stats": {
         "stars": 215,
         "forks": 44,
-        "views": 2
+        "views": 3
       },
       "links": {
         "live": "",
@@ -217,7 +217,7 @@
       "stats": {
         "stars": 0,
         "forks": 0,
-        "views": 6
+        "views": 7
       },
       "links": {
         "live": "https://alari.shop",
@@ -253,35 +253,6 @@
     }
   ],
   "blogs": [
-    {
-      "_id": "blog_realtime_handover",
-      "title": "Designing Privacy-First AI to Human Chat Handover",
-      "slug": "privacy-first-ai-human-handover",
-      "excerpt": "How I structured visitor consent, selective transcript sharing, and multi-channel WebSocket sync so visitors stay in control before speaking with a real human.",
-      "content": "## Why Consent Matters in Portfolio Chat\n\nMost portfolio widgets treat AI conversations as automatically owned by the site operator. In **GEEOOH**, I wanted visitors to explore freely in private first—and only share conversation history when *they* explicitly ask for human follow-up.\n\n## Three-Tier Context Architecture\n\n1. **Private AI Mode**: Visitor sessions remain isolated from the owner inbox until a handover request is submitted.\n2. **Consent Checkpoint**: Visitors choose between sharing full history, selecting specific messages or a custom summary, or sending a notification-only ping.\n3. **Live Two-Way Sync**: Once approved, Socket.IO joins both the visitor thread and admin console in real time, with optional Telegram and WhatsApp bridge alerts.\n\n> Software feels trustworthy when the interface respects the person using it before they even have to ask.",
-      "category": "architecture",
-      "tags": [
-        "Socket.IO",
-        "Privacy",
-        "Node.js",
-        "Real-Time"
-      ],
-      "coverImage": "/og-image/blog/privacy-first-ai-human-handover.svg",
-      "readTime": 3,
-      "author": {
-        "name": "Ganiyu Usman (GEEOOH)",
-        "avatar": "/assets/images/ganiyu usman.png",
-        "bio": "Full-Stack Software Engineer building scalable web applications and real-time systems in Lagos, Nigeria."
-      },
-      "status": "published",
-      "featured": true,
-      "views": 25,
-      "likes": 4,
-      "comments": [],
-      "publishedAt": "2026-11-28T13:29:39.223Z",
-      "createdAt": "2026-11-28T13:29:39.223Z",
-      "updatedAt": "2026-11-28T13:29:39.223Z"
-    },
     {
       "_id": "blog_details_feel",
       "title": "Why the 200ms Details Shape How Software Feels",
@@ -586,7 +557,7 @@
       "metaTitle": "Ganiyu Usman · Fullstack Developer Portfolio",
       "metaDescription": "Full-stack developer crafting fast, scalable web apps with premium digital experiences.",
       "keywords": "fullstack developer, react, node.js, portfolio, ganiyu usman, geeooh, geeooh25",
-      "canonicalBase": "https://geeooh.dev"
+      "canonicalBase": "https://geeoohdev.netlify.app"
     },
     "discoveryRing": {
       "enabled": true,
@@ -735,6 +706,16 @@
   ],
   "users": [],
   "activityLogs": [
+    {
+      "_id": "act_1796581538460_02163a",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "blog",
+      "resourceId": "blog_realtime_handover",
+      "summary": "Deleted blog post \"Designing Privacy-First AI to Human Chat Handover\"",
+      "createdAt": "2026-12-06T18:25:38.460Z"
+    },
     {
       "_id": "act_1796457230533_210f2a",
       "actorEmail": "ganiyuusman43@gmail.com",

@@ -881,7 +881,7 @@
 
       var linksHtml = '';
       if (sel.slug || sel._id) {
-        linksHtml += '<a class="id-archive-link" href="./project-detail.html?slug=' + encodeURIComponent(sel.slug || sel._id) + '">Inspect Case Study ↗</a>';
+        linksHtml += '<a class="id-archive-link" href="/projects/' + encodeURIComponent(sel.slug || sel._id) + '">Inspect Case Study ↗</a>';
       }
       if (sel.links && sel.links.live && sel.links.live !== '#') {
         linksHtml += '<a class="id-archive-link" href="' + escapeHtml(sel.links.live) + '" target="_blank" rel="noopener">Live ↗</a>';

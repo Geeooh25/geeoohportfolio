@@ -7,9 +7,16 @@
   let currentRole = 'admin';
 
   async function loadSkills() {
-    const res = await window.api.getAdminSkills();
-    allSkills = res?.success && Array.isArray(res.skills) ? res.skills : [];
-    renderGrid();
+    try {
+      const res = await window.api.getAdminSkills();
+      allSkills = res?.success && Array.isArray(res.skills) ? res.skills : [];
+      renderGrid();
+    } catch (err) {
+      allSkills = [];
+      const grid = document.getElementById('skillsGrid');
+      if (grid) grid.innerHTML = `<div class="activity-empty">${esc(err.message || 'Unable to load skills.')}</div>`;
+      window.Admin.showToast(err.message || 'Unable to load skills', 'error');
+    }
   }
 
   function renderGrid() {
@@ -97,6 +104,8 @@
         icon: document.getElementById('skillIcon').value.trim() || 'code',
         visible: document.getElementById('skillVisible').checked
       };
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      window.Admin.setButtonBusy(submitBtn, true, 'Saving...');
       try {
         const res = id ? await window.api.updateSkill(id, payload) : await window.api.createSkill(payload);
         if (res?.success) {
@@ -108,21 +117,35 @@
         }
       } catch (err) {
         window.Admin.showToast(err.message || 'Save failed', 'error');
+      } finally {
+        window.Admin.setButtonBusy(submitBtn, false);
       }
     });
 
-    document.getElementById('deleteSkillBtn')?.addEventListener('click', async () => {
+    document.getElementById('deleteSkillBtn')?.addEventListener('click', async function () {
       const id = document.getElementById('skillId').value.trim();
-      if (!id || !window.confirm('Delete this skill permanently?')) return;
+      if (!id) return;
+      const ok = await window.Admin.confirm({
+        title: 'Delete Skill',
+        message: 'Delete this skill permanently?',
+        confirmLabel: 'Delete Skill',
+        dangerous: true
+      });
+      if (!ok) return;
+      window.Admin.setButtonBusy(this, true, 'Deleting...');
       try {
         const res = await window.api.deleteSkill(id);
         if (res?.success) {
           window.Admin.showToast('Skill deleted', 'success');
           document.getElementById('skillModal')?.classList.remove('open');
           await loadSkills();
+        } else {
+          window.Admin.showToast(res?.message || 'Delete failed', 'error');
         }
       } catch (err) {
         window.Admin.showToast(err.message || 'Delete failed', 'error');
+      } finally {
+        window.Admin.setButtonBusy(this, false);
       }
     });
   }

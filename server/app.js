@@ -10,6 +10,7 @@ const cookieParser = require('cookie-parser');
 
 const cmsStore = require('./services/cmsStoreService');
 const shareCardService = require('./services/shareCardService');
+const adminAuthService = require('./services/adminAuthService');
 
 const app = express();
 app.set('trust proxy', 1);
@@ -21,26 +22,15 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' }
 }));
 
-const allowedOrigins = (process.env.CLIENT_URL || '')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
-
-const defaultOrigins = [
-  'http://localhost:5000',
-  'http://127.0.0.1:5000',
-  'http://localhost:3000',
-  'http://127.0.0.1:3000',
-  'http://127.0.0.1:5500',
-  'http://127.0.0.1:59606',
-  'https://geeoohdev.netlify.app'
-];
-
-app.use(cors({
-  origin: Array.from(new Set([...defaultOrigins, ...allowedOrigins])),
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Guest-Token', 'X-Guest-Id', 'X-Requested-With']
+app.use(cors((req, callback) => {
+  const origin = req.header('Origin');
+  const allowed = Boolean(origin && adminAuthService.isAllowedCorsOrigin(origin, req));
+  callback(null, {
+    origin: allowed ? origin : false,
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Guest-Token', 'X-Guest-Id', 'X-Requested-With']
+  });
 }));
 
 // ===== RATE LIMITING =====
@@ -167,7 +157,7 @@ app.get('/og-image/site.svg', (_req, res) => {
     title: s.seo?.metaTitle || `${s.heroSection?.title || 'Ganiyu Usman'} — ${s.heroSection?.subtitle || 'Fullstack Developer'}`,
     subtitle: s.heroSection?.description || s.siteDescription,
     tags: ['React & TypeScript', 'Node.js', 'Socket.IO', 'Full-Stack'],
-    metaLine: `${s.contactInfo?.location || 'Lagos, Nigeria'} · ${s.seo?.canonicalBase || 'https://geeooh.dev'}`,
+    metaLine: `${s.contactInfo?.location || 'Lagos, Nigeria'} · ${shareCardService.normalizeOrigin(s.seo?.canonicalBase).replace(/^https?:\/\//, '')}`,
     accent: s.accentColor || 'orange',
     palette: activeTheme?.tokens || null
   });
@@ -180,12 +170,13 @@ app.get('/og-image/project/:slug.svg', (req, res) => {
   const s = cmsStore.getSettings({ isAdmin: false });
   const activeTheme = cmsStore.getThemeByIdOrSlug(s.accentColor || 'orange');
   const p = cmsStore.getProjectBySlugOrId(req.params.slug, { includeDrafts: false });
+  const origin = shareCardService.normalizeOrigin(process.env.PUBLIC_SITE_URL || s.seo?.canonicalBase);
   const svg = shareCardService.renderShareCardSvg({
     eyebrow: p ? `PROJECT CASE STUDY · ${String(p.category || 'fullstack').toUpperCase()}` : 'GEEOOH PROJECT',
     title: p ? p.title : 'Portfolio Project Case Study',
     subtitle: p ? (p.purpose || p.description) : 'Full-stack engineering case study by Ganiyu Usman (GEEOOH).',
     tags: p ? (p.technologies || []).slice(0, 4) : ['Full-Stack', 'Architecture'],
-    metaLine: p?.timeline ? `${p.timeline} · Ganiyu Usman` : 'geeooh.dev/projects',
+    metaLine: p?.timeline ? `${p.timeline} · Ganiyu Usman` : `${origin.replace(/^https?:\/\//, '')}/projects`,
     accent: s.accentColor || 'orange',
     palette: activeTheme?.tokens || null
   });
@@ -198,12 +189,13 @@ app.get('/og-image/blog/:slug.svg', (req, res) => {
   const s = cmsStore.getSettings({ isAdmin: false });
   const activeTheme = cmsStore.getThemeByIdOrSlug(s.accentColor || 'orange');
   const b = cmsStore.getBlogBySlugOrId(req.params.slug, { includeDrafts: false });
+  const origin = shareCardService.normalizeOrigin(process.env.PUBLIC_SITE_URL || s.seo?.canonicalBase);
   const svg = shareCardService.renderShareCardSvg({
     eyebrow: b ? `ENGINEERING JOURNAL · ${String(b.category || 'article').toUpperCase()}` : 'GEEOOH JOURNAL',
     title: b ? b.title : 'GEEOOH Engineering Blog',
     subtitle: b ? b.excerpt : 'Thoughts on full-stack architecture, real-time systems, and craft.',
     tags: b ? (b.tags || []).slice(0, 4) : ['Engineering', 'Architecture'],
-    metaLine: b ? `${b.readTime || 2} min read · ${b.likes || 0} likes` : 'geeooh.dev/blog',
+    metaLine: b ? `${b.readTime || 2} min read · ${b.likes || 0} likes` : `${origin.replace(/^https?:\/\//, '')}/blog`,
     accent: s.accentColor || 'orange',
     palette: activeTheme?.tokens || null
   });
@@ -256,11 +248,13 @@ function servePublicHtml(req, res, candidates, meta) {
   const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000');
   const origin = `${proto}://${host}`;
-  const fullUrl = `${origin}${req.originalUrl || req.url}`;
+  const cleanPath = (req.path || '/').replace(/\/+$/, '') || '/';
+  const fullUrl = `${origin}${cleanPath}${req.query && req.query.slug ? `?slug=${encodeURIComponent(String(req.query.slug))}` : ''}`;
   const fullImg = meta.image.startsWith('http')
     ? meta.image
     : `${origin}${meta.image.startsWith('/') ? meta.image : '/' + meta.image}`;
   const html = shareCardService.injectHtmlMeta(rawHtml, {
+    origin,
     title: meta.title,
     description: meta.description,
     url: fullUrl,
@@ -276,8 +270,9 @@ app.get(['/admin', '/admin/', '/admin/login', '/admin/login.html', '/pages/admin
   sendHtmlCandidates(res, ['pages/admin/login.html', 'admin/login.html']);
 });
 
-app.get(['/messages.html', '/pages/admin/messages.html'], (_req, res) => {
-  sendHtmlCandidates(res, ['admin/messages.html', 'pages/admin/messages.html']);
+app.get(['/messages.html', '/pages/admin/messages.html'], (req, res) => {
+  const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+  return res.redirect(301, `/admin/messages.html${qs}`);
 });
 
 const ADMIN_PAGES = [
@@ -295,7 +290,11 @@ const ADMIN_PAGES = [
 ];
 
 ADMIN_PAGES.forEach((slug) => {
-  app.get([`/admin/${slug}`, `/admin/${slug}.html`], (_req, res) => {
+  app.get(`/admin/${slug}`, (req, res) => {
+    const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
+    return res.redirect(`/admin/${slug}.html${qs}`);
+  });
+  app.get(`/admin/${slug}.html`, (_req, res) => {
     sendHtmlCandidates(res, [`admin/${slug}.html`, `pages/admin/${slug}.html`]);
   });
 });

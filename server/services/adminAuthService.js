@@ -213,24 +213,37 @@ function extractAdminFromRequest(req) {
   if (authHeader.startsWith('Bearer ')) {
     const token = authHeader.slice(7).trim();
     const decoded = verifySessionToken(token);
-    if (decoded) return { user: decoded, via: 'bearer' };
+    if (decoded) return { user: decoded, via: 'bearer', role: decoded.role || 'admin' };
   }
   const cookies = parseCookies(req);
   if (cookies[SESSION_COOKIE_NAME]) {
     const decoded = verifySessionToken(cookies[SESSION_COOKIE_NAME]);
-    if (decoded) return { user: decoded, via: 'cookie' };
+    if (decoded) return { user: decoded, via: 'cookie', role: decoded.role || 'admin' };
   }
   return null;
 }
 
 function getAllowedFrontendOrigins() {
+  let settingsCanonical = '';
+  try {
+    const cmsStore = require('./cmsStoreService');
+    settingsCanonical = cmsStore.getSettings({ isAdmin: false })?.seo?.canonicalBase || '';
+  } catch (_) {}
+
   const raw = [
     'https://geeoohdev.netlify.app',
+    'https://www.geeoohdev.netlify.app',
+    'https://geeoohportfolio-j34k.onrender.com',
     'https://geeooh.dev',
     'https://www.geeooh.dev',
+    settingsCanonical,
     process.env.CLIENT_URL,
     process.env.PUBLIC_SITE_URL,
-    process.env.APP_URL
+    process.env.APP_URL,
+    process.env.RENDER_EXTERNAL_URL,
+    process.env.URL,
+    process.env.DEPLOY_PRIME_URL,
+    process.env.NETLIFY_URL
   ]
     .filter(Boolean)
     .join(',');
@@ -241,35 +254,51 @@ function getAllowedFrontendOrigins() {
     .map((s) => s.trim())
     .filter(Boolean)
     .forEach((entry) => {
+      const normalized = /^https?:\/\//i.test(entry) ? entry : `https://${entry}`;
       try {
-        set.add(new URL(entry).origin.toLowerCase());
+        set.add(new URL(normalized).origin.toLowerCase());
       } catch (_) {}
     });
   return set;
 }
 
+function normalizeHostValue(hostStr) {
+  return String(hostStr || '')
+    .trim()
+    .toLowerCase()
+    .replace(/:(80|443)$/, '');
+}
+
 function isTrustedOriginUrl(rawUrl, req) {
-  if (!rawUrl) return false;
+  if (!rawUrl || rawUrl === 'null') return false;
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
     const originLower = parsed.origin.toLowerCase();
-    const originHost = parsed.host.toLowerCase();
+    const originHost = normalizeHostValue(parsed.host);
     const originHostname = parsed.hostname.toLowerCase();
 
     const rawHostHeaders = [
-      req.headers?.['x-forwarded-host'],
-      req.headers?.host
+      req?.headers?.['x-forwarded-host'],
+      req?.headers?.['x-original-host'],
+      req?.headers?.host
     ]
       .filter(Boolean)
       .join(',');
     const reqHosts = rawHostHeaders
       .split(',')
-      .map((h) => h.trim().toLowerCase())
+      .map(normalizeHostValue)
       .filter(Boolean);
     if (reqHosts.includes(originHost)) return true;
 
-    if (originHostname === 'localhost' || originHostname === '127.0.0.1') {
+    if (originHostname === 'localhost' || originHostname === '127.0.0.1' || originHostname === '[::1]') {
+      return true;
+    }
+
+    if (/^https:\/\/[a-z0-9-]+--geeoohdev\.netlify\.app$/i.test(originLower)) {
+      return true;
+    }
+    if (/^https:\/\/geeoohportfolio(?:-[a-z0-9]+)?\.onrender\.com$/i.test(originLower)) {
       return true;
     }
 
@@ -277,6 +306,11 @@ function isTrustedOriginUrl(rawUrl, req) {
     if (allowedOrigins.has(originLower)) return true;
   } catch (_) {}
   return false;
+}
+
+function isAllowedCorsOrigin(origin, req) {
+  if (!origin) return false;
+  return isTrustedOriginUrl(origin, req);
 }
 
 function isSameOriginMutation(req) {
@@ -290,15 +324,27 @@ function isSameOriginMutation(req) {
     return true;
   }
   // Same-origin XHR/fetch without cross-site CSRF
-  return Boolean(req.headers['x-requested-with']);
+  return Boolean(req.headers?.['x-requested-with']);
 }
 
 function isSecureProxyRequest(req) {
-  const proto = String(req.headers?.['x-forwarded-proto'] || req.protocol || 'http')
+  const proto = String(req?.headers?.['x-forwarded-proto'] || req?.protocol || 'http')
     .split(',')[0]
     .trim()
     .toLowerCase();
-  return proto === 'https' || Boolean(req.secure);
+  const sslHeader = String(req?.headers?.['x-forwarded-ssl'] || '').trim().toLowerCase();
+  return proto === 'https' || sslHeader === 'on' || Boolean(req?.secure);
+}
+
+function appendSetCookieHeader(res, cookieStr) {
+  const existing = typeof res.getHeader === 'function' ? res.getHeader('Set-Cookie') : undefined;
+  if (!existing) {
+    res.setHeader('Set-Cookie', cookieStr);
+    return;
+  }
+  const list = Array.isArray(existing) ? existing.slice() : [String(existing)];
+  list.push(cookieStr);
+  res.setHeader('Set-Cookie', list);
 }
 
 function setAdminSessionCookie(req, res, token, opts = {}) {
@@ -318,7 +364,7 @@ function setAdminSessionCookie(req, res, token, opts = {}) {
   } else {
     attrs.push('SameSite=Lax');
   }
-  res.setHeader('Set-Cookie', attrs.join('; '));
+  appendSetCookieHeader(res, attrs.join('; '));
 }
 
 function clearAdminSessionCookie(req, res) {
@@ -334,7 +380,7 @@ function clearAdminSessionCookie(req, res) {
   } else {
     attrs.push('SameSite=Lax');
   }
-  res.setHeader('Set-Cookie', attrs.join('; '));
+  appendSetCookieHeader(res, attrs.join('; '));
 }
 
 function requireAdminAuth(req, res, next) {
@@ -389,7 +435,11 @@ module.exports = {
   signSessionToken,
   verifySessionToken,
   extractAdminFromRequest,
+  getAllowedFrontendOrigins,
+  isTrustedOriginUrl,
+  isAllowedCorsOrigin,
   isSameOriginMutation,
+  appendSetCookieHeader,
   setAdminSessionCookie,
   clearAdminSessionCookie,
   requireAdminAuth,

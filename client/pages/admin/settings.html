@@ -44,6 +44,9 @@
       </div>
       <div class="top-bar-actions">
         <button class="theme-toggle-admin" id="themeToggleDesk"><span class="material-symbols-outlined light-icon">light_mode</span><span class="material-symbols-outlined dark-icon">dark_mode</span></button>
+        <button type="button" class="btn-admin-secondary" id="resetAllSettingsBtn" data-requires-role="admin">
+          <span class="material-symbols-outlined">restart_alt</span><span>Reset Defaults</span>
+        </button>
         <button type="button" class="btn-admin-primary" id="saveAllSettingsBtn" data-requires-role="admin">
           <span class="material-symbols-outlined">save</span><span>Save Settings</span>
         </button>
@@ -108,7 +111,7 @@
           </div>
           <div class="settings-grid">
             <div class="form-group"><label>SEO Meta Title</label><input type="text" id="setSeoTitle" /></div>
-            <div class="form-group"><label>Canonical Base URL</label><input type="url" id="setSeoBase" placeholder="https://geeooh.dev" /></div>
+            <div class="form-group"><label>Canonical Base URL</label><input type="url" id="setSeoBase" placeholder="https://geeoohdev.netlify.app" /></div>
             <div class="form-group span-full"><label>SEO Meta Description</label><textarea id="setSeoDesc" rows="2"></textarea></div>
             <div class="form-group span-full"><label>Keywords (comma-separated)</label><input type="text" id="setSeoKeywords" /></div>
           </div>
@@ -134,6 +137,11 @@
             <div class="form-group span-full"><label>Maintenance Banner Message</label><input type="text" id="setMaintenanceMsg" /></div>
           </div>
         </section>
+        <div class="section-reset-row">
+          <button type="button" class="btn-admin-secondary btn-admin-sm js-reset-settings-section" data-section="general" data-requires-role="admin">
+            <span class="material-symbols-outlined">restart_alt</span><span>Reset Site &amp; Theme Defaults</span>
+          </button>
+        </div>
       </div>
 
       <!-- TAB 2: HERO & ABOUT -->
@@ -156,7 +164,7 @@
               <label>Profile Image URL</label>
               <div class="upload-inline-row">
                 <input type="text" id="setHeroImage" class="form-input-grow" placeholder="/assets/images/..." />
-                <label class="upload-btn media-upload-label">
+                <label class="upload-btn media-upload-label" data-requires-role="editor">
                   <span class="material-symbols-outlined">upload</span><span>Upload</span>
                   <input type="file" id="heroImageUpload" class="is-hidden" accept="image/*" />
                 </label>
@@ -181,6 +189,11 @@
             <div class="form-group"><label>Signature Line</label><input type="text" id="setAboutSig" /></div>
           </div>
         </section>
+        <div class="section-reset-row">
+          <button type="button" class="btn-admin-secondary btn-admin-sm js-reset-settings-section" data-section="hero" data-requires-role="admin">
+            <span class="material-symbols-outlined">restart_alt</span><span>Reset Hero &amp; About Defaults</span>
+          </button>
+        </div>
       </div>
 
       <!-- TAB 3: NEWSLETTER & CONTACT -->
@@ -222,6 +235,11 @@
             <div class="form-group"><label>Twitter / X URL</label><input type="url" id="setSocialTwitter" /></div>
           </div>
         </section>
+        <div class="section-reset-row">
+          <button type="button" class="btn-admin-secondary btn-admin-sm js-reset-settings-section" data-section="contact" data-requires-role="admin">
+            <span class="material-symbols-outlined">restart_alt</span><span>Reset Newsletter &amp; Contact Defaults</span>
+          </button>
+        </div>
       </div>
     </form>
 
@@ -302,11 +320,27 @@
     <!-- TAB 6: AUDIT LOG -->
     <div class="settings-panel is-hidden" data-panel="audit">
       <section class="settings-section">
-        <div class="settings-section-header">
-          <span class="material-symbols-outlined settings-section-icon">history</span>
-          <div>
-            <h2>CMS &amp; AI Activity Audit Log</h2>
-            <p>Latest 50 authenticated admin actions, AI approvals, and content mutations.</p>
+        <div class="settings-section-header has-action">
+          <div class="settings-section-header-title">
+            <span class="material-symbols-outlined settings-section-icon">history</span>
+            <div>
+              <h2>CMS &amp; AI Activity Audit Log</h2>
+              <p>Latest 50 authenticated admin actions, resets, AI approvals, and content mutations.</p>
+            </div>
+          </div>
+          <div class="audit-toolbar">
+            <select id="auditActionFilter" class="filter-select" aria-label="Filter audit actions">
+              <option value="all">All Actions</option>
+              <option value="create">Created</option>
+              <option value="update">Updated</option>
+              <option value="delete">Deleted</option>
+              <option value="reset">Reset to Default</option>
+              <option value="upload">Uploads</option>
+              <option value="ai">AI Actions</option>
+            </select>
+            <button type="button" class="btn-admin-secondary btn-admin-sm" id="refreshAuditBtn">
+              <span class="material-symbols-outlined">refresh</span><span>Refresh</span>
+            </button>
           </div>
         </div>
         <div id="auditLogList" class="modal-stack">

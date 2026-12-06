@@ -136,7 +136,7 @@
         </button>
       </form>
 
-     <a href="/" class="back-link">← Back to Portfolio</a>
+      <a href="/" class="back-link">← Back to Portfolio</a>
     </div>
     <div class="login-footer">
       © 2026 Ganiyu Usman · Admin Panel
@@ -144,6 +144,7 @@
   </div>
 
   <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/nav-intent.js"></script>
   <script src="/assets/js/theme.js"></script>
   <script>
     let isBootstrapMode = false;
@@ -187,7 +188,7 @@
     (async function initAuthState() {
       const me = await api.getMe();
       if (me && me.authenticated) {
-        window.location.href = '/pages/admin/dashboard.html';
+        window.location.href = '/admin/dashboard.html';
         return;
       }
       if (me && me.needsBootstrap) {
@@ -230,7 +231,7 @@
           : await api.login(email, password, rememberMe);
 
         if (result.success) {
-          window.location.href = '/pages/admin/dashboard.html';
+          window.location.href = '/admin/dashboard.html';
         } else {
           throw new Error(result.message || 'Authentication failed');
         }

@@ -22,12 +22,19 @@
   }
 
   async function loadProjects() {
-    const res = await window.api.getProjects();
-    allProjects = res?.success && Array.isArray(res.projects) ? res.projects : [];
-    renderTable();
+    try {
+      const res = await window.api.getProjects();
+      allProjects = res?.success && Array.isArray(res.projects) ? res.projects : [];
+      renderTable();
+    } catch (err) {
+      allProjects = [];
+      const tbody = document.getElementById('projectsTableBody');
+      if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="activity-empty">${esc(err.message || 'Unable to load projects.')}</td></tr>`;
+      window.Admin.showToast(err.message || 'Unable to load projects', 'error');
+    }
   }
 
-  async function moveProject(id, direction) {
+  async function moveProject(id, direction, triggerBtn) {
     const idx = allProjects.findIndex((p) => p._id === id);
     if (idx < 0) return;
     const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
@@ -36,12 +43,19 @@
     const tmp = orderedIds[idx];
     orderedIds[idx] = orderedIds[swapIdx];
     orderedIds[swapIdx] = tmp;
-    const res = await window.api.reorderProjects(orderedIds);
-    if (res?.success) {
-      window.Admin.showToast('Project order updated', 'success');
-      await loadProjects();
-    } else {
-      window.Admin.showToast(res?.message || 'Reorder failed', 'error');
+    window.Admin.setButtonBusy(triggerBtn, true);
+    try {
+      const res = await window.api.reorderProjects(orderedIds);
+      if (res?.success) {
+        window.Admin.showToast('Project order updated', 'success');
+        await loadProjects();
+      } else {
+        window.Admin.showToast(res?.message || 'Reorder failed', 'error');
+      }
+    } catch (err) {
+      window.Admin.showToast(err.message || 'Reorder failed', 'error');
+    } finally {
+      window.Admin.setButtonBusy(triggerBtn, false);
     }
   }
 
@@ -86,7 +100,7 @@
             <td>${compBadge}</td>
             <td>
               <div class="table-actions-wrap">
-                <a href="/project-detail.html?slug=${encodeURIComponent(p.slug)}" target="_blank" class="btn-admin-sm" title="Preview live page">View</a>
+                <a href="/projects/${encodeURIComponent(p.slug || p._id)}" target="_blank" rel="noopener noreferrer" class="btn-admin-sm" title="Preview live page">View</a>
                 <a href="./assistant.html?project=${encodeURIComponent(p._id)}" class="btn-admin-sm" title="Ask AI to interview &amp; fill missing fields">AI Fill</a>
                 ${
                   currentRole !== 'viewer'
@@ -120,12 +134,19 @@
         const p = allProjects.find((x) => x._id === btn.getAttribute('data-id'));
         if (!p) return;
         const nextStatus = p.status === 'published' ? 'draft' : 'published';
-        const res = await window.api.updateProject(p._id, { status: nextStatus });
-        if (res?.success) {
-          window.Admin.showToast(`Project marked ${nextStatus}`, 'success');
-          await loadProjects();
-        } else {
-          window.Admin.showToast(res?.message || 'Status update failed', 'error');
+        window.Admin.setButtonBusy(btn, true, '...');
+        try {
+          const res = await window.api.updateProject(p._id, { status: nextStatus });
+          if (res?.success) {
+            window.Admin.showToast(`Project marked ${nextStatus}`, 'success');
+            await loadProjects();
+          } else {
+            window.Admin.showToast(res?.message || 'Status update failed', 'error');
+          }
+        } catch (err) {
+          window.Admin.showToast(err.message || 'Status update failed', 'error');
+        } finally {
+          window.Admin.setButtonBusy(btn, false);
         }
       });
     });
@@ -134,17 +155,26 @@
       btn.addEventListener('click', async () => {
         const p = allProjects.find((x) => x._id === btn.getAttribute('data-id'));
         if (!p) return;
-        const res = await window.api.updateProject(p._id, { featured: !p.featured });
-        if (res?.success) {
-          window.Admin.showToast(p.featured ? 'Removed from Featured' : 'Marked as Featured', 'success');
-          await loadProjects();
+        window.Admin.setButtonBusy(btn, true);
+        try {
+          const res = await window.api.updateProject(p._id, { featured: !p.featured });
+          if (res?.success) {
+            window.Admin.showToast(p.featured ? 'Removed from Featured' : 'Marked as Featured', 'success');
+            await loadProjects();
+          } else {
+            window.Admin.showToast(res?.message || 'Update failed', 'error');
+          }
+        } catch (err) {
+          window.Admin.showToast(err.message || 'Featured toggle failed', 'error');
+        } finally {
+          window.Admin.setButtonBusy(btn, false);
         }
       });
     });
 
     tbody.querySelectorAll('.js-move-proj').forEach((btn) => {
       btn.addEventListener('click', () => {
-        moveProject(btn.getAttribute('data-id'), btn.getAttribute('data-dir'));
+        moveProject(btn.getAttribute('data-id'), btn.getAttribute('data-dir'), btn);
       });
     });
   }
@@ -341,26 +371,48 @@
         images
       };
 
-      const res = id ? await window.api.updateProject(id, payload) : await window.api.createProject(payload);
-      if (res?.success) {
-        window.Admin.showToast(id ? 'Project updated!' : 'Project created!', 'success');
-        closeModal();
-        await loadProjects();
-      } else {
-        window.Admin.showToast(res?.message || 'Save failed', 'error');
+      const submitBtn = e.target.querySelector('button[type="submit"]');
+      window.Admin.setButtonBusy(submitBtn, true, 'Saving...');
+      try {
+        const res = id ? await window.api.updateProject(id, payload) : await window.api.createProject(payload);
+        if (res?.success) {
+          window.Admin.showToast(id ? 'Project updated!' : 'Project created!', 'success');
+          closeModal();
+          await loadProjects();
+        } else {
+          window.Admin.showToast(res?.message || 'Save failed', 'error');
+        }
+      } catch (err) {
+        window.Admin.showToast(err.message || 'Save failed', 'error');
+      } finally {
+        window.Admin.setButtonBusy(submitBtn, false);
       }
     });
 
-    document.getElementById('deleteProjectModalBtn')?.addEventListener('click', async () => {
+    document.getElementById('deleteProjectModalBtn')?.addEventListener('click', async function () {
       const id = document.getElementById('projId').value.trim();
-      if (!id || !window.confirm('Delete this project permanently?')) return;
-      const res = await window.api.deleteProject(id);
-      if (res?.success) {
-        window.Admin.showToast('Project deleted', 'success');
-        closeModal();
-        await loadProjects();
-      } else {
-        window.Admin.showToast(res?.message || 'Delete failed', 'error');
+      if (!id) return;
+      const ok = await window.Admin.confirm({
+        title: 'Delete Project',
+        message: 'Delete this project permanently?',
+        confirmLabel: 'Delete Project',
+        dangerous: true
+      });
+      if (!ok) return;
+      window.Admin.setButtonBusy(this, true, 'Deleting...');
+      try {
+        const res = await window.api.deleteProject(id);
+        if (res?.success) {
+          window.Admin.showToast('Project deleted', 'success');
+          closeModal();
+          await loadProjects();
+        } else {
+          window.Admin.showToast(res?.message || 'Delete failed', 'error');
+        }
+      } catch (err) {
+        window.Admin.showToast(err.message || 'Delete failed', 'error');
+      } finally {
+        window.Admin.setButtonBusy(this, false);
       }
     });
 
@@ -375,22 +427,30 @@
         sel.innerHTML = repos.length
           ? repos.map((r) => `<option value="${esc(r.name)}">${esc(r.name)} (${esc(r.classification || 'project')})</option>`).join('')
           : '<option value="">No repositories cached yet</option>';
-      } catch (_) {
+      } catch (err) {
         sel.innerHTML = '<option value="">Could not load GitHub snapshot</option>';
+        window.Admin.showToast(err.message || 'Could not load GitHub snapshot', 'error');
       }
     });
     document.getElementById('closeGithubImportModal')?.addEventListener('click', () => ghModal?.classList.remove('open'));
     document.getElementById('cancelGithubImportBtn')?.addEventListener('click', () => ghModal?.classList.remove('open'));
-    document.getElementById('confirmGithubImportBtn')?.addEventListener('click', async () => {
+    document.getElementById('confirmGithubImportBtn')?.addEventListener('click', async function () {
       const repoName = document.getElementById('githubRepoSelect')?.value;
       if (!repoName) return;
-      const res = await window.api.importGithubProject(repoName);
-      if (res?.success) {
-        window.Admin.showToast('Imported GitHub repository as draft!', 'success');
-        ghModal?.classList.remove('open');
-        await loadProjects();
-      } else {
-        window.Admin.showToast(res?.message || 'Import failed', 'error');
+      window.Admin.setButtonBusy(this, true, 'Importing...');
+      try {
+        const res = await window.api.importGithubProject(repoName);
+        if (res?.success) {
+          window.Admin.showToast('Imported GitHub repository as draft!', 'success');
+          ghModal?.classList.remove('open');
+          await loadProjects();
+        } else {
+          window.Admin.showToast(res?.message || 'Import failed', 'error');
+        }
+      } catch (err) {
+        window.Admin.showToast(err.message || 'Import failed', 'error');
+      } finally {
+        window.Admin.setButtonBusy(this, false);
       }
     });
   }

@@ -165,9 +165,11 @@
             '<button type="button" class="btn-icon-action js-dup-theme" data-id="' + esc(t._id) + '" title="Duplicate Theme"' + (isAdmin ? '' : ' disabled') + '>' +
               '<span class="material-symbols-outlined">content_copy</span>' +
             '</button>' +
-            (!t.isBuiltIn && !t.isDefault
-              ? '<button type="button" class="btn-icon-action danger js-del-theme" data-id="' + esc(t._id) + '" title="Delete Custom Theme"' + (isAdmin ? '' : ' disabled') + '><span class="material-symbols-outlined">delete</span></button>'
-              : ''
+            (t.isBuiltIn
+              ? '<button type="button" class="btn-icon-action js-reset-theme" data-id="' + esc(t._id) + '" title="Reset Preset to Default"' + (isAdmin ? '' : ' disabled') + '><span class="material-symbols-outlined">restart_alt</span></button>'
+              : (!t.isDefault
+                  ? '<button type="button" class="btn-icon-action danger js-del-theme" data-id="' + esc(t._id) + '" title="Delete Custom Theme"' + (isAdmin ? '' : ' disabled') + '><span class="material-symbols-outlined">delete</span></button>'
+                  : '')
             ) +
           '</div>' +
         '</article>'
@@ -178,20 +180,25 @@
   async function loadThemes() {
     var grid = document.getElementById('themesGrid');
     if (grid) grid.innerHTML = '<div class="activity-empty span-full">Loading themes...</div>';
-    var res = await window.api.getAdminThemes();
-    if (res && res.success) {
-      themes = res.themes || [];
-      defaultAccent = res.defaultAccent || 'orange';
-      defaultThemeMode = res.defaultThemeMode || 'dark';
-      if (!themes.some(function (t) { return t.slug === previewSlug; })) {
-        previewSlug = defaultAccent;
+    try {
+      var res = await window.api.getAdminThemes();
+      if (res && res.success) {
+        themes = res.themes || [];
+        defaultAccent = res.defaultAccent || 'orange';
+        defaultThemeMode = res.defaultThemeMode || 'dark';
+        if (!themes.some(function (t) { return t.slug === previewSlug; })) {
+          previewSlug = defaultAccent;
+        }
+        syncGlobalThemeRegistry();
+        updateSummaryBar();
+        renderThemesGrid();
+        updatePreviewStage();
+      } else if (grid) {
+        grid.innerHTML = '<div class="activity-empty span-full">' + esc((res && res.message) || 'Could not load themes.') + '</div>';
       }
-      syncGlobalThemeRegistry();
-      updateSummaryBar();
-      renderThemesGrid();
-      updatePreviewStage();
-    } else if (grid) {
-      grid.innerHTML = '<div class="activity-empty span-full">Could not load themes.</div>';
+    } catch (err) {
+      if (grid) grid.innerHTML = '<div class="activity-empty span-full">' + esc(err.message || 'Could not load themes.') + '</div>';
+      window.Admin.showToast(err.message || 'Could not load themes', 'error');
     }
   }
 
@@ -274,33 +281,89 @@
     if (modal) modal.classList.remove('open');
   }
 
-  async function activateThemeById(idOrSlug) {
-    var res = await window.api.activateAdminTheme(idOrSlug);
-    if (res && res.success) {
-      defaultAccent = res.theme ? res.theme.slug : idOrSlug;
-      localStorage.setItem('portfolio_server_accent', defaultAccent);
-      localStorage.removeItem('portfolio_accent_user_set');
-      if (typeof window.setAccent === 'function') {
-        window.setAccent(defaultAccent, false);
+  async function activateThemeById(idOrSlug, triggerBtn) {
+    window.Admin.setButtonBusy(triggerBtn, true, 'Activating...');
+    try {
+      var res = await window.api.activateAdminTheme(idOrSlug);
+      if (res && res.success) {
+        defaultAccent = res.theme ? res.theme.slug : idOrSlug;
+        localStorage.setItem('portfolio_server_accent', defaultAccent);
+        localStorage.removeItem('portfolio_accent_user_set');
+        if (typeof window.setAccent === 'function') {
+          window.setAccent(defaultAccent, false);
+        }
+        window.Admin.showToast('Site theme activated: ' + ((res.theme && res.theme.name) || defaultAccent), 'success');
+        await loadThemes();
+      } else {
+        window.Admin.showToast((res && res.message) || 'Could not activate theme', 'error');
       }
-      window.Admin.showToast('Site theme activated: ' + ((res.theme && res.theme.name) || defaultAccent), 'success');
-      await loadThemes();
-    } else {
-      window.Admin.showToast((res && res.message) || 'Could not activate theme', 'error');
+    } catch (err) {
+      window.Admin.showToast(err.message || 'Could not activate theme', 'error');
+    } finally {
+      window.Admin.setButtonBusy(triggerBtn, false);
     }
   }
 
-  async function deleteThemeById(id) {
+  async function resetThemeDefaults(idOrSlug, triggerBtn) {
+    var isAll = !idOrSlug || idOrSlug === 'all';
+    var target = !isAll ? themes.find(function (t) { return t._id === idOrSlug || t.slug === idOrSlug; }) : null;
+    var ok = await window.Admin.confirm({
+      title: isAll ? 'Reset All Default Themes' : 'Reset Theme Preset',
+      message: isAll
+        ? 'Restore all built-in theme presets, visitor mode (dark), and default orange accent?'
+        : 'Reset "' + (target ? target.name : idOrSlug) + '" back to its built-in default colors?',
+      confirmLabel: 'Reset to Default',
+      dangerous: true
+    });
+    if (!ok) return;
+
+    window.Admin.setButtonBusy(triggerBtn, true);
+    try {
+      var res = await window.api.resetAdminTheme(isAll ? 'all' : idOrSlug);
+      if (res && res.success) {
+        await loadThemes();
+        if (isAll || defaultAccent === (target && target.slug)) {
+          localStorage.setItem('portfolio_server_accent', defaultAccent);
+          localStorage.removeItem('portfolio_accent_user_set');
+          if (typeof window.setAccent === 'function') window.setAccent(defaultAccent, false);
+          if (isAll && typeof window.setTheme === 'function') window.setTheme(defaultThemeMode, false);
+        }
+        window.Admin.showToast(res.message || 'Theme defaults restored', 'success');
+      } else {
+        window.Admin.showToast((res && res.message) || 'Could not reset theme', 'error');
+      }
+    } catch (err) {
+      window.Admin.showToast(err.message || 'Could not reset theme', 'error');
+    } finally {
+      window.Admin.setButtonBusy(triggerBtn, false);
+    }
+  }
+
+  async function deleteThemeById(id, triggerBtn) {
     var target = themes.find(function (t) { return t._id === id; });
     var label = target ? target.name : 'this custom theme';
-    if (!window.confirm('Delete "' + label + '" permanently?')) return;
-    var res = await window.api.deleteAdminTheme(id);
-    if (res && res.success) {
-      window.Admin.showToast('Theme deleted.', 'success');
-      closeModal();
-      await loadThemes();
-    } else {
-      window.Admin.showToast((res && res.message) || 'Could not delete theme', 'error');
+    var ok = await window.Admin.confirm({
+      title: 'Delete Custom Theme',
+      message: 'Delete "' + label + '" permanently?',
+      confirmLabel: 'Delete Theme',
+      dangerous: true
+    });
+    if (!ok) return;
+
+    window.Admin.setButtonBusy(triggerBtn, true);
+    try {
+      var res = await window.api.deleteAdminTheme(id);
+      if (res && res.success) {
+        window.Admin.showToast('Theme deleted.', 'success');
+        closeModal();
+        await loadThemes();
+      } else {
+        window.Admin.showToast((res && res.message) || 'Could not delete theme', 'error');
+      }
+    } catch (err) {
+      window.Admin.showToast(err.message || 'Could not delete theme', 'error');
+    } finally {
+      window.Admin.setButtonBusy(triggerBtn, false);
     }
   }
 
@@ -352,11 +415,14 @@
       });
     }
 
+    var resetAllBtn = document.getElementById('resetAllThemesBtn');
+    if (resetAllBtn) resetAllBtn.addEventListener('click', function () { resetThemeDefaults('all', this); });
+
     var activatePrevBtn = document.getElementById('activatePreviewedBtn');
     if (activatePrevBtn) {
       activatePrevBtn.addEventListener('click', function () {
         var t = themes.find(function (x) { return x.slug === previewSlug; });
-        if (t && !t.isDefault) activateThemeById(t._id);
+        if (t && !t.isDefault) activateThemeById(t._id, this);
       });
     }
 
@@ -364,12 +430,21 @@
     if (modeSel) {
       modeSel.addEventListener('change', async function () {
         var nextMode = modeSel.value === 'light' ? 'light' : 'dark';
-        var res = await window.api.updateSettings({ defaultTheme: nextMode });
-        if (res && res.success) {
-          defaultThemeMode = nextMode;
-          window.Admin.showToast('Default visitor mode set to ' + nextMode + '.', 'success');
-        } else {
-          window.Admin.showToast((res && res.message) || 'Failed to update default mode', 'error');
+        modeSel.disabled = true;
+        try {
+          var res = await window.api.updateSettings({ defaultTheme: nextMode });
+          if (res && res.success) {
+            defaultThemeMode = nextMode;
+            window.Admin.showToast('Default visitor mode set to ' + nextMode + '.', 'success');
+          } else {
+            modeSel.value = defaultThemeMode;
+            window.Admin.showToast((res && res.message) || 'Failed to update default mode', 'error');
+          }
+        } catch (err) {
+          modeSel.value = defaultThemeMode;
+          window.Admin.showToast(err.message || 'Failed to update default mode', 'error');
+        } finally {
+          modeSel.disabled = false;
         }
       });
     }
@@ -388,7 +463,7 @@
 
       var act = e.target.closest('.js-activate-theme');
       if (act) {
-        activateThemeById(act.getAttribute('data-id'));
+        activateThemeById(act.getAttribute('data-id'), act);
         return;
       }
 
@@ -406,15 +481,21 @@
         return;
       }
 
+      var rst = e.target.closest('.js-reset-theme');
+      if (rst) {
+        resetThemeDefaults(rst.getAttribute('data-id'), rst);
+        return;
+      }
+
       var del = e.target.closest('.js-del-theme');
       if (del) {
-        deleteThemeById(del.getAttribute('data-id'));
+        deleteThemeById(del.getAttribute('data-id'), del);
       }
     });
 
     document.getElementById('deleteThemeModalBtn').addEventListener('click', function () {
       var id = document.getElementById('themeEditId').value;
-      if (id) deleteThemeById(id);
+      if (id) deleteThemeById(id, this);
     });
 
     document.getElementById('themeForm').addEventListener('submit', async function (e) {
@@ -435,24 +516,32 @@
         isDefault: document.getElementById('themeMakeDefault').checked
       };
 
-      var res = editId
-        ? await window.api.updateAdminTheme(editId, payload)
-        : await window.api.createAdminTheme(payload);
+      var submitBtn = e.target.querySelector('button[type="submit"]');
+      window.Admin.setButtonBusy(submitBtn, true, 'Saving...');
+      try {
+        var res = editId
+          ? await window.api.updateAdminTheme(editId, payload)
+          : await window.api.createAdminTheme(payload);
 
-      if (res && res.success) {
-        window.Admin.showToast(editId ? 'Theme updated.' : 'Custom theme created.', 'success');
-        closeModal();
-        previewSlug = res.theme ? res.theme.slug : previewSlug;
-        await loadThemes();
-        if (payload.isDefault && res.theme) {
-          localStorage.setItem('portfolio_server_accent', res.theme.slug);
-          localStorage.removeItem('portfolio_accent_user_set');
-          if (typeof window.setAccent === 'function') {
-            window.setAccent(res.theme.slug, false);
+        if (res && res.success) {
+          window.Admin.showToast(editId ? 'Theme updated.' : 'Custom theme created.', 'success');
+          closeModal();
+          previewSlug = res.theme ? res.theme.slug : previewSlug;
+          await loadThemes();
+          if (payload.isDefault && res.theme) {
+            localStorage.setItem('portfolio_server_accent', res.theme.slug);
+            localStorage.removeItem('portfolio_accent_user_set');
+            if (typeof window.setAccent === 'function') {
+              window.setAccent(res.theme.slug, false);
+            }
           }
+        } else {
+          window.Admin.showToast((res && res.message) || 'Could not save theme', 'error');
         }
-      } else {
-        window.Admin.showToast((res && res.message) || 'Could not save theme', 'error');
+      } catch (err) {
+        window.Admin.showToast(err.message || 'Could not save theme', 'error');
+      } finally {
+        window.Admin.setButtonBusy(submitBtn, false);
       }
     });
   }
