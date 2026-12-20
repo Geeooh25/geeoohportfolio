@@ -1,6 +1,5 @@
 [build]
-  command = "npm run build"
-  publish = "dist"
+  publish = "client"
 
 [build.processing.html]
   pretty_urls = false
