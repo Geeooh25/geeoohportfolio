@@ -59,7 +59,7 @@
           headers: { 'X-Requested-With': 'XMLHttpRequest' }
         });
       } catch (_) {}
-      window.location.href = '/pages/admin/login.html';
+      window.location.href = '/pages/admin/login';
     },
 
     escapeHTML: function (str) {
@@ -237,6 +237,21 @@
           if (cancelBtn && dangerous) cancelBtn.focus();
           else if (okBtn) okBtn.focus();
         }, 25);
+      });
+    },
+
+    bindDirtyModal: function (modalEl, onRequestClose) {
+      if (!modalEl || typeof onRequestClose !== 'function' || modalEl.dataset.dirtyModalBound === '1') return;
+      modalEl.dataset.dirtyModalBound = '1';
+      modalEl.addEventListener('click', function (e) {
+        if (e.target === modalEl) onRequestClose();
+      });
+      document.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape' && (modalEl.classList.contains('open') || modalEl.classList.contains('active'))) {
+          if (document.querySelector('.admin-dialog-overlay')) return;
+          e.preventDefault();
+          onRequestClose();
+        }
       });
     }
   };

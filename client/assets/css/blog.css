@@ -1047,18 +1047,18 @@
 }
 
 /* ── Inline Code ── */
-.post-content code {
+.post-content :not(pre) > code {
   background: var(--bg-tertiary);
   padding: 2px 8px;
   border-radius: 5px;
-  font-size: 0.9rem;
+  font-size: 0.9em;
   font-family: 'JetBrains Mono', 'Fira Code', monospace;
-  color: var(--accent-primary) !important;
+  color: var(--accent-primary);
 }
 
 /* ── Code Blocks (Dark Background for readability) ── */
-.post-content pre {
-  background: #0d1117 !important;
+.post-content pre:not(.blk-code-pre) {
+  background: #0d1117;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md, 14px);
   padding: 1.5rem;
@@ -1067,29 +1067,31 @@
   position: relative;
 }
 
-.post-content pre code {
-  background: transparent !important;
-  color: #e6edf3 !important;
+.post-content pre:not(.blk-code-pre) code {
+  background: transparent;
+  color: #e6edf3;
   padding: 0;
   font-size: 0.9rem;
   line-height: 1.7;
 }
 
-/* ── Blockquotes (The Fix) ── */
+/* ── Blockquotes (1px Hairline Border) ── */
 .post-content blockquote {
-  border-left: 4px solid var(--accent-primary) !important;
-  padding: 1.5rem !important;
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 26%, var(--border-color)) !important;
+  padding: 1.5rem 1.75rem !important;
   margin: 2rem 0 !important;
   font-family: 'Fraunces', Georgia, serif;
   font-style: italic;
   font-size: 1.15rem;
-  background: var(--accent-soft) !important; 
-  color: var(--text-secondary) !important; 
-  border-radius: 0 var(--radius-sm, 8px) var(--radius-sm, 8px) 0;
+  background: var(--accent-soft) !important;
+  color: var(--text-primary) !important;
+  border-radius: var(--radius-md, 14px);
 }
 
+html[data-theme="dark"] .post-content blockquote,
+html.dark-theme .post-content blockquote,
 body.dark-theme .post-content blockquote {
-  background: color-mix(in srgb, var(--accent-primary) 15%, transparent) !important;
+  background: color-mix(in srgb, var(--accent-primary) 12%, transparent) !important;
   color: var(--text-primary) !important;
 }
 
@@ -1517,35 +1519,37 @@ body.dark-theme .post-content blockquote {
   border-color: var(--accent-primary) !important;
 }
 
-/* 8. Blockquote (Keeps the theme border but respects the theme color) */
+/* 8. Blockquote (1px hairline border + theme tint) */
 .post-content blockquote {
-  background: var(--accent-soft) !important; /* keep the faint tint */
-  border-left: 4px solid var(--accent-primary) !important;
+  background: var(--accent-soft) !important;
+  border: 1px solid color-mix(in srgb, var(--accent-primary) 26%, var(--border-color)) !important;
   color: var(--text-primary) !important;
-  padding: 1.5rem !important;
+  padding: 1.5rem 1.75rem !important;
   margin: 2rem 0 !important;
   font-family: 'Fraunces', Georgia, serif !important;
   font-style: italic !important;
   font-size: 1.15rem !important;
-  border-radius: 0 8px 8px 0 !important;
+  border-radius: var(--radius-md, 14px) !important;
 }
 
+html[data-theme="dark"] .post-content blockquote,
+html.dark-theme .post-content blockquote,
 body.dark-theme .post-content blockquote {
-  background: color-mix(in srgb, var(--accent-primary) 15%, transparent) !important;
+  background: color-mix(in srgb, var(--accent-primary) 12%, transparent) !important;
 }
 
-/* 9. Code Blocks (Force white text for readability in both themes) */
-.post-content pre {
-  background: #1e1e24 !important;
-  border: 1px solid #334155 !important;
-  border-radius: 8px !important;
-  padding: 1.5rem !important;
+/* 9. Legacy Code Blocks (Structured .blk-code-pre styles live in blog-detail.css) */
+.post-content pre:not(.blk-code-pre) {
+  background: #0d1117 !important;
+  border: 1px solid #30363d !important;
+  border-radius: 12px !important;
+  padding: 1.25rem 1.5rem !important;
   overflow-x: auto !important;
   margin: 1.5rem 0 !important;
 }
 
-.post-content pre code {
-  color: #f8fafc !important;
+.post-content pre:not(.blk-code-pre) code {
+  color: #e6edf3 !important;
   background: transparent !important;
   font-family: 'JetBrains Mono', 'Fira Code', monospace !important;
   font-size: 0.9rem !important;
@@ -1554,7 +1558,7 @@ body.dark-theme .post-content blockquote {
 }
 
 /* 10. Inline Code */
-.post-content code {
+.post-content :not(pre) > code {
   color: var(--accent-primary) !important;
 }
 

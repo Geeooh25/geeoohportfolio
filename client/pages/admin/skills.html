@@ -4,20 +4,83 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Skills · GEEOOH Admin</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="/assets/images/geeooh-symbol.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Sora:wght@600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
   <script>
     (function () {
-      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme');
+      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme') || localStorage.getItem('portfolio_server_theme');
       if (theme !== 'dark' && theme !== 'light') {
         theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
       }
-      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || 'orange';
+      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || localStorage.getItem('portfolio_server_accent') || 'orange';
+      accent = String(accent).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '') || 'orange';
       if (accent === 'green') accent = 'emerald';
-      document.documentElement.setAttribute('data-theme', theme);
-      document.documentElement.setAttribute('data-accent', accent);
-      document.documentElement.classList.remove('dark-theme', 'light-theme');
-      document.documentElement.classList.add(theme + '-theme', 'accent-' + accent);
+      var root = document.documentElement;
+      root.setAttribute('data-theme', theme);
+      root.setAttribute('data-accent', accent);
+      root.style.colorScheme = theme;
+      root.classList.remove('dark-theme', 'light-theme');
+      root.classList.add(theme + '-theme', 'accent-' + accent);
+
+      var cachedThemes = [];
+      try {
+        var rawCache = localStorage.getItem('portfolio_themes_cache_v1');
+        if (rawCache) {
+          var parsed = JSON.parse(rawCache);
+          if (Array.isArray(parsed)) cachedThemes = parsed;
+        }
+      } catch (_) {}
+      try {
+        var rawSnap = localStorage.getItem('portfolio_active_theme_snapshot_v1');
+        if (rawSnap) {
+          var snap = JSON.parse(rawSnap);
+          if (snap && snap.slug && snap.tokens) {
+            var sSlug = String(snap.slug).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '');
+            if (!cachedThemes.some(function(x) { return x && String(x.slug || '').toLowerCase().trim() === sSlug; })) cachedThemes.push(snap);
+          }
+        }
+      } catch (_) {}
+
+      for (var j = 0; j < cachedThemes.length; j++) {
+        var t = cachedThemes[j];
+        if (!t || String(t.slug || '').toLowerCase().trim() !== accent || !t.tokens) continue;
+        var p = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.primary || '').trim()) ? String(t.tokens.primary).trim().toUpperCase() : '';
+        if (p) {
+          var sec = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.secondary || '').trim()) ? String(t.tokens.secondary).trim().toUpperCase() : p;
+          var hov = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.hover || '').trim()) ? String(t.tokens.hover).trim().toUpperCase() : p;
+          var n = parseInt(p.slice(1), 16);
+          var rgb = ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255);
+          var css = 'html[data-accent="' + accent + '"], body.accent-' + accent + ' { --accent-primary:' + p + ';--accent-secondary:' + sec + ';--accent-hover:' + hov + ';--accent-soft:rgba(' + rgb + ',0.14);--accent-border:rgba(' + rgb + ',0.34);--gradient-primary:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%);--shadow-glow:0 0 25px rgba(' + rgb + ',0.32);--admin-accent:' + p + ';--admin-accent-hover:' + hov + ';--admin-accent-light:' + sec + ';--admin-accent-soft:rgba(' + rgb + ',0.14);--admin-accent-glow:rgba(' + rgb + ',0.32);--chat-accent:' + p + ';--chat-accent-gradient:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%); }';
+          var dBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkBg || '').trim()) ? String(t.tokens.darkBg).trim().toUpperCase() : '';
+          var dSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkSurface || '').trim()) ? String(t.tokens.darkSurface).trim().toUpperCase() : '';
+          if (dBg || dSf) css += '\nhtml[data-theme="dark"][data-accent="' + accent + '"], body.dark-theme.accent-' + accent + ' {' + (dBg ? '--bg-primary:' + dBg + ';--admin-bg:' + dBg + ';' : '') + (dSf ? '--bg-secondary:' + dSf + ';--bg-card:' + dSf + ';--admin-card:' + dSf + ';--admin-surface:' + dSf + ';' : '') + '}';
+          var lBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightBg || '').trim()) ? String(t.tokens.lightBg).trim().toUpperCase() : '';
+          var lSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightSurface || '').trim()) ? String(t.tokens.lightSurface).trim().toUpperCase() : '';
+          if (lBg || lSf) css += '\nhtml[data-theme="light"][data-accent="' + accent + '"], body.light-theme.accent-' + accent + ' {' + (lBg ? '--bg-primary:' + lBg + ';--admin-bg:' + lBg + ';' : '') + (lSf ? '--bg-secondary:' + lSf + ';--bg-card:' + lSf + ';--admin-card:' + lSf + ';--admin-surface:' + lSf + ';' : '') + '}';
+          var st = document.createElement('style');
+          st.id = 'geeoohDynamicThemeCss';
+          st.textContent = css;
+          (document.head || root).appendChild(st);
+        }
+        break;
+      }
+
+      function syncBodyClass() {
+        if (!document.body) return false;
+        document.body.classList.remove('dark-theme', 'light-theme');
+        document.body.classList.add(theme + '-theme', 'accent-' + accent);
+        return true;
+      }
+      if (!syncBodyClass() && typeof MutationObserver !== 'undefined') {
+        var obs = new MutationObserver(function() {
+          if (syncBodyClass()) obs.disconnect();
+        });
+        obs.observe(root, { childList: true });
+      }
     })();
   </script>
   <link rel="stylesheet" href="/assets/css/theme.css" />
@@ -28,7 +91,7 @@
   <button class="menu-overlay-admin" id="menuOverlay" aria-hidden="true"></button>
 
   <aside class="admin-sidebar" id="sidebar">
-    <div class="sidebar-header"><a href="./dashboard.html" class="sidebar-logo-link"><span class="logo-icon">G</span><div class="logo-text-group"><span class="logo-text">GEEOOH</span><span class="logo-subtext">Admin</span></div></a></div>
+    <div class="sidebar-header"><a href="/pages/admin/dashboard" class="sidebar-logo-link"><span class="logo-icon geeooh-symbol" aria-hidden="true"></span><span class="logo-text">GEEOOH</span></a></div>
     <nav class="sidebar-nav"></nav>
     <div class="sidebar-footer">
       <div class="user-info"><div class="user-avatar" id="userAvatar">G</div><div class="user-details"><div class="user-name" id="userName">Ganiyu Usman</div><div class="user-role" id="userRole">Admin</div></div></div>
@@ -64,17 +127,20 @@
   </main>
 
   <div class="modal-overlay" id="skillModal">
-    <div class="modal-premium modal-sm">
+    <div class="modal-premium modal-md" role="dialog" aria-modal="true" aria-labelledby="skillModalTitle">
       <div class="modal-header">
         <h2 id="skillModalTitle">Add Skill</h2>
-        <button type="button" class="modal-close" id="closeSkillModal"><span class="material-symbols-outlined">close</span></button>
+        <button type="button" class="modal-close" id="closeSkillModal" aria-label="Close modal"><span class="material-symbols-outlined">close</span></button>
       </div>
       <form id="skillForm">
         <input type="hidden" id="skillId" />
-        <div class="form-group"><label>Skill Name *</label><input type="text" id="skillName" required placeholder="e.g. TypeScript" /></div>
+        <div class="form-group">
+          <label for="skillName">Skill Name *</label>
+          <input type="text" id="skillName" required placeholder="e.g. TypeScript" />
+        </div>
         <div class="form-row-split admin-form-grid-2">
           <div class="form-group">
-            <label>Category</label>
+            <label for="skillCategory">Category</label>
             <select id="skillCategory">
               <option value="frontend">Frontend</option>
               <option value="backend">Backend</option>
@@ -84,9 +150,41 @@
               <option value="other">Other</option>
             </select>
           </div>
-          <div class="form-group"><label>Level (%)</label><input type="number" id="skillLevel" min="1" max="100" value="85" required /></div>
+          <div class="form-group">
+            <label for="skillLevel">Proficiency Level (%)</label>
+            <input type="number" id="skillLevel" min="1" max="100" value="85" required />
+          </div>
         </div>
-        <div class="form-group"><label>Material Icon Name</label><input type="text" id="skillIcon" value="code" placeholder="code, terminal, database, hub..." /></div>
+
+        <div class="form-group">
+          <div class="blog-field-row-head">
+            <label for="skillIcon">Material Symbol Icon</label>
+            <button type="button" class="btn-admin-sm" id="resetSkillIconBtn">Reset to default</button>
+          </div>
+
+          <div class="icon-picker-selected-bar">
+            <div class="icon-picker-preview-tile" aria-hidden="true">
+              <span class="material-symbols-outlined" id="skillIconPreviewGlyph">code</span>
+            </div>
+            <div class="icon-picker-selected-meta">
+              <div class="icon-picker-selected-title" id="skillIconTitleLabel">Code</div>
+              <div class="icon-picker-selected-id">Identifier: <code id="skillIconCodeLabel">code</code></div>
+            </div>
+            <input type="text" id="skillIcon" class="icon-picker-manual-input" value="code" placeholder="code" aria-label="Material icon identifier" />
+          </div>
+
+          <div class="icon-picker-panel" id="skillIconPickerPanel">
+            <div class="icon-picker-toolbar">
+              <div class="icon-picker-search-wrap">
+                <span class="material-symbols-outlined">search</span>
+                <input type="search" id="skillIconSearch" placeholder="Search icons (e.g. database, api, cloud, react, lock)..." autocomplete="off" />
+              </div>
+              <div class="icon-picker-cats" id="skillIconCats" role="tablist" aria-label="Icon categories"></div>
+            </div>
+            <div class="icon-picker-grid" id="skillIconGrid" role="listbox" aria-label="Material Symbols icons"></div>
+          </div>
+        </div>
+
         <div class="form-group">
           <label class="checkbox-label">
             <input type="checkbox" id="skillVisible" checked /> <span>Visible on public portfolio</span>
@@ -106,6 +204,7 @@
   <script src="/assets/js/theme.js"></script>
   <script src="/assets/js/admin.js"></script>
   <script src="/assets/js/admin-shell.js"></script>
+  <script src="/assets/js/material-icons-catalog.js"></script>
   <script src="/assets/js/admin-skills.js"></script>
 </body>
 </html>

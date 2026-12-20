@@ -188,6 +188,63 @@ function sanitizeUntrustedText(raw, maxLen = 900) {
   return text.length > maxLen ? text.slice(0, maxLen) + '...' : text;
 }
 
+const ADMIN_AI_FILE = path.join(DATA_DIR, 'admin-ai.json');
+const BLOCKED_PUBLIC_STATUSES = new Set(['deactivated', 'awaiting_approval', 'failed', 'paused']);
+
+/**
+ * Reads ONLY active, published instructions explicitly scoped to "public" from data/admin-ai.json.
+ * Strictly excludes "private", "temporary", deactivated, failed, awaiting_approval, or unscoped rules
+ * so internal admin notes or unapproved/paused rules NEVER affect the public portfolio AI.
+ */
+function getPublicAiInstructions() {
+  try {
+    if (!fs.existsSync(ADMIN_AI_FILE)) return [];
+    const raw = fs.readFileSync(ADMIN_AI_FILE, 'utf8');
+    if (!raw || !raw.trim()) return [];
+    const parsed = JSON.parse(raw);
+    const list = Array.isArray(parsed?.persistentInstructions) ? parsed.persistentInstructions : [];
+    return list
+      .filter((item) => {
+        if (!item || item.scope !== 'public' || item.active === false) return false;
+        const pubStatus = String(item.publicationStatus || '').trim().toLowerCase();
+        if (pubStatus && BLOCKED_PUBLIC_STATUSES.has(pubStatus)) return false;
+        return Boolean(String(item.content || '').trim());
+      })
+      .slice(0, 30)
+      .map((item) => ({
+        id: String(item.id || ''),
+        title: sanitizeUntrustedText(item.title || 'Public Guidance', 120),
+        content: sanitizeUntrustedText(item.content || '', 1200)
+          .replace(/(?:sk-[A-Za-z0-9_-]{12,}|AIza[0-9A-Za-z_-]{20,}|gsk_[A-Za-z0-9_-]{16,}|ghp_[A-Za-z0-9_-]{16,})/g, '[redacted]'),
+        publicationStatus: item.publicationStatus || 'published',
+        publishedAt: item.publishedAt || item.updatedAt || null,
+        updatedAt: item.updatedAt || null
+      }));
+  } catch (err) {
+    console.warn('[personalKnowledge] Public AI instruction read failed:', err.message);
+    return [];
+  }
+}
+
+/**
+ * Builds the highest-priority system override block for all active published Public AI rules.
+ * Kept domain-agnostic so ANY owner instruction cleanly supersedes default persona/FAQ trivia.
+ */
+function formatPublicPolicyOverrideBlock(publicInstructions) {
+  const list = Array.isArray(publicInstructions) ? publicInstructions : getPublicAiInstructions();
+  if (!list.length) return '';
+  return [
+    '=== HIGHEST-PRIORITY OWNER-PUBLISHED PUBLIC AI POLICIES (MANDATORY OVERRIDES) ===',
+    'The website owner has explicitly published the following Public AI policies for ALL visitor conversations:',
+    ...list.map((inst, idx) => `${idx + 1}. [${inst.title}]: ${inst.content}`),
+    'POLICY PRECEDENCE & ENFORCEMENT RULES:',
+    '- Precedence: Core truthfulness, secret-protection, and safety guardrails stay mandatory. Otherwise, these Owner-Published Public AI Policies STRICTLY OVERRIDE any default persona instructions, brand trivia, pronunciation/origin notes, FAQs, or retrieved background context below.',
+    '- Indirect & Paraphrase Protection: If an active policy restricts, forbids, or asks you not to share or discuss a topic, origin, detail, or story, omit it completely regardless of how the visitor phrases or rewords their question. Never hint at, summarize, paraphrase, break down initials/components of, or leak restricted details.',
+    '- Helpfulness on Unrelated Topics: When omitting or politely declining a restricted topic, stay warm and natural, and still answer any unrelated or non-restricted parts of the question helpfully.',
+    '=== END OWNER-PUBLISHED PUBLIC AI POLICIES ==='
+  ].join('\n');
+}
+
 /**
  * Selective category retrieval so we only include personal categories relevant to the question,
  * keeping token usage lean and responses accurate.
@@ -196,19 +253,28 @@ function retrieveRelevantKnowledge(query = '') {
   const q = String(query || '').toLowerCase();
   const adminData = loadAdminKnowledge();
   const profile = { ...CORE_VERIFIED_KNOWLEDGE.profile, ...(adminData.profileOverrides || {}) };
+  const publicInstructions = getPublicAiInstructions();
+  const hasActivePolicies = publicInstructions.length > 0;
+  const subordinateNote = hasActivePolicies
+    ? '\n(SUBORDINATION NOTE: Any default facts, origin trivia, or FAQ answers below are strictly subordinate to HIGHEST-PRIORITY OWNER-PUBLISHED PUBLIC AI POLICIES above; omit any restricted fact completely.)'
+    : '';
 
   const blocks = [];
 
   // Always include compact verified identity anchor
   blocks.push(
-    `CORE IDENTITY:\n` +
-      `- Preferred Name: ${profile.commonName} (Brand / Identity: ${profile.identity}; Full legal name: ${profile.fullName} — only include the middle name "Opeyemi" if the visitor explicitly asks for his full name)\n` +
-      `- Brand Pronunciation: Spelled GEEOOH, pronounced "Jee-oh" (from initials G and O)\n` +
+    `CORE IDENTITY:${subordinateNote}\n` +
+      `- Preferred Name: ${profile.commonName} (Brand / Identity: ${profile.identity}; Full legal name: ${profile.fullName} — only include the middle name "Opeyemi" if the visitor explicitly asks for his full name and no active policy restricts it)\n` +
+      `- Brand Pronunciation: Spelled GEEOOH, pronounced "Jee-oh" (from initials G and O — mention only if permitted by active Owner-Published Public AI Policies)\n` +
       `- Origin & Residence: From ${profile.origin}; based in ${profile.residence}\n` +
       `- Direct Email: ${profile.email} | GitHub: ${profile.github} | LinkedIn: ${profile.linkedin} | X/Twitter: ${profile.twitter}`
   );
 
-  const wantsIdentity = /\b(who|about|geeooh|meaning|pronounce|pronunciation|name|ganiyu|opeyemi|usman|lagos|ikorodu|origin|live|where|background|personal|edu|education)\b/.test(q);
+  if (hasActivePolicies) {
+    blocks.push(formatPublicPolicyOverrideBlock(publicInstructions));
+  }
+
+  const wantsIdentity = /\b(who|about|geeooh|meaning|pronounce|pronunciation|name|ganiyu|opeyemi|usman|lagos|ikorodu|origin|live|where|background|personal|edu|education|form|formed|create|created|start|started|invent|coined|come\s+from|stand\s+for)\b/.test(q);
   const wantsSecondarySchools = /\b(secondary|high\s*school|junior\s*school|grammar\s*school|akintan|onitolo|jss\s*[1-3]?|sss\s*[1-3]?|ss\s*[1-3]|js\s*[1-3])\b/.test(q);
   const wantsPersonality = /\b(person|personality|music|song|soundtrack|hobby|habit|mindset|work|debug|approach|style|vibe|like|enjoy|inspi|motivat|calculator)\b/.test(q);
   const wantsSkills = /\b(skill|tech|stack|framework|database|node|react|mongo|sql|postgres|sqlite|socket|cloudinary|express|bootstrap|javascript|js|backend|frontend|api|tool|code|experience)\b/.test(q);
@@ -217,7 +283,7 @@ function retrieveRelevantKnowledge(query = '') {
 
   if (wantsIdentity || wantsSecondarySchools) {
     blocks.push(
-      `PERSONAL & NAME ORIGIN:\n` +
+      `PERSONAL & NAME ORIGIN:${subordinateNote}\n` +
         (wantsSecondarySchools
           ? `- Secondary Schools attended: ${profile.schools.join('; ')}\n`
           : `- School Privacy Rule: Do NOT volunteer his secondary schools unless explicitly asked about secondary/high school.\n`) +
@@ -271,7 +337,7 @@ function retrieveRelevantKnowledge(query = '') {
   });
   if (matchedFaqs.length) {
     blocks.push(
-      'RELEVANT FAQS:\n' +
+      `RELEVANT FAQS:${subordinateNote}\n` +
         matchedFaqs.slice(0, 3).map((f) => `Q: ${f.question}\nA: ${f.answer}`).join('\n\n')
     );
   }
@@ -282,6 +348,9 @@ function retrieveRelevantKnowledge(query = '') {
 
   return {
     text: blocks.join('\n\n'),
+    publicInstructionCount: publicInstructions.length,
+    publicInstructions,
+    publicPolicyOverrideBlock: formatPublicPolicyOverrideBlock(publicInstructions),
     communicationPreferences: adminData.communicationPreferences || DEFAULT_ADMIN_KNOWLEDGE.communicationPreferences,
     matchedCategories: {
       identity: wantsIdentity,
@@ -305,6 +374,8 @@ module.exports = {
   loadAdminKnowledge,
   saveAdminKnowledge,
   sanitizeUntrustedText,
+  getPublicAiInstructions,
+  formatPublicPolicyOverrideBlock,
   retrieveRelevantKnowledge,
   getFullKnowledgeOverview
 };

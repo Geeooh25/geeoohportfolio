@@ -1,473 +1,597 @@
-// ===== GEEOOH POWER-UP CONTROLLER (3D SANCTUM + ACCESSIBLE FALLBACK) =====
-(function () {
+// ===== GEEOOH AUTHORITATIVE BOOT CONTROLLER (UNIFIED 4-STAGE LIFECYCLE) =====
+(function (window, document) {
   'use strict';
 
-  var SEEN_STORAGE_KEY = 'geeooh_powerup_seen_v2';
+  var BOOT_SESSION_KEY = 'geeooh_boot_completed_v1';
   window.GeeoohBoot = true;
   window.__geeoohBootDone = false;
 
-  var moduleSpecifierFailed = false;
-  var bundleLoadedOrRequested = false;
-  window.addEventListener('error', function (ev) {
-    var msg = ev && ev.message ? String(ev.message) : '';
-    if (msg.indexOf('module specifier') !== -1 || msg.indexOf('three') !== -1) {
-      moduleSpecifierFailed = true;
-    }
-  });
+  var memoryCompleted = false;
+  var hasBootStarted = false;
+  var activeCleanup = null;
+
+  var SYMBOL_PATH_UPPER =
+    'M 70.85 21.89 C 68.10 23.60 65.10 25.50 61.75 28.45 C 54.40 24.10 42.20 24.40 34.40 31.10 ' +
+    'C 25.15 39.89 25.43 49.03 28.47 56.51 L 20.16 62.05 C 17.12 58.45 16.01 51.25 16.01 47.92 ' +
+    'C 16.01 31.30 30.96 15.52 51.04 15.52 C 57.83 15.52 65.17 18.01 70.85 21.89 Z';
+  var SYMBOL_PATH_BOWL =
+    'M 34.57 62.60 C 39.55 68.14 48.41 68.97 55.48 68.97 C 52.29 72.43 49.80 76.59 46.75 79.91 ' +
+    'C 37.47 79.22 30.69 74.79 24.04 68.42 L 32.90 62.60 Z';
+  var SYMBOL_PATH_ORBIT_SWEEP =
+    'M 15.45 54.02 C 11.30 59.28 8.81 65.09 9.08 66.76 C 9.92 67.86 12.41 68.70 20.72 63.71 ' +
+    'C 31.80 57.06 40.94 49.58 50.63 42.66 L 87.74 42.66 L 71.40 68.28 C 66.97 75.07 56.17 79.22 45.37 84.48 ' +
+    'L 72.51 50.14 L 49.80 50.14 C 44.54 50.97 30.96 60.94 16.29 68.42 C 9.36 71.74 6.04 72.30 5.21 70.63 ' +
+    'C 4.10 68.14 7.42 62.05 15.45 54.02 Z';
+  var SYMBOL_PATH_ORBIT_WING =
+    'M 76.66 20.23 C 87.47 17.73 95.77 16.07 94.94 21.61 C 95.22 24.66 89.96 31.86 76.66 39.61 ' +
+    'L 66.42 39.61 C 83.31 30.89 90.79 23.55 89.68 20.78 C 89.13 19.12 84.97 19.12 76.66 20.23 Z';
 
   function onReady(fn) {
     if (document.readyState !== 'loading') fn();
     else document.addEventListener('DOMContentLoaded', fn, { once: true });
   }
 
-  function isSkipBootRequested() {
+  function hasCompletedBoot() {
     try {
-      var params = new URLSearchParams(window.location.search);
-      if (params.get('replayboot') === '1') return false;
-      if (params.get('skipboot') === 'true' || params.get('skipBoot') === '1') return true;
-      if (window.__geeoohSkipBootByNav || document.documentElement.classList.contains('geeooh-skip-boot')) {
-        return true;
-      }
-      var navEntry = (window.performance && typeof window.performance.getEntriesByType === 'function')
-        ? window.performance.getEntriesByType('navigation')[0]
-        : null;
-      if (navEntry && navEntry.type === 'reload') return false;
-      var hash = window.location.hash || '';
-      if (hash && hash !== '#' && hash !== '#home') {
+      if (window.sessionStorage.getItem(BOOT_SESSION_KEY) === '1') {
+        memoryCompleted = true;
         return true;
       }
     } catch (_) {}
-    return false;
+    return memoryCompleted;
   }
 
-  function hasSeenIntro() {
+  function markBootCompleted() {
+    memoryCompleted = true;
+    window.__geeoohBootCompleted = true;
     try {
-      return localStorage.getItem(SEEN_STORAGE_KEY) === '1';
+      window.sessionStorage.setItem(BOOT_SESSION_KEY, '1');
+    } catch (_) {}
+  }
+
+  function getNavType() {
+    if (typeof window.geeoohGetNavType === 'function') {
+      return window.geeoohGetNavType();
+    }
+    try {
+      var entries = window.performance && window.performance.getEntriesByType
+        ? window.performance.getEntriesByType('navigation')
+        : null;
+      if (entries && entries.length && entries[0].type) return entries[0].type;
+    } catch (_) {}
+    return 'navigate';
+  }
+
+  function clearStraySelectionAndOverlays() {
+    try {
+      var sel = window.getSelection && window.getSelection();
+      if (sel && typeof sel.removeAllRanges === 'function') sel.removeAllRanges();
+    } catch (_) {}
+    try {
+      if (document.activeElement && typeof document.activeElement.blur === 'function') {
+        document.activeElement.blur();
+      }
+    } catch (_) {}
+    try {
+      var cmdPalette = document.getElementById('commandPalette');
+      if (cmdPalette) cmdPalette.classList.remove('open');
+    } catch (_) {}
+  }
+
+  function isReplayRequested() {
+    try {
+      var params = new URLSearchParams(window.location.search);
+      return params.get('replayboot') === '1';
     } catch (_) {
       return false;
     }
   }
 
-  function markIntroSeen() {
+  function stripReplayParamFromUrl() {
     try {
-      localStorage.setItem(SEEN_STORAGE_KEY, '1');
+      var url = new URL(window.location.href);
+      if (url.searchParams.has('replayboot')) {
+        url.searchParams.delete('replayboot');
+        var clean = url.pathname + (url.search ? url.search : '') + (url.hash || '');
+        window.history.replaceState(null, '', clean);
+      }
     } catch (_) {}
   }
 
-  function buildPowerUpMarkup() {
-    var letters = 'GEEOOH'.split('').map(function (ch) {
-      return '<span class="powerup-letter">' + ch + '</span>';
+  function scrollToHashIfNeeded() {
+    var hash = window.location.hash;
+    if (!hash || hash.length <= 1 || hash === '#home') return;
+    var target = document.getElementById(hash.slice(1));
+    if (!target) return;
+
+    var userInteracted = false;
+    var markInteracted = function () { userInteracted = true; };
+    window.addEventListener('wheel', markInteracted, { passive: true, once: true });
+    window.addEventListener('touchstart', markInteracted, { passive: true, once: true });
+
+    var snapToTarget = function () {
+      if (userInteracted) return;
+      try {
+        var rootStyle = document.documentElement.style;
+        var prevBehavior = rootStyle.scrollBehavior;
+        rootStyle.scrollBehavior = 'auto';
+        var top = Math.max(0, Math.round(target.getBoundingClientRect().top + window.scrollY - 76));
+        window.scrollTo(0, top);
+        requestAnimationFrame(function () {
+          rootStyle.scrollBehavior = prevBehavior;
+        });
+      } catch (_) {}
+    };
+
+    requestAnimationFrame(function () {
+      setTimeout(snapToTarget, 40);
+    });
+
+    if (!window.__geeoohContentLoaded) {
+      window.addEventListener('content-loaded', function () {
+        requestAnimationFrame(function () {
+          setTimeout(snapToTarget, 60);
+        });
+      }, { once: true });
+    }
+  }
+
+  function isDestinationReady(isReplay) {
+    if (document.readyState === 'loading') return false;
+    if (isReplay) return true;
+    if (window.portfolioApp && !window.__geeoohContentLoaded) return false;
+    return true;
+  }
+
+  function buildBootMarkup() {
+    var letters = 'GEEOOH'.split('').map(function (ch, idx) {
+      return '<span class="boot-letter" style="--li:' + idx + '">' + ch + '</span>';
     }).join('');
 
     return (
-      '<div class="powerup-webgl-host" id="powerupWebglHost"></div>' +
       '<canvas class="powerup-canvas" id="powerupCanvas" aria-hidden="true"></canvas>' +
-      '<div class="powerup-grid" aria-hidden="true"></div>' +
-      '<button type="button" class="powerup-skip-btn" id="powerupSkipBtn" aria-label="Skip introduction">' +
-        '<span>Skip</span>' +
-        '<span class="powerup-skip-key" aria-hidden="true">Esc</span>' +
-      '</button>' +
-      '<div class="powerup-fallback-core">' +
-        '<h1 class="powerup-wordmark" aria-label="GEEOOH">' + letters + '</h1>' +
-        '<p class="powerup-tagline">Building Beyond Limits</p>' +
+      '<div class="geeooh-boot-lockup" id="geeoohBootLockup">' +
+        '<div class="geeooh-boot-symbol-wrap" aria-hidden="true">' +
+          '<svg class="geeooh-boot-symbol" id="geeoohBootSymbol" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+            '<defs>' +
+              '<clipPath id="bootClipUpper" clipPathUnits="userSpaceOnUse">' +
+                '<polygon id="bootClipUpperPoly" points="-10,-10 110,-10 110,110 -10,110" transform="translate(76, -72)" />' +
+              '</clipPath>' +
+              '<clipPath id="bootClipBowl" clipPathUnits="userSpaceOnUse">' +
+                '<polygon id="bootClipBowlPoly" points="-10,-10 110,-10 110,110 -10,110" transform="translate(-84, 0)" />' +
+              '</clipPath>' +
+              '<clipPath id="bootClipOrbitSweep" clipPathUnits="userSpaceOnUse">' +
+                '<polygon id="bootClipOrbitSweepPoly" points="-10,-10 110,-10 92,110 -28,110" transform="translate(-104, 52)" />' +
+              '</clipPath>' +
+              '<clipPath id="bootClipOrbitWing" clipPathUnits="userSpaceOnUse">' +
+                '<polygon id="bootClipOrbitWingPoly" points="-10,-10 110,-10 95,110 -25,110" transform="translate(-52, 34)" />' +
+              '</clipPath>' +
+            '</defs>' +
+            '<g class="boot-frag boot-frag-upper" clip-path="url(#bootClipUpper)"><path id="bootPathUpper" d="' + SYMBOL_PATH_UPPER + '" fill="currentColor" /></g>' +
+            '<g class="boot-frag boot-frag-bowl" clip-path="url(#bootClipBowl)"><path id="bootPathBowl" d="' + SYMBOL_PATH_BOWL + '" fill="currentColor" /></g>' +
+            '<g class="boot-frag boot-frag-orbit-sweep" clip-path="url(#bootClipOrbitSweep)"><path id="bootPathOrbitSweep" d="' + SYMBOL_PATH_ORBIT_SWEEP + '" fill="currentColor" /></g>' +
+            '<g class="boot-frag boot-frag-orbit-wing" clip-path="url(#bootClipOrbitWing)"><path id="bootPathOrbitWing" d="' + SYMBOL_PATH_ORBIT_WING + '" fill="currentColor" /></g>' +
+          '</svg>' +
+        '</div>' +
+        '<div class="geeooh-boot-wordmark" id="geeoohBootWordmark" aria-label="GEEOOH">' + letters + '</div>' +
       '</div>' +
-      '<button type="button" class="powerup-awaken-a11y" id="powerupAwakenTrigger">Awaken the Artifact</button>' +
-      '<div class="powerup-whisper" id="powerupWhisper" aria-hidden="true">Drag to explore · Hold or tap the artifact to awaken</div>' +
-      '<div class="powerup-status-sr" id="powerupStatus" aria-live="polite">Entering the GEEOOH Astral Observatory…</div>'
+      '<div class="powerup-status-sr" id="powerupStatus" aria-live="polite">Entering GEEOOH…</div>'
     );
   }
 
-  function createScreenElement() {
+  function createFreshScreenElement(isReplay, bootMode) {
     var existing = document.getElementById('loadingScreen');
-    if (existing) {
+    if (existing && !isReplay && existing.querySelector('#bootClipUpperPoly') && existing.querySelector('#powerupCanvas')) {
       existing.className = 'boot-screen powerup-screen';
-      if (!existing.querySelector('#powerupWebglHost')) {
-        existing.innerHTML = buildPowerUpMarkup();
-      }
+      existing.style.cssText = '';
+      existing.setAttribute('data-boot-stage', '1');
+      existing.setAttribute('data-boot-mode', bootMode || 'initial');
+      existing.removeAttribute('data-boot-core');
+      existing.removeAttribute('data-boot-orbit');
       return existing;
     }
+
+    if (existing && existing.parentNode) {
+      existing.parentNode.removeChild(existing);
+    }
+
     var el = document.createElement('div');
     el.id = 'loadingScreen';
     el.className = 'boot-screen powerup-screen';
+    el.setAttribute('data-boot-stage', '1');
+    el.setAttribute('data-boot-mode', bootMode || 'initial');
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-modal', 'true');
-    el.setAttribute('aria-label', 'GEEOOH — Enter Another Reality');
-    el.innerHTML = buildPowerUpMarkup();
-    document.body.appendChild(el);
+    el.setAttribute('aria-label', 'GEEOOH');
+    el.innerHTML = buildBootMarkup();
+
+    if (document.body) {
+      document.body.insertBefore(el, document.body.firstChild);
+    }
     return el;
   }
 
-  var activeCleanup = null;
+  function measureSymbolCenterShift(lockupEl, wordmarkEl) {
+    if (!lockupEl || !wordmarkEl) return;
+    try {
+      var wordWidth = wordmarkEl.getBoundingClientRect().width;
+      var gapRaw = getComputedStyle(lockupEl).columnGap || getComputedStyle(lockupEl).gap || '18px';
+      var gap = parseFloat(gapRaw) || 18;
+      if (wordWidth > 10) {
+        var shift = Math.round(((wordWidth + gap) * 0.5) * 10) / 10;
+        lockupEl.style.setProperty('--boot-center-shift', shift + 'px');
+      }
+    } catch (_) {}
+  }
 
-  function runPowerUpSequence(options) {
+  function revealImmediatelyWithoutBoot(detail) {
+    var root = document.documentElement;
+    root.classList.remove('geeooh-boot-pending', 'geeooh-boot-refresh');
+    root.classList.add('geeooh-boot-done');
+    if (document.body) {
+      document.body.classList.remove('boot-active');
+    }
+    var screen = document.getElementById('loadingScreen');
+    if (screen && screen.parentNode) {
+      screen.parentNode.removeChild(screen);
+    }
+    window.__geeoohBootDone = true;
+    window.__geeoohBootCompleted = true;
+    window.dispatchEvent(new CustomEvent('boot-complete', { detail: detail || { skippedBySession: true } }));
+    scrollToHashIfNeeded();
+  }
+
+  function runBootSequence(options) {
     options = options || {};
-    var forceFull = Boolean(options.forceFull);
     var isReplay = Boolean(options.isReplay);
+    var bootMode = options.mode === 'refresh' ? 'refresh' : 'initial';
+    var isRefresh = bootMode === 'refresh';
 
     if (typeof activeCleanup === 'function') {
       activeCleanup();
       activeCleanup = null;
     }
 
-    var screen = createScreenElement();
-    if (!screen) return;
+    clearStraySelectionAndOverlays();
 
-    var reducedMotion = window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var isPulse = !forceFull && hasSeenIntro();
-
-    var webglHost = document.getElementById('powerupWebglHost');
-    var canvas2d = document.getElementById('powerupCanvas');
-    var skipBtn = document.getElementById('powerupSkipBtn');
-    var awakenBtn = document.getElementById('powerupAwakenTrigger');
-    var whisperEl = document.getElementById('powerupWhisper');
-    var statusEl = document.getElementById('powerupStatus');
-
-    var finished = false;
-    var used3D = false;
-    var timers = [];
-    var sceneCtrl = null;
-    var engine2d = null;
-    var sceneReadyHandler = null;
-    var moduleScriptEl = null;
-    var onModuleError = null;
-
-    document.documentElement.classList.remove('geeooh-skip-boot');
-    document.body.classList.add('boot-active');
-
-    if (isPulse) {
-      screen.classList.add('is-pulse');
-      if (whisperEl) whisperEl.classList.add('is-hidden');
-    }
-
-    function updatePhaseHUD(state) {
-      if (!state) return;
-      if (state.phase === 'dormant') {
-        if (whisperEl) {
-          if (state.holdingCore) {
-            whisperEl.textContent = 'Charging resonance — release or hold to awaken';
-          } else if (state.hoveringCore) {
-            whisperEl.textContent = 'Hold or tap to awaken the artifact';
-          } else {
-            whisperEl.textContent = 'Drag to explore · Hold or tap the artifact to awaken';
-          }
-          whisperEl.classList.remove('is-hidden');
-        }
-      } else if (state.phase === 'awakening') {
-        if (whisperEl) whisperEl.classList.add('is-hidden');
-        if (awakenBtn) awakenBtn.setAttribute('aria-hidden', 'true');
-        if (statusEl) statusEl.textContent = 'Artifact awakened — charging dimension…';
-      } else if (state.phase === 'portal_climax') {
-        if (whisperEl) whisperEl.classList.add('is-hidden');
-        if (statusEl) statusEl.textContent = 'GEEOOH — Portal opening…';
-      } else if (state.phase === 'portal_warp') {
-        if (whisperEl) whisperEl.classList.add('is-hidden');
-        if (statusEl) statusEl.textContent = 'Entering GEEOOH portfolio…';
-      }
-    }
-
-    function cleanupListenersAndEngines() {
-      timers.forEach(function (t) { clearTimeout(t); });
-      timers = [];
-      if (sceneReadyHandler) {
-        window.removeEventListener('geeooh-powerup-scene-ready', sceneReadyHandler);
-        sceneReadyHandler = null;
-      }
-      if (moduleScriptEl && onModuleError) {
-        moduleScriptEl.removeEventListener('error', onModuleError);
-        moduleScriptEl = null;
-        onModuleError = null;
-      }
-      if (sceneCtrl) {
-        sceneCtrl.destroy();
-        sceneCtrl = null;
-      }
-      if (engine2d) {
-        engine2d.destroy();
-        engine2d = null;
-      }
-      document.removeEventListener('keydown', onKeyDown, true);
-      if (skipBtn) skipBtn.removeEventListener('click', onSkipClick);
-      if (awakenBtn) awakenBtn.removeEventListener('click', onAwakenBtnClick);
-    }
-
-    function completeAndUnmount(immediate) {
-      if (finished) return;
-      finished = true;
-      if (used3D || immediate) {
-        markIntroSeen();
-      }
-      cleanupListenersAndEngines();
-      document.body.classList.remove('boot-active');
-      window.__geeoohBootDone = true;
-      window.dispatchEvent(new CustomEvent('boot-complete', { detail: { replay: isReplay } }));
-
-      if (immediate || reducedMotion) {
-        screen.classList.add('hidden');
-        if (screen.parentNode) screen.parentNode.removeChild(screen);
-        return;
-      }
-
-      screen.classList.add('stage-transition');
-      var exitDelay = isPulse ? 480 : 720;
-      setTimeout(function () {
-        screen.classList.add('hidden');
-        if (screen.parentNode) screen.parentNode.removeChild(screen);
-        var postHash = window.location.hash;
-        if (postHash && postHash.length > 1 && postHash !== '#home') {
-          var target = document.getElementById(postHash.slice(1));
-          if (target) target.scrollIntoView({ behavior: 'auto', block: 'start' });
-        }
-      }, exitDelay);
-    }
-
-    function onSkipClick(e) {
-      if (e) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-      completeAndUnmount(true);
-    }
-
-    function onAwakenBtnClick(e) {
-      if (e) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-      if (sceneCtrl && typeof sceneCtrl.awaken === 'function') {
-        sceneCtrl.awaken();
-      }
-    }
-
-    function onKeyDown(e) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        completeAndUnmount(true);
-      } else if ((e.key === ' ' || e.key === 'Enter') && document.activeElement !== awakenBtn) {
-        if (sceneCtrl && sceneCtrl.getPhase && sceneCtrl.getPhase() === 'dormant') {
-          // Allow Enter/Space when focused on canvas/body to skip immediately if user wants
-          e.preventDefault();
-          completeAndUnmount(true);
-        }
-      }
-    }
-
-    if (skipBtn) skipBtn.addEventListener('click', onSkipClick);
-    if (awakenBtn) awakenBtn.addEventListener('click', onAwakenBtnClick);
-    document.addEventListener('keydown', onKeyDown, true);
-
-    activeCleanup = cleanupListenersAndEngines;
-
-    function ensureAmbient2DRunning() {
-      if (finished || sceneCtrl || engine2d) return;
-      if (window.GeeoohPowerUpEngine && canvas2d) {
-        engine2d = window.GeeoohPowerUpEngine.create(canvas2d);
-        engine2d.start({
-          reducedMotion: reducedMotion,
-          pulse: isPulse,
-          stage: 2,
-          energy: 0.7
-        });
-      }
-    }
-
-    function start2DFallback() {
-      if (finished || sceneCtrl) return;
-      screen.classList.remove('has-webgl');
-      if (whisperEl) whisperEl.classList.add('is-hidden');
-      ensureAmbient2DRunning();
-      var fallbackDuration = reducedMotion ? 420 : (isPulse ? 620 : 1800);
-      timers.push(setTimeout(function () {
-        completeAndUnmount(false);
-      }, fallbackDuration));
-    }
-
-    function tryMount3D() {
-      if (finished || sceneCtrl || !window.GeeoohPowerUpScene || !webglHost) return false;
-      try {
-        sceneCtrl = window.GeeoohPowerUpScene.mount(webglHost, {
-          pulse: isPulse,
-          onStateChange: updatePhaseHUD,
-          onWarpProgress: function (warpT) {
-            if (warpT > 0.84 && !finished) {
-              var fade = Math.max(0, Math.min(1, 1 - (warpT - 0.84) / 0.16));
-              screen.style.opacity = String(fade);
-            }
-          },
-          onComplete: function () {
-            completeAndUnmount(false);
-          }
-        });
-      } catch (err) {
-        console.warn('[PowerUp] 3D mount error:', err);
-        sceneCtrl = null;
-      }
-      if (sceneCtrl) {
-        if (engine2d) {
-          engine2d.destroy();
-          engine2d = null;
-        }
-        used3D = true;
-        screen.classList.add('has-webgl');
-        // Emergency ceiling if WebGL stalls unexpectedly (30s ceiling vs ~15s natural discovery+awakening arc)
-        timers.push(setTimeout(function () {
-          if (!finished) completeAndUnmount(false);
-        }, isPulse ? 4500 : 30000));
-        return true;
-      }
-      return false;
-    }
-
-    if (reducedMotion) {
-      start2DFallback();
+    var screen = createFreshScreenElement(isReplay, bootMode);
+    if (!screen) {
+      markBootCompleted();
+      revealImmediatelyWithoutBoot({ mode: bootMode, fallback: true });
       return;
     }
 
-    if (!tryMount3D()) {
-      // Keep canvas visually alive while Three.js ESM downloads over remote proxies
-      timers.push(setTimeout(function () {
-        if (!sceneCtrl && !finished) {
-          ensureAmbient2DRunning();
-        }
-      }, 280));
+    var lockupEl = document.getElementById('geeoohBootLockup');
+    var wordmarkEl = document.getElementById('geeoohBootWordmark');
+    var svgEl = document.getElementById('geeoohBootSymbol');
+    var canvas2d = document.getElementById('powerupCanvas');
+    var statusEl = document.getElementById('powerupStatus');
 
-      sceneReadyHandler = function () {
-        if (!tryMount3D()) {
-          start2DFallback();
+    var root = document.documentElement;
+    root.classList.remove('geeooh-boot-done');
+    root.classList.add('geeooh-boot-pending');
+    if (isRefresh) root.classList.add('geeooh-boot-refresh');
+    else root.classList.remove('geeooh-boot-refresh');
+
+    if (document.body) {
+      document.body.classList.add('boot-active');
+    }
+
+    measureSymbolCenterShift(lockupEl, wordmarkEl);
+    void screen.offsetWidth;
+
+    var reducedMotion = window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    var finished = false;
+    var revealStarted = false;
+    var fallbackRafId = null;
+    var revealTimer = null;
+    var readyWaitTimer = null;
+    var failsafeTimer = null;
+    var engine2d = null;
+    var fontReadyCancelled = false;
+    var contentReadyListener = null;
+
+    if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function') {
+      document.fonts.ready.then(function () {
+        if (!fontReadyCancelled && !finished && (screen.getAttribute('data-boot-stage') === '1' || screen.getAttribute('data-boot-stage') === '2')) {
+          measureSymbolCenterShift(lockupEl, wordmarkEl);
+        }
+      }).catch(function () {});
+    }
+
+    function onWindowResize() {
+      if (!finished && (screen.getAttribute('data-boot-stage') === '1' || screen.getAttribute('data-boot-stage') === '2')) {
+        measureSymbolCenterShift(lockupEl, wordmarkEl);
+      }
+    }
+    window.addEventListener('resize', onWindowResize, { passive: true });
+
+    function setStage(nextStage) {
+      if (finished) return;
+      screen.setAttribute('data-boot-stage', String(nextStage));
+      if (!statusEl) return;
+      if (nextStage === 1) statusEl.textContent = 'Entering GEEOOH…';
+      else if (nextStage === 2) statusEl.textContent = 'Forming GEEOOH symbol…';
+      else if (nextStage === 3) statusEl.textContent = 'GEEOOH';
+      else if (nextStage === 4) statusEl.textContent = 'Welcome to GEEOOH.';
+    }
+
+    function unlockAllSvgClips() {
+      if (!svgEl || !svgEl.querySelectorAll) return;
+      try {
+        var polys = svgEl.querySelectorAll('clipPath polygon');
+        for (var i = 0; i < polys.length; i++) {
+          polys[i].setAttribute('transform', 'translate(0, 0)');
+        }
+        var frags = svgEl.querySelectorAll('.boot-frag');
+        for (var j = 0; j < frags.length; j++) {
+          frags[j].removeAttribute('clip-path');
+        }
+      } catch (_) {}
+    }
+
+    function handleMilestone(key) {
+      if (finished) return;
+      if (key === 'stage:1') setStage(1);
+      else if (key === 'stage:2') setStage(2);
+      else if (key === 'phase:core') screen.setAttribute('data-boot-core', 'ready');
+      else if (key === 'phase:orbit') screen.setAttribute('data-boot-orbit', 'ready');
+      else if (key === 'stage:3') setStage(3);
+      else if (key === 'stage:4') {
+        unlockAllSvgClips();
+        setStage(4);
+      } else if (key === 'phase:reveal') {
+        waitForWebsiteReadyThenReveal();
+      }
+    }
+
+    function cleanupResources() {
+      fontReadyCancelled = true;
+      window.removeEventListener('resize', onWindowResize);
+      if (contentReadyListener) {
+        window.removeEventListener('content-loaded', contentReadyListener);
+        window.removeEventListener('load', contentReadyListener);
+        contentReadyListener = null;
+      }
+      if (fallbackRafId) {
+        cancelAnimationFrame(fallbackRafId);
+        fallbackRafId = null;
+      }
+      if (readyWaitTimer) {
+        clearTimeout(readyWaitTimer);
+        readyWaitTimer = null;
+      }
+      if (revealTimer) {
+        clearTimeout(revealTimer);
+        revealTimer = null;
+      }
+      if (failsafeTimer) {
+        clearTimeout(failsafeTimer);
+        failsafeTimer = null;
+      }
+      if (engine2d) {
+        try { engine2d.destroy(); } catch (_) {}
+        engine2d = null;
+      }
+    }
+
+    function finalizeDismiss() {
+      markBootCompleted();
+      cleanupResources();
+      activeCleanup = null;
+
+      root.classList.remove('geeooh-boot-pending', 'geeooh-boot-refresh');
+      root.classList.add('geeooh-boot-done');
+      if (document.body) {
+        document.body.classList.remove('boot-active');
+      }
+      if (screen && screen.parentNode) {
+        screen.parentNode.removeChild(screen);
+      }
+
+      window.__geeoohBootDone = true;
+      window.dispatchEvent(new CustomEvent('boot-complete', { detail: { replay: isReplay, mode: bootMode } }));
+      scrollToHashIfNeeded();
+    }
+
+    function waitForWebsiteReadyThenReveal() {
+      if (finished || revealStarted) return;
+      if (isDestinationReady(isReplay)) {
+        beginRevealAndUnmount(false);
+        return;
+      }
+      contentReadyListener = function () {
+        if (isDestinationReady(isReplay)) {
+          beginRevealAndUnmount(false);
         }
       };
-      window.addEventListener('geeooh-powerup-scene-ready', sceneReadyHandler, { once: true });
-
-      function loadClassic3DBundle() {
-        if (sceneCtrl || finished || window.GeeoohPowerUpScene) {
-          tryMount3D();
-          return;
-        }
-        if (bundleLoadedOrRequested) return;
-        bundleLoadedOrRequested = true;
-        var bundleUrl = new URL('./assets/js/powerup-bundle.js', window.location.href).href;
-
-        function appendBundleScript() {
-          if (sceneCtrl || finished || window.GeeoohPowerUpScene) {
-            tryMount3D();
-            return;
-          }
-          var s = document.createElement('script');
-          s.src = bundleUrl;
-          s.async = true;
-          s.onload = function () {
-            if (!sceneCtrl && !finished) {
-              if (!tryMount3D()) {
-                start2DFallback();
-              }
-            }
-          };
-          s.onerror = function () {
-            if (!sceneCtrl && !finished) {
-              start2DFallback();
-            }
-          };
-          document.body.appendChild(s);
-        }
-
-        if (typeof window.fetch === 'function') {
-          window.fetch(bundleUrl, { credentials: 'same-origin' })
-            .then(function (res) {
-              if (!res || !res.ok) throw new Error('Bundle HTTP ' + (res ? res.status : 'error'));
-              var ctype = String(res.headers.get('content-type') || '').toLowerCase();
-              if (ctype.indexOf('text/html') !== -1) {
-                throw new Error('Bundle returned HTML fallback');
-              }
-              return res.text().then(function (txt) {
-                var head = String(txt || '').replace(/^\s+/, '').slice(0, 1);
-                if (!txt || head === '<') {
-                  throw new Error('Bundle content is HTML/empty');
-                }
-                appendBundleScript();
-              });
-            })
-            .catch(function () {
-              if (!sceneCtrl && !finished) {
-                start2DFallback();
-              }
-            });
-          return;
-        }
-
-        appendBundleScript();
-      }
-
-      moduleScriptEl = document.querySelector('script[type="module"][src*="powerup/entry"], script[type="module"][src*="/assets/index-"]');
-      if (moduleScriptEl) {
-        onModuleError = function () {
-          if (!sceneCtrl && !finished) {
-            loadClassic3DBundle();
-          }
-        };
-        moduleScriptEl.addEventListener('error', onModuleError, { once: true });
-      }
-
-      if (moduleSpecifierFailed) {
-        // Non-Vite server (e.g. localhost:5000 without Vite transform) -> load self-contained 3D bundle immediately
-        loadClassic3DBundle();
-      } else {
-        // If ESM hasn't mounted 3D within 900ms, load self-contained 3D bundle cleanly
-        timers.push(setTimeout(function () {
-          if (!sceneCtrl && !finished && !window.GeeoohPowerUpScene) {
-            loadClassic3DBundle();
-          }
-        }, 900));
-      }
-
-      // Allow cold bundle download time before graceful 2D fallback if WebGL is genuinely unavailable
-      timers.push(setTimeout(function () {
-        if (!sceneCtrl && !finished) {
-          start2DFallback();
-        }
-      }, 10000));
+      window.addEventListener('content-loaded', contentReadyListener);
+      window.addEventListener('load', contentReadyListener);
+      readyWaitTimer = setTimeout(function () {
+        beginRevealAndUnmount(false);
+      }, 450);
     }
+
+    function beginRevealAndUnmount(immediate) {
+      if (finished || revealStarted) return;
+      revealStarted = true;
+      finished = true;
+
+      if (contentReadyListener) {
+        window.removeEventListener('content-loaded', contentReadyListener);
+        window.removeEventListener('load', contentReadyListener);
+        contentReadyListener = null;
+      }
+      if (readyWaitTimer) {
+        clearTimeout(readyWaitTimer);
+        readyWaitTimer = null;
+      }
+      if (fallbackRafId) {
+        cancelAnimationFrame(fallbackRafId);
+        fallbackRafId = null;
+      }
+      if (failsafeTimer) {
+        clearTimeout(failsafeTimer);
+        failsafeTimer = null;
+      }
+
+      unlockAllSvgClips();
+      screen.setAttribute('data-boot-stage', '4');
+      screen.setAttribute('data-boot-core', 'ready');
+      screen.setAttribute('data-boot-orbit', 'ready');
+
+      if (immediate || reducedMotion) {
+        screen.classList.add('stage-reveal');
+        if (reducedMotion) {
+          root.classList.remove('geeooh-boot-pending', 'geeooh-boot-refresh');
+          revealTimer = setTimeout(finalizeDismiss, 180);
+        } else {
+          finalizeDismiss();
+        }
+        return;
+      }
+
+      root.classList.remove('geeooh-boot-pending');
+      if (document.body) {
+        document.body.classList.remove('boot-active');
+      }
+
+      var dissolveMs = isRefresh ? 380 : 480;
+      requestAnimationFrame(function () {
+        if (!screen.parentNode) return;
+        screen.classList.add('stage-reveal');
+        revealTimer = setTimeout(finalizeDismiss, dissolveMs);
+      });
+    }
+
+    activeCleanup = cleanupResources;
+
+    // Hard safety ceiling so boot never traps visitors under slow networks, offline errors, or throttling
+    var safetyMs = reducedMotion ? 600 : (isRefresh ? 2000 : 6400);
+    failsafeTimer = setTimeout(function () {
+      if (!finished) {
+        beginRevealAndUnmount(false);
+      }
+    }, safetyMs);
+
+    if (reducedMotion) {
+      unlockAllSvgClips();
+      setStage(4);
+      screen.setAttribute('data-boot-core', 'ready');
+      screen.setAttribute('data-boot-orbit', 'ready');
+      revealTimer = setTimeout(function () {
+        beginRevealAndUnmount(true);
+      }, 220);
+      return;
+    }
+
+    if (window.GeeoohPowerUpEngine && canvas2d) {
+      try {
+        engine2d = window.GeeoohPowerUpEngine.create(canvas2d);
+      } catch (_) {
+        engine2d = null;
+      }
+    }
+
+    if (engine2d) {
+      engine2d.start({
+        mode: bootMode,
+        reducedMotion: false,
+        svgEl: svgEl,
+        wordmarkEl: wordmarkEl,
+        onMilestone: handleMilestone
+      });
+      return;
+    }
+
+    // Fallback rAF timeline if Canvas 2D context is unavailable
+    var fallbackElapsed = 0;
+    var fallbackLast = 0;
+    var sent = {};
+    var tStage2 = isRefresh ? 180 : 450;
+    var tCore = isRefresh ? 140 : 450;
+    var tOrbit = isRefresh ? 280 : 1680;
+    var tStage3 = isRefresh ? 460 : 3000;
+    var tStage4 = isRefresh ? 740 : 4000;
+    var tReveal = isRefresh ? 880 : 4520;
+
+    handleMilestone('stage:1');
+    function fallbackTick(now) {
+      if (finished) return;
+      if (document.hidden) {
+        fallbackLast = now;
+        fallbackRafId = requestAnimationFrame(fallbackTick);
+        return;
+      }
+      if (!fallbackLast) fallbackLast = now;
+      fallbackElapsed += Math.min(48, Math.max(8, now - fallbackLast));
+      fallbackLast = now;
+
+      if (fallbackElapsed >= tStage2 && !sent.s2) { sent.s2 = true; handleMilestone('stage:2'); }
+      if (fallbackElapsed >= tCore && !sent.core) { sent.core = true; handleMilestone('phase:core'); }
+      if (fallbackElapsed >= tOrbit && !sent.orbit) { sent.orbit = true; handleMilestone('phase:orbit'); }
+      if (fallbackElapsed >= tStage3 && !sent.s3) { sent.s3 = true; unlockAllSvgClips(); handleMilestone('stage:3'); }
+      if (fallbackElapsed >= tStage4 && !sent.s4) { sent.s4 = true; handleMilestone('stage:4'); }
+      if (fallbackElapsed >= tReveal && !sent.rev) {
+        sent.rev = true;
+        handleMilestone('phase:reveal');
+        return;
+      }
+      fallbackRafId = requestAnimationFrame(fallbackTick);
+    }
+    fallbackRafId = requestAnimationFrame(fallbackTick);
   }
 
   window.GeeoohPowerUp = {
     replay: function () {
-      runPowerUpSequence({ forceFull: true, isReplay: true });
+      runBootSequence({ isReplay: true, mode: 'initial' });
     }
   };
 
   onReady(function () {
-    if (isSkipBootRequested()) {
-      var screen = document.getElementById('loadingScreen');
-      if (screen && screen.parentNode) {
-        screen.parentNode.removeChild(screen);
-      }
-      document.documentElement.classList.remove('geeooh-skip-boot');
-      document.body.classList.remove('boot-active');
-      window.__geeoohBootDone = true;
-      window.dispatchEvent(new CustomEvent('boot-complete'));
+    if (hasBootStarted) return;
+    hasBootStarted = true;
 
-      var hash = window.location.hash;
-      if (hash && hash.length > 1) {
-        requestAnimationFrame(function () {
-          setTimeout(function () {
-            var target = document.getElementById(hash.slice(1));
-            if (target) {
-              target.scrollIntoView({ behavior: 'auto', block: 'start' });
-            }
-          }, 60);
-        });
-      }
+    if (isReplayRequested()) {
+      stripReplayParamFromUrl();
+      runBootSequence({ isReplay: true, mode: 'initial' });
       return;
     }
 
-    runPowerUpSequence({ forceFull: false, isReplay: false });
+    var navType = getNavType();
+    var reducedMotion = window.matchMedia &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (navType === 'back_forward' || navType === 'reload') {
+      markBootCompleted();
+      revealImmediatelyWithoutBoot({ navType: navType });
+      return;
+    }
+
+    // Standard navigation: skip on internal navigation or already-completed session or direct section hash jump
+    var isInternal = false;
+    try {
+      isInternal = Boolean(window.sessionStorage.getItem('geeooh_internal_nav_v1'));
+      window.sessionStorage.removeItem('geeooh_internal_nav_v1');
+    } catch (_) {}
+
+    if (hasCompletedBoot() || isInternal) {
+      markBootCompleted();
+      revealImmediatelyWithoutBoot({ skippedBySession: true, internalNav: isInternal });
+      return;
+    }
+
+    runBootSequence({ isReplay: false, mode: 'initial' });
   });
 
   window.addEventListener('pageshow', function (ev) {
-    if (ev && ev.persisted && window.__geeoohBootDone) {
-      document.documentElement.classList.remove('geeooh-skip-boot');
-      if (document.body) document.body.classList.remove('boot-active');
-      var screen = document.getElementById('loadingScreen');
-      if (screen && screen.parentNode) screen.parentNode.removeChild(screen);
+    var navType = getNavType();
+    if ((ev && ev.persisted) || navType === 'back_forward') {
+      if (hasCompletedBoot() || window.__geeoohBootDone || navType === 'back_forward') {
+        revealImmediatelyWithoutBoot({ persisted: Boolean(ev && ev.persisted), navType: navType });
+      }
     }
   });
-})();
+})(window, document);

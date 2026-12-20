@@ -56,12 +56,15 @@
   --accent-emerald: #10B981;
   --accent-rose: #F43F5E;
   --accent-cyan: #06B6D4;
+  --font-brand: 'Sora', 'Space Grotesk', sans-serif;
 }
 
 /* ===== 2. DARK MODE BASE OVERRIDES ===== */
-body.dark-theme,
+html[data-theme="dark"],
+html.dark-theme,
 html[data-theme="dark"] body,
-html[data-theme="dark"] {
+body.dark-theme {
+  color-scheme: dark;
   --bg-primary: #0B0F19;
   --bg-secondary: #111827;
   --bg-tertiary: #1a2332;
@@ -84,9 +87,11 @@ html[data-theme="dark"] {
 }
 
 /* Explicit Light Mode Base */
-body.light-theme,
+html[data-theme="light"],
+html.light-theme,
 html[data-theme="light"] body,
-html[data-theme="light"] {
+body.light-theme {
+  color-scheme: light;
   --bg-primary: #f8fafc;
   --bg-secondary: #ffffff;
   --bg-tertiary: #f1f5f9;
@@ -102,9 +107,17 @@ html[data-theme="light"] {
   --border-color-strong: rgba(15, 23, 42, 0.16);
 }
 
+html,
+body {
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+}
+
 /* System dark preference fallback when no class is set */
 @media (prefers-color-scheme: dark) {
+  html:not(.light-theme):not(.dark-theme),
   body:not(.light-theme):not(.dark-theme) {
+    color-scheme: dark;
     --bg-primary: #0B0F19;
     --bg-secondary: #111827;
     --bg-tertiary: #1a2332;
@@ -232,32 +245,40 @@ html[data-accent="cyan"] {
   --chat-accent-gradient: linear-gradient(135deg, #06B6D4, #22D3EE);
 }
 
-/* ===== 4. THEME TRANSITION SYSTEM ===== */
-.theme-ready * {
-  transition-property: background-color, color, border-color, box-shadow;
-  transition-duration: 0.25s;
-  transition-timing-function: ease;
+/* ===== 4. CONTROLLED THEME TRANSITION SYSTEM ===== */
+html.theme-switching,
+html.theme-switching body,
+html.theme-switching .header,
+html.theme-switching .footer,
+html.theme-switching .hero,
+html.theme-switching .section,
+html.theme-switching .gallery-card,
+html.theme-switching .exp-card,
+html.theme-switching .tm-section,
+html.theme-switching .tm-hero-card,
+html.theme-switching .tm-controls-bar,
+html.theme-switching .skill-bubble,
+html.theme-switching .blog-card,
+html.theme-switching .newsletter-card,
+html.theme-switching .contact-card,
+html.theme-switching .chat-window,
+html.theme-switching .command-palette-content,
+html.theme-switching .social-link,
+html.theme-switching .footer-social-icons a,
+html.theme-switching .contact-social-link,
+html.theme-switching input,
+html.theme-switching textarea,
+html.theme-switching select,
+html.theme-switching button {
+  transition-property: background-color, color, border-color, box-shadow, fill, stroke !important;
+  transition-duration: 0.24s !important;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
-.theme-transition-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 99999;
-  animation: theme-switch 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
-}
-
-@keyframes theme-switch {
-  0% {
-    clip-path: circle(0% at var(--x, 50%) var(--y, 50%));
-    background: var(--bg-primary);
-  }
-  100% {
-    clip-path: circle(150% at var(--x, 50%) var(--y, 50%));
-    background: var(--bg-primary);
+@media (prefers-reduced-motion: reduce) {
+  html.theme-switching,
+  html.theme-switching * {
+    transition-duration: 0.001ms !important;
   }
 }
 
@@ -280,11 +301,194 @@ html[data-accent="cyan"] {
   color: var(--accent-primary) !important;
 }
 
-/* Primary Logo & Brand Mark */
-.logo-text {
+/* Primary Logo & Brand Lockup */
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-primary);
+}
+
+.logo-icon-link,
+.logo-link,
+.logo-icon-link:link,
+.logo-icon-link:visited,
+.logo-link:link,
+.logo-link:visited {
+  color: inherit;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.2s ease;
+}
+
+.logo-text,
+.logo-text:link,
+.logo-text:visited {
+  font-family: var(--font-brand, 'Sora', var(--font-display), sans-serif);
+  font-size: 1.32rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  text-decoration: none;
+  margin-left: 0;
+  color: inherit !important;
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  -webkit-text-fill-color: currentColor !important;
+  display: inline-flex;
+  align-items: center;
+  transition: color 0.2s ease;
+}
+
+/* Official GEEOOH Standalone Symbol (Single source: /assets/images/geeooh-symbol.svg) */
+.geeooh-symbol {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  aspect-ratio: 1 / 1;
+  flex-shrink: 0;
+  color: var(--text-primary);
+  background-image: none;
+  background-color: currentColor;
+  -webkit-mask-image: url('/assets/images/geeooh-symbol.svg');
+  mask-image: url('/assets/images/geeooh-symbol.svg');
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  vertical-align: middle;
+  transition: color 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
+}
+
+.geeooh-symbol:has(img),
+.geeooh-symbol.has-custom-logo {
+  -webkit-mask-image: none;
+  mask-image: none;
+  background: transparent !important;
+}
+
+.logo-icon-link .logo-mark.geeooh-symbol,
+.logo-link .logo-mark.geeooh-symbol {
+  width: 38px;
+  height: 38px;
+  border-radius: 0;
+  color: inherit;
+  background-color: currentColor;
+}
+
+.logo:hover .logo-icon-link,
+.logo:hover .logo-link,
+.logo:hover .logo-mark.geeooh-symbol,
+.logo:hover .logo-text,
+.logo-icon-link:hover,
+.logo-icon-link:hover .logo-mark.geeooh-symbol,
+.logo-link:hover,
+.logo-link:hover .logo-mark.geeooh-symbol {
   color: var(--accent-primary) !important;
 }
-.logo-icon {
+
+.logo:hover .logo-mark.geeooh-symbol,
+.logo-icon-link:hover .logo-mark.geeooh-symbol,
+.logo-link:hover .logo-mark.geeooh-symbol {
+  transform: scale(1.04);
+}
+
+.footer-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 0.65rem;
+  color: var(--text-primary);
+}
+
+.footer-brand .footer-brand-lockup h3 {
+  margin-bottom: 0;
+  font-family: var(--font-brand, 'Sora', var(--font-display), sans-serif);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: inherit !important;
+  background: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+
+.footer-brand-symbol.geeooh-symbol {
+  width: 34px;
+  height: 34px;
+  color: inherit;
+}
+
+.sidebar-logo-link {
+  color: var(--admin-text, var(--text-primary));
+}
+
+.sidebar-logo-link:hover {
+  color: var(--admin-accent, var(--accent-primary));
+}
+
+.sidebar-logo-link .logo-icon.geeooh-symbol {
+  width: 34px;
+  height: 34px;
+  border-radius: 0 !important;
+  background-image: none !important;
+  background-color: currentColor !important;
+  box-shadow: none !important;
+  color: inherit !important;
+}
+
+.sidebar-logo-link .logo-text {
+  font-size: 1.15rem;
+  letter-spacing: 0.1em;
+  color: inherit !important;
+}
+
+.sidebar-logo-link:hover .logo-icon.geeooh-symbol,
+.sidebar-logo-link:hover .logo-text {
+  color: var(--admin-accent, var(--accent-primary)) !important;
+}
+
+.login-brand-symbol.geeooh-symbol {
+  display: block;
+  width: 54px;
+  height: 54px;
+  margin: 0 auto 14px;
+  color: var(--admin-text, var(--text-primary));
+}
+
+@media (max-width: 360px) {
+  .logo {
+    gap: 8px;
+  }
+  .logo-icon-link .logo-mark.geeooh-symbol,
+  .logo-link .logo-mark.geeooh-symbol {
+    width: 32px;
+    height: 32px;
+  }
+  .logo-text,
+  .logo-text:link,
+  .logo-text:visited {
+    font-size: 1.15rem;
+    letter-spacing: 0.09em;
+  }
+}
+
+.chat-avatar .chat-avatar-symbol.geeooh-symbol {
+  width: 22px;
+  height: 22px;
+  color: #ffffff;
+}
+
+.logo-icon:not(.geeooh-symbol) {
   background: linear-gradient(135deg, var(--admin-accent, var(--accent-primary)), var(--admin-accent-hover, var(--accent-secondary))) !important;
   color: #ffffff !important;
 }
@@ -507,8 +711,15 @@ blockquote::before {
   box-shadow: 0 0 0 2px var(--accent-primary);
   transform: scale(1.15);
 }
+html[data-theme="light"] .accent-swatch.active,
+html.light-theme .accent-swatch.active,
 body.light-theme .accent-swatch.active {
   border-color: #0f172a;
+}
+.accent-swatch:focus-visible,
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
 }
 .accent-swatch.swatch-orange  { background: #FF6B00; }
 .accent-swatch.swatch-blue    { background: #3B82F6; }

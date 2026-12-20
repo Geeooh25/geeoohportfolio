@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>System &amp; Monitoring · GEEOOH Admin</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/images/geeooh-symbol.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Sora:wght@600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+  <script>
+    (function () {
+      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme') || localStorage.getItem('portfolio_server_theme');
+      if (theme !== 'dark' && theme !== 'light') {
+        theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+      }
+      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || localStorage.getItem('portfolio_server_accent') || 'orange';
+      accent = String(accent).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '') || 'orange';
+      if (accent === 'green') accent = 'emerald';
+      var root = document.documentElement;
+      root.setAttribute('data-theme', theme);
+      root.setAttribute('data-accent', accent);
+      root.style.colorScheme = theme;
+      root.classList.remove('dark-theme', 'light-theme');
+      root.classList.add(theme + '-theme', 'accent-' + accent);
+
+      var cachedThemes = [];
+      try {
+        var rawCache = localStorage.getItem('portfolio_themes_cache_v1');
+        if (rawCache) {
+          var parsed = JSON.parse(rawCache);
+          if (Array.isArray(parsed)) cachedThemes = parsed;
+        }
+      } catch (_) {}
+      try {
+        var rawSnap = localStorage.getItem('portfolio_active_theme_snapshot_v1');
+        if (rawSnap) {
+          var snap = JSON.parse(rawSnap);
+          if (snap && snap.slug && snap.tokens) {
+            var sSlug = String(snap.slug).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '');
+            if (!cachedThemes.some(function(x) { return x && String(x.slug || '').toLowerCase().trim() === sSlug; })) cachedThemes.push(snap);
+          }
+        }
+      } catch (_) {}
+
+      for (var j = 0; j < cachedThemes.length; j++) {
+        var t = cachedThemes[j];
+        if (!t || String(t.slug || '').toLowerCase().trim() !== accent || !t.tokens) continue;
+        var p = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.primary || '').trim()) ? String(t.tokens.primary).trim().toUpperCase() : '';
+        if (p) {
+          var sec = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.secondary || '').trim()) ? String(t.tokens.secondary).trim().toUpperCase() : p;
+          var hov = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.hover || '').trim()) ? String(t.tokens.hover).trim().toUpperCase() : p;
+          var n = parseInt(p.slice(1), 16);
+          var rgb = ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255);
+          var css = 'html[data-accent="' + accent + '"], body.accent-' + accent + ' { --accent-primary:' + p + ';--accent-secondary:' + sec + ';--accent-hover:' + hov + ';--accent-soft:rgba(' + rgb + ',0.14);--accent-border:rgba(' + rgb + ',0.34);--gradient-primary:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%);--shadow-glow:0 0 25px rgba(' + rgb + ',0.32);--admin-accent:' + p + ';--admin-accent-hover:' + hov + ';--admin-accent-light:' + sec + ';--admin-accent-soft:rgba(' + rgb + ',0.14);--admin-accent-glow:rgba(' + rgb + ',0.32);--chat-accent:' + p + ';--chat-accent-gradient:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%); }';
+          var dBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkBg || '').trim()) ? String(t.tokens.darkBg).trim().toUpperCase() : '';
+          var dSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkSurface || '').trim()) ? String(t.tokens.darkSurface).trim().toUpperCase() : '';
+          if (dBg || dSf) css += '\nhtml[data-theme="dark"][data-accent="' + accent + '"], body.dark-theme.accent-' + accent + ' {' + (dBg ? '--bg-primary:' + dBg + ';--admin-bg:' + dBg + ';' : '') + (dSf ? '--bg-secondary:' + dSf + ';--bg-card:' + dSf + ';--admin-card:' + dSf + ';--admin-surface:' + dSf + ';' : '') + '}';
+          var lBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightBg || '').trim()) ? String(t.tokens.lightBg).trim().toUpperCase() : '';
+          var lSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightSurface || '').trim()) ? String(t.tokens.lightSurface).trim().toUpperCase() : '';
+          if (lBg || lSf) css += '\nhtml[data-theme="light"][data-accent="' + accent + '"], body.light-theme.accent-' + accent + ' {' + (lBg ? '--bg-primary:' + lBg + ';--admin-bg:' + lBg + ';' : '') + (lSf ? '--bg-secondary:' + lSf + ';--bg-card:' + lSf + ';--admin-card:' + lSf + ';--admin-surface:' + lSf + ';' : '') + '}';
+          var st = document.createElement('style');
+          st.id = 'geeoohDynamicThemeCss';
+          st.textContent = css;
+          (document.head || root).appendChild(st);
+        }
+        break;
+      }
+
+      function syncBodyClass() {
+        if (!document.body) return false;
+        document.body.classList.remove('dark-theme', 'light-theme');
+        document.body.classList.add(theme + '-theme', 'accent-' + accent);
+        return true;
+      }
+      if (!syncBodyClass() && typeof MutationObserver !== 'undefined') {
+        var obs = new MutationObserver(function() {
+          if (syncBodyClass()) obs.disconnect();
+        });
+        obs.observe(root, { childList: true });
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="/assets/css/theme.css" />
+  <link rel="stylesheet" href="/assets/css/admin.css" />
+</head>
+<body class="admin-body">
+  <div class="admin-ambient" aria-hidden="true"></div>
+  <button class="menu-overlay-admin" id="menuOverlay" aria-hidden="true"></button>
+
+  <aside class="admin-sidebar" id="sidebar">
+    <div class="sidebar-header">
+      <a href="/pages/admin/dashboard" class="sidebar-logo-link">
+        <span class="logo-icon geeooh-symbol" aria-hidden="true"></span>
+        <span class="logo-text">GEEOOH</span>
+      </a>
+    </div>
+    <nav class="sidebar-nav"></nav>
+    <div class="sidebar-footer">
+      <div class="user-info">
+        <div class="user-avatar" id="userAvatar">G</div>
+        <div class="user-details">
+          <div class="user-name" id="userName">Ganiyu Usman</div>
+          <div class="user-role" id="userRole">Admin</div>
+        </div>
+      </div>
+      <button class="logout-btn" id="logoutBtn" title="Logout">
+        <span class="material-symbols-outlined">logout</span>
+      </button>
+    </div>
+  </aside>
+
+  <main class="admin-main">
+    <header class="admin-topbar">
+      <div class="topbar-greeting">
+        <h1 class="greeting-title">System &amp; Monitoring</h1>
+        <p class="greeting-subtitle">Full-stack error tracking, service health probes, latency telemetry, audit events, and owner alerts.</p>
+      </div>
+      <div class="top-bar-actions">
+        <button type="button" class="btn-admin-secondary btn-admin-sm" id="monRunHealthBtn">
+          <span class="material-symbols-outlined">health_and_safety</span>
+          <span>Run Health Probes</span>
+        </button>
+        <button type="button" class="btn-admin-secondary btn-admin-sm" id="monRefreshAllBtn">
+          <span class="material-symbols-outlined">refresh</span>
+          <span>Refresh</span>
+        </button>
+        <button class="theme-toggle-admin" id="themeToggleDesk" title="Toggle Dark/Light Theme" aria-label="Toggle Dark/Light Theme">
+          <span class="material-symbols-outlined light-icon">light_mode</span>
+          <span class="material-symbols-outlined dark-icon">dark_mode</span>
+        </button>
+      </div>
+    </header>
+
+    <div id="monAccessNotice" class="admin-banner-alert is-hidden" role="alert">
+      <div class="banner-content">
+        <strong>Administrator Access Required</strong>
+        <div>System &amp; Monitoring contains diagnostic logs and server telemetry restricted to the Owner/Admin role.</div>
+      </div>
+      <div class="banner-actions">
+        <a href="/pages/admin/dashboard" class="btn-admin-sm btn-admin-primary">Back to Dashboard</a>
+      </div>
+    </div>
+
+    <div id="monWorkspace">
+      <div class="mon-status-strip" id="monStatusStrip">
+        <div class="mon-status-strip-left">
+          <span class="mon-status-label health-healthy" id="monStripHealthBadge">Checking...</span>
+          <span class="mon-err-meta tabular-nums" id="monStripOpenErrors">0 open error(s)</span>
+        </div>
+        <div class="mon-err-meta tabular-nums" id="monStripSyncMeta">Syncing monitoring status...</div>
+      </div>
+
+      <nav class="mon-tabs-bar" aria-label="Monitoring Sections">
+        <button type="button" class="mon-tab-btn active" data-mon-tab="overview">
+          <span class="material-symbols-outlined">monitoring</span>
+          <span>Overview</span>
+        </button>
+        <button type="button" class="mon-tab-btn" data-mon-tab="errors">
+          <span class="material-symbols-outlined">bug_report</span>
+          <span>Error Logs</span>
+          <span class="mon-tab-count" id="monTabErrorsCount">0</span>
+        </button>
+        <button type="button" class="mon-tab-btn" data-mon-tab="events">
+          <span class="material-symbols-outlined">timeline</span>
+          <span>Activity &amp; Events</span>
+        </button>
+        <button type="button" class="mon-tab-btn" data-mon-tab="health">
+          <span class="material-symbols-outlined">dns</span>
+          <span>Service Health</span>
+        </button>
+        <button type="button" class="mon-tab-btn" data-mon-tab="performance">
+          <span class="material-symbols-outlined">speed</span>
+          <span>Performance</span>
+        </button>
+        <button type="button" class="mon-tab-btn" data-mon-tab="notifications">
+          <span class="material-symbols-outlined">notifications_active</span>
+          <span>Notifications</span>
+        </button>
+      </nav>
+
+      <!-- TAB 1: OVERVIEW -->
+      <section class="mon-panel" id="monPanelOverview">
+        <div class="mon-kpi-grid" id="monOverviewKpis"></div>
+
+        <div class="mon-overview-grid">
+          <div class="mon-card">
+            <div class="mon-card-head">
+              <h2>Top Recurring &amp; Recent Errors</h2>
+              <button type="button" class="btn-admin-secondary btn-admin-sm" data-goto-tab="errors">Open Error Logs</button>
+            </div>
+            <div id="monOverviewErrors" class="mon-events-list">
+              <div class="activity-empty">Loading monitoring data...</div>
+            </div>
+          </div>
+
+          <div class="mon-card">
+            <div class="mon-card-head">
+              <h2>Service Health Snapshot</h2>
+              <span class="mon-status-label health-healthy" id="monOverallStatusBadge">Checking...</span>
+            </div>
+            <div id="monOverviewServices" class="mon-events-list">
+              <div class="activity-empty">Checking services...</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="mon-card">
+          <div class="mon-card-head">
+            <h2>Recent System &amp; Security Events</h2>
+            <button type="button" class="btn-admin-secondary btn-admin-sm" data-goto-tab="events">View All Events</button>
+          </div>
+          <div id="monOverviewEvents" class="mon-events-list">
+            <div class="activity-empty">Loading events...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: ERROR LOGS -->
+      <section class="mon-panel is-hidden" id="monPanelErrors">
+        <div class="mon-card">
+          <div class="mon-card-head">
+            <h2>Grouped Error Logs</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn-admin-secondary btn-admin-sm" id="monCleanupBtn">
+                <span class="material-symbols-outlined">cleaning_services</span>
+                <span>Run Retention Cleanup</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="mon-filter-bar">
+            <input type="search" id="monErrSearch" placeholder="Search error, route, ID, module..." aria-label="Search error logs" />
+            <select id="monErrSeverity" aria-label="Filter by severity">
+              <option value="all">All Severities</option>
+              <option value="critical">Critical</option>
+              <option value="error">Error</option>
+              <option value="warning">Warning</option>
+              <option value="security">Security</option>
+              <option value="info">Info</option>
+            </select>
+            <select id="monErrStatus" aria-label="Filter by status">
+              <option value="unresolved">Open &amp; Reopened</option>
+              <option value="all">All Statuses</option>
+              <option value="open">Open Only</option>
+              <option value="reopened">Reopened</option>
+              <option value="resolved">Resolved</option>
+            </select>
+            <select id="monErrCategory" aria-label="Filter by category">
+              <option value="all">All Categories</option>
+              <option value="frontend">Frontend</option>
+              <option value="api">API</option>
+              <option value="backend">Backend</option>
+              <option value="database">Database / Store</option>
+              <option value="auth">Authentication</option>
+              <option value="security">Security</option>
+              <option value="ai">AI Providers</option>
+              <option value="cms">CMS</option>
+              <option value="chat">Chat / Realtime</option>
+              <option value="upload">Uploads</option>
+              <option value="maintenance">Maintenance</option>
+              <option value="runtime">Runtime</option>
+            </select>
+            <select id="monErrSource" aria-label="Filter by source">
+              <option value="all">All Sources</option>
+              <option value="backend">Backend</option>
+              <option value="frontend">Frontend</option>
+            </select>
+            <select id="monErrRecurrence" aria-label="Filter by recurrence">
+              <option value="all">New &amp; Recurring</option>
+              <option value="recurring">Recurring (&gt;1)</option>
+              <option value="new">Single Occurrence</option>
+            </select>
+            <select id="monErrSort" aria-label="Sort error logs">
+              <option value="recent">Sort: Most Recent</option>
+              <option value="frequent">Sort: Most Frequent</option>
+              <option value="severity">Sort: Highest Severity</option>
+            </select>
+          </div>
+
+          <div class="mon-filter-row-sub">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <select id="monErrModule" aria-label="Filter by module" style="padding:6px 10px;border-radius:6px;border:1px solid var(--admin-input-border);background:var(--admin-input-bg);color:var(--admin-text);font-size:0.8rem;">
+                <option value="all">All Modules</option>
+              </select>
+              <select id="monErrEnv" aria-label="Filter by environment" style="padding:6px 10px;border-radius:6px;border:1px solid var(--admin-input-border);background:var(--admin-input-bg);color:var(--admin-text);font-size:0.8rem;">
+                <option value="all">All Environments</option>
+              </select>
+              <input type="date" id="monErrFrom" aria-label="From date" style="padding:6px 8px;border-radius:6px;border:1px solid var(--admin-input-border);background:var(--admin-input-bg);color:var(--admin-text);font-size:0.8rem;" />
+              <input type="date" id="monErrTo" aria-label="To date" style="padding:6px 8px;border-radius:6px;border:1px solid var(--admin-input-border);background:var(--admin-input-bg);color:var(--admin-text);font-size:0.8rem;" />
+            </div>
+            <span class="mon-err-meta tabular-nums" id="monErrResultMeta">0 error groups</span>
+          </div>
+
+          <div class="mon-table-wrap">
+            <table class="mon-table">
+              <thead>
+                <tr>
+                  <th>Error &amp; Location</th>
+                  <th>Severity</th>
+                  <th>Category</th>
+                  <th>Status</th>
+                  <th>Count</th>
+                  <th>Last Seen</th>
+                </tr>
+              </thead>
+              <tbody id="monErrTableBody">
+                <tr><td colspan="6" class="activity-empty">Loading errors...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: ACTIVITY & EVENTS -->
+      <section class="mon-panel is-hidden" id="monPanelEvents">
+        <div class="mon-card">
+          <div class="mon-card-head">
+            <h2>Activity, Audit &amp; Operational Events</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input type="search" id="monEvtSearch" placeholder="Search events, actors..." aria-label="Search events" style="padding:7px 10px;border-radius:6px;border:1px solid var(--admin-input-border);background:var(--admin-input-bg);color:var(--admin-text);font-size:0.82rem;" />
+              <select id="monEvtLevel" aria-label="Filter event level" style="padding:7px 10px;border-radius:6px;border:1px solid var(--admin-input-border);background:var(--admin-input-bg);color:var(--admin-text);font-size:0.82rem;">
+                <option value="all">All Levels</option>
+                <option value="error">Error</option>
+                <option value="warning">Warning</option>
+                <option value="security">Security</option>
+                <option value="info">Info</option>
+              </select>
+            </div>
+          </div>
+          <div id="monEventsList" class="mon-events-list">
+            <div class="activity-empty">Loading events...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: SERVICE HEALTH -->
+      <section class="mon-panel is-hidden" id="monPanelHealth">
+        <div class="mon-card">
+          <div class="mon-card-head">
+            <div>
+              <h2>Live Service Health Probes</h2>
+              <div class="mon-err-meta" id="monHealthCheckedMeta">Last checked: —</div>
+            </div>
+            <button type="button" class="btn-admin-primary btn-admin-sm" id="monRunDeepProbeBtn">
+              <span class="material-symbols-outlined">radar</span>
+              <span>Run Live Deep Probes</span>
+            </button>
+          </div>
+          <div class="mon-health-grid" id="monHealthGrid">
+            <div class="activity-empty">Running checks...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: PERFORMANCE -->
+      <section class="mon-panel is-hidden" id="monPanelPerformance">
+        <div class="mon-kpi-grid" id="monPerfKpis"></div>
+
+        <div class="mon-overview-grid">
+          <div class="mon-card">
+            <div class="mon-card-head">
+              <h2>API Latency by Route</h2>
+              <span class="mon-err-meta">Avg / P95 / Max (ms)</span>
+            </div>
+            <div class="mon-table-wrap">
+              <table class="mon-table">
+                <thead>
+                  <tr>
+                    <th>Route</th>
+                    <th>Reqs</th>
+                    <th>Avg</th>
+                    <th>P95</th>
+                    <th>Max</th>
+                    <th>5xx</th>
+                  </tr>
+                </thead>
+                <tbody id="monPerfRoutesBody">
+                  <tr><td colspan="6" class="activity-empty">No API samples recorded yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="mon-card">
+            <div class="mon-card-head">
+              <h2>Frontend Web Vitals &amp; Runtime</h2>
+            </div>
+            <div id="monPerfVitalsPanel" class="mon-events-list"></div>
+          </div>
+        </div>
+
+        <div class="mon-card">
+          <div class="mon-card-head">
+            <h2>Recent Slow Requests (&ge; 800 ms)</h2>
+          </div>
+          <div id="monPerfSlowList" class="mon-events-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 6: NOTIFICATIONS -->
+      <section class="mon-panel is-hidden" id="monPanelNotifications">
+        <div class="mon-notify-grid">
+          <div class="mon-card">
+            <div class="mon-card-head">
+              <h2>Owner Alert Preferences</h2>
+              <button type="button" class="btn-admin-secondary btn-admin-sm" id="monTestAlertBtn">
+                <span class="material-symbols-outlined">send</span>
+                <span>Send Test Alert</span>
+              </button>
+            </div>
+
+            <form id="monNotifyForm" class="mon-toggle-list">
+              <label class="mon-toggle-row">
+                <span><strong>Enable Monitoring Alerts</strong></span>
+                <input type="checkbox" id="monNtfEnabled" />
+              </label>
+
+              <div class="form-group">
+                <label for="monNtfMinSeverity">Minimum Alert Severity</label>
+                <select id="monNtfMinSeverity">
+                  <option value="critical">Critical Only</option>
+                  <option value="error">Error &amp; Above</option>
+                  <option value="warning">Warning &amp; Above</option>
+                  <option value="security">Security &amp; Critical</option>
+                </select>
+              </div>
+
+              <div class="brand-controls-row-2">
+                <div class="form-group">
+                  <label for="monNtfRepeatedThreshold">Repeat Alert Threshold (hits)</label>
+                  <input type="number" id="monNtfRepeatedThreshold" min="2" max="100" value="3" />
+                </div>
+                <div class="form-group">
+                  <label for="monNtfCooldown">Alert Cooldown (minutes)</label>
+                  <input type="number" id="monNtfCooldown" min="1" max="1440" value="15" />
+                </div>
+              </div>
+
+              <div class="brand-control-label">Delivery Channels</div>
+              <label class="mon-toggle-row">
+                <span>In-Dashboard Realtime Alerts (Socket.IO)</span>
+                <input type="checkbox" id="monNtfChanDashboard" />
+              </label>
+              <label class="mon-toggle-row">
+                <span>Email Alerts (SMTP) <small class="mon-err-meta" id="monNtfSmtpHint"></small></span>
+                <input type="checkbox" id="monNtfChanEmail" />
+              </label>
+              <label class="mon-toggle-row">
+                <span>Telegram Bot Alerts <small class="mon-err-meta" id="monNtfTgHint"></small></span>
+                <input type="checkbox" id="monNtfChanTelegram" />
+              </label>
+
+              <div class="brand-control-label">Alert Triggers</div>
+              <label class="mon-toggle-row"><span>Critical Errors</span><input type="checkbox" id="monNtfTrigCritical" /></label>
+              <label class="mon-toggle-row"><span>Repeated Error Spikes / Reopened Issues</span><input type="checkbox" id="monNtfTrigRepeated" /></label>
+              <label class="mon-toggle-row"><span>Service Outages &amp; Degraded Health</span><input type="checkbox" id="monNtfTrigOutage" /></label>
+              <label class="mon-toggle-row"><span>Authentication &amp; Security Anomalies</span><input type="checkbox" id="monNtfTrigAuth" /></label>
+              <label class="mon-toggle-row"><span>AI Provider Failures</span><input type="checkbox" id="monNtfTrigAi" /></label>
+              <label class="mon-toggle-row"><span>Service Recovery Notifications</span><input type="checkbox" id="monNtfTrigRecovery" /></label>
+
+              <div style="padding-top:6px;">
+                <button type="submit" class="btn-admin-primary" id="monSaveNotifyBtn">
+                  <span class="material-symbols-outlined">save</span>
+                  <span>Save Notification Settings</span>
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <div class="mon-card">
+            <div class="mon-card-head">
+              <h2>Recent Alert Deliveries</h2>
+            </div>
+            <div id="monNotifyHistory" class="mon-events-list">
+              <div class="activity-empty">No alerts dispatched yet.</div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- ERROR DETAIL DRAWER -->
+  <div class="mon-drawer-backdrop is-hidden" id="monErrorDrawerBackdrop" role="dialog" aria-modal="true" aria-labelledby="monDrawerTitle">
+    <div class="mon-drawer">
+      <div class="mon-drawer-head">
+        <div>
+          <h2 id="monDrawerTitle" style="margin:0 0 6px;font-size:1.05rem;">Error Details</h2>
+          <div id="monDrawerBadges" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;"></div>
+        </div>
+        <button type="button" class="btn-admin-secondary btn-admin-sm" id="monDrawerCloseBtn" aria-label="Close error details">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="mon-drawer-body" id="monDrawerBody"></div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toastContainer"></div>
+  <script src="/socket.io/socket.io.js" defer></script>
+  <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/theme.js"></script>
+  <script src="/assets/js/admin.js"></script>
+  <script src="/assets/js/admin-shell.js"></script>
+  <script src="/assets/js/admin-monitoring.js"></script>
+</body>
+</html>

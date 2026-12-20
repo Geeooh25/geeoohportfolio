@@ -1,19 +1,54 @@
+const fs = require('fs');
+const path = require('path');
 const cmsStore = require('./cmsStoreService');
+
+const DATA_DIR = path.resolve(__dirname, '../../data');
+const WATCHED_FILES = [
+  path.join(DATA_DIR, 'cms-data.json'),
+  path.join(DATA_DIR, 'ai-knowledge.json'),
+  path.join(DATA_DIR, 'admin-ai.json')
+];
 
 let cache = {
   data: null,
-  expiresAt: 0
+  expiresAt: 0,
+  signature: ''
 };
 
 const CACHE_TTL_MS = 15 * 1000;
 
+function getDataFilesSignature() {
+  return WATCHED_FILES.map((fp) => {
+    try {
+      return fs.existsSync(fp) ? String(fs.statSync(fp).mtimeMs) : '0';
+    } catch (_) {
+      return '0';
+    }
+  }).join(':');
+}
+
+function invalidateKnowledgeCache() {
+  cache = {
+    data: null,
+    expiresAt: 0,
+    signature: ''
+  };
+}
+
 async function getPortfolioKnowledge(forceRefresh = false) {
   const now = Date.now();
-  if (!forceRefresh && cache.data && now < cache.expiresAt) {
+  const signature = getDataFilesSignature();
+  if (!forceRefresh && cache.data && now < cache.expiresAt && cache.signature === signature) {
     return cache.data;
   }
 
-  const projects = (cmsStore.listProjects({ includeDrafts: false }) || []).slice(0, 20);
+  let projects = [];
+  try {
+    const projectSyncService = require('./projectSyncService');
+    projects = (await projectSyncService.listPublicProjects({})).slice(0, 20);
+  } catch (_) {
+    projects = (cmsStore.listProjects({ includeDrafts: false }) || []).slice(0, 20);
+  }
   const skills = (cmsStore.listSkills({ includeHidden: false }) || []).slice(0, 40);
   const experiences = (cmsStore.listExperiences({ includeHidden: false }) || []).slice(0, 15);
   const testimonials = (cmsStore.listTestimonials({ includeHidden: false }) || []).slice(0, 10);
@@ -39,7 +74,8 @@ async function getPortfolioKnowledge(forceRefresh = false) {
 
   cache = {
     data: knowledge,
-    expiresAt: now + CACHE_TTL_MS
+    expiresAt: now + CACHE_TTL_MS,
+    signature
   };
 
   return knowledge;
@@ -136,6 +172,7 @@ async function buildContextualKnowledgePrompt(knowledge, userQuery = '') {
 
 module.exports = {
   getPortfolioKnowledge,
+  invalidateKnowledgeCache,
   buildKnowledgePromptContext,
   buildContextualKnowledgePrompt,
   searchPortfolioKnowledge,

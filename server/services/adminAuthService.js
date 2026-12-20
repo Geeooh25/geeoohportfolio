@@ -1,10 +1,13 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const securityStore = require('./authSecurityStore');
 
 const DATA_DIR = path.resolve(__dirname, '../../data');
 const AUTH_FILE = path.join(DATA_DIR, 'admin-auth.json');
 const SESSION_COOKIE_NAME = 'geeooh_admin_session';
+const CHALLENGE_COOKIE_NAME = 'geeooh_admin_challenge';
+const TRUSTED_DEVICE_COOKIE_NAME = 'geeooh_trusted_device';
 
 let ephemeralSecret = null;
 
@@ -31,50 +34,101 @@ function hashPasswordScrypt(password, salt) {
 }
 
 function verifyPasswordScrypt(password, storedHash) {
-  if (!password || !storedHash || !storedHash.includes(':')) return false;
-  const [salt, expectedHex] = storedHash.split(':');
+  if (!password || !storedHash || !String(storedHash).includes(':')) return false;
+  const parts = String(storedHash).split(':');
+  // Supports both "salt:hex" and legacy "scrypt:salt:hex" formats cleanly
+  const salt = parts.length === 3 && parts[0] === 'scrypt' ? parts[1] : parts[0];
+  const expectedHex = parts.length === 3 && parts[0] === 'scrypt' ? parts[2] : parts[1];
+  if (!salt || !expectedHex) return false;
   const actualBuf = crypto.scryptSync(String(password), salt, 64);
   const expectedBuf = Buffer.from(expectedHex, 'hex');
   if (actualBuf.length !== expectedBuf.length) return false;
   return crypto.timingSafeEqual(actualBuf, expectedBuf);
 }
 
-function loadAdminRecord() {
-  if (process.env.ADMIN_PASSWORD) {
-    const email = (process.env.ADMIN_EMAIL || 'ganiyuusman43@gmail.com').trim().toLowerCase();
-    return {
-      configured: true,
-      source: 'env',
-      email,
-      name: 'Ganiyu Usman',
-      role: 'admin',
-      passwordPlainEnv: process.env.ADMIN_PASSWORD
-    };
+function validatePasswordStrength(password) {
+  const raw = String(password || '');
+  if (raw.length < 8) {
+    return { ok: false, error: 'Password must be at least 8 characters long.' };
   }
+  if (raw.length > 128) {
+    return { ok: false, error: 'Password must be 128 characters or fewer.' };
+  }
+  if (!/[a-zA-Z]/.test(raw) || !/[0-9!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?~`]/.test(raw)) {
+    return { ok: false, error: 'Password must include letters and at least one number or symbol.' };
+  }
+  return { ok: true };
+}
 
+function readStoredAuthFile() {
   ensureDataDir();
   try {
     if (fs.existsSync(AUTH_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(AUTH_FILE, 'utf8'));
       if (parsed && parsed.email && parsed.passwordHash) {
-        return {
-          configured: true,
-          source: 'store',
-          email: parsed.email,
-          name: parsed.name || 'Ganiyu Usman',
-          role: 'admin',
-          passwordHash: parsed.passwordHash
-        };
+        return parsed;
       }
     }
   } catch (_) {}
+  return null;
+}
+
+function writeStoredAuthFile(record) {
+  ensureDataDir();
+  const tmp = `${AUTH_FILE}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(record, null, 2), 'utf8');
+  fs.renameSync(tmp, AUTH_FILE);
+}
+
+function loadAdminRecord() {
+  const envPass = process.env.ADMIN_PASSWORD ? String(process.env.ADMIN_PASSWORD) : '';
+  const stored = readStoredAuthFile();
+
+  // If owner reset/updated password while an env ADMIN_PASSWORD exists, respect stored password until env ADMIN_PASSWORD changes
+  if (envPass) {
+    const envDigest = securityStore.sha256Hex(envPass);
+    if (stored && stored.passwordHash && stored.replacesEnvDigest === envDigest) {
+      return {
+        configured: true,
+        source: 'store',
+        email: String(stored.email).trim().toLowerCase(),
+        name: stored.name || 'Ganiyu Usman',
+        role: 'admin',
+        passwordHash: stored.passwordHash,
+        passwordGeneration: securityStore.sha256Hex(stored.passwordHash).slice(0, 16)
+      };
+    }
+    const email = (process.env.ADMIN_EMAIL || stored?.email || 'ganiyuusman43@gmail.com').trim().toLowerCase();
+    return {
+      configured: true,
+      source: 'env',
+      email,
+      name: stored?.name || 'Ganiyu Usman',
+      role: 'admin',
+      passwordPlainEnv: envPass,
+      passwordGeneration: envDigest.slice(0, 16)
+    };
+  }
+
+  if (stored) {
+    return {
+      configured: true,
+      source: 'store',
+      email: String(stored.email).trim().toLowerCase(),
+      name: stored.name || 'Ganiyu Usman',
+      role: 'admin',
+      passwordHash: stored.passwordHash,
+      passwordGeneration: securityStore.sha256Hex(stored.passwordHash).slice(0, 16)
+    };
+  }
 
   return {
     configured: false,
     source: 'unclaimed',
     email: (process.env.ADMIN_EMAIL || 'ganiyuusman43@gmail.com').trim().toLowerCase(),
     name: 'Ganiyu Usman',
-    role: 'admin'
+    role: 'admin',
+    passwordGeneration: ''
   };
 }
 
@@ -92,8 +146,9 @@ function bootstrapFirstAdmin({ email, password, name }) {
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
     return { ok: false, status: 400, error: 'Valid admin email is required.' };
   }
-  if (cleanPass.length < 8) {
-    return { ok: false, status: 400, error: 'Admin password must be at least 8 characters.' };
+  const strength = validatePasswordStrength(cleanPass);
+  if (!strength.ok) {
+    return { ok: false, status: 400, error: strength.error };
   }
 
   const record = {
@@ -103,10 +158,7 @@ function bootstrapFirstAdmin({ email, password, name }) {
     passwordHash: hashPasswordScrypt(cleanPass),
     createdAt: new Date().toISOString()
   };
-  ensureDataDir();
-  const tmp = `${AUTH_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(record, null, 2), 'utf8');
-  fs.renameSync(tmp, AUTH_FILE);
+  writeStoredAuthFile(record);
 
   return {
     ok: true,
@@ -114,7 +166,62 @@ function bootstrapFirstAdmin({ email, password, name }) {
   };
 }
 
+function updateOwnerPassword(newPassword) {
+  const strength = validatePasswordStrength(newPassword);
+  if (!strength.ok) {
+    return { ok: false, status: 400, error: strength.error };
+  }
+  const rec = loadAdminRecord();
+  if (!rec.configured) {
+    return { ok: false, status: 404, error: 'Owner account is not configured.' };
+  }
+  const existing = readStoredAuthFile() || {};
+  const nextRecord = {
+    ...existing,
+    email: rec.email,
+    name: rec.name || existing.name || 'Ganiyu Usman',
+    role: 'admin',
+    passwordHash: hashPasswordScrypt(newPassword),
+    createdAt: existing.createdAt || new Date().toISOString(),
+    passwordUpdatedAt: new Date().toISOString()
+  };
+  if (process.env.ADMIN_PASSWORD) {
+    nextRecord.replacesEnvDigest = securityStore.sha256Hex(process.env.ADMIN_PASSWORD);
+  }
+  writeStoredAuthFile(nextRecord);
+  return { ok: true, email: nextRecord.email, name: nextRecord.name };
+}
+
 const VALID_ROLES = ['admin', 'editor', 'viewer'];
+
+function getUserPermissions(role = 'viewer', isOwner = false, isTemporary = false) {
+  const cleanRole = VALID_ROLES.includes(role) ? role : 'viewer';
+  const isAdmin = cleanRole === 'admin';
+  const isEditor = cleanRole === 'editor';
+  const allowUserAdmin = isAdmin && !isTemporary;
+  return {
+    role: cleanRole,
+    isOwner: Boolean(isOwner && isAdmin && !isTemporary),
+    isTemporary: Boolean(isTemporary),
+    canEditContent: isAdmin || isEditor,
+    canDeleteContent: isAdmin,
+    canManageSettings: isAdmin,
+    canManageUsers: allowUserAdmin,
+    canManageTemporaryAccounts: Boolean(isOwner && isAdmin && !isTemporary),
+    canManageThemes: isAdmin,
+    canManageModelConfig: isAdmin,
+    canManageKnowledge: isAdmin,
+    canManagePublicInstructions: isAdmin,
+    canManagePrivateInstructions: isAdmin,
+    canViewCopilot: true,
+    canStageContentProposals: isAdmin || isEditor,
+    canApproveContentProposals: isAdmin || isEditor
+  };
+}
+
+function getPrimaryOwnerEmail() {
+  return String(loadAdminRecord().email || 'ganiyuusman43@gmail.com').trim().toLowerCase();
+}
 
 function findSubUser(email) {
   try {
@@ -123,6 +230,135 @@ function findSubUser(email) {
   } catch (_) {
     return null;
   }
+}
+
+function getSubUserBlockInfo(subUser) {
+  if (!subUser) {
+    return { blocked: true, code: 'ACCOUNT_NOT_FOUND', message: 'Account not found.' };
+  }
+  const cmsStore = require('./cmsStoreService');
+  const state = cmsStore.computeUserAccessState(subUser);
+  if (state.accessStatus === 'revoked') {
+    try { securityStore.revokeUserAccessArtifacts(subUser.email, 'temporary_access_revoked'); } catch (_) {}
+    return {
+      blocked: true,
+      code: 'TEMP_ACCOUNT_REVOKED',
+      reason: 'revoked',
+      message: 'This temporary workspace access has been revoked by the Portfolio Owner.'
+    };
+  }
+  if (state.accessStatus === 'expired') {
+    try {
+      if (!subUser.expiredAt) cmsStore.markUserExpired(subUser.email);
+      securityStore.revokeUserAccessArtifacts(subUser.email, 'temporary_access_expired');
+    } catch (_) {}
+    return {
+      blocked: true,
+      code: 'TEMP_ACCOUNT_EXPIRED',
+      reason: 'expired',
+      message: 'This temporary workspace access has expired. Contact the Portfolio Owner to extend access.'
+    };
+  }
+  if (subUser.active === false || state.accessStatus === 'inactive') {
+    return {
+      blocked: true,
+      code: 'ACCOUNT_INACTIVE',
+      reason: 'inactive',
+      message: 'This team account is currently inactive.'
+    };
+  }
+  return { blocked: false, state };
+}
+
+function findAccountByEmail(email) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail) return null;
+  const owner = loadAdminRecord();
+  if (owner.configured && cleanEmail === owner.email) {
+    return {
+      id: 'owner',
+      uid: 'owner',
+      email: owner.email,
+      name: owner.name || 'Ganiyu Usman',
+      role: 'admin',
+      isOwner: true,
+      active: true,
+      accountType: 'permanent',
+      isTemporary: false,
+      expiresAt: null,
+      accessStatus: 'active',
+      passwordGeneration: owner.passwordGeneration || '',
+      permissions: getUserPermissions('admin', true, false)
+    };
+  }
+  const sub = findSubUser(cleanEmail);
+  if (!sub) return null;
+  const block = getSubUserBlockInfo(sub);
+  if (block.blocked) return null;
+  const isTemp = Boolean(block.state?.isTemporary);
+  const rawRole = VALID_ROLES.includes(sub.role) ? sub.role : 'viewer';
+  const role = isTemp && rawRole === 'admin' ? 'viewer' : rawRole;
+  return {
+    id: sub._id || sub.email,
+    uid: sub._id || sub.email,
+    email: sub.email,
+    name: sub.name || sub.email.split('@')[0],
+    role,
+    isOwner: false,
+    active: sub.active !== false,
+    accountType: isTemp ? 'temporary' : 'permanent',
+    isTemporary: isTemp,
+    expiresAt: isTemp ? (sub.expiresAt || null) : null,
+    durationPreset: isTemp ? (sub.durationPreset || null) : null,
+    accessStatus: block.state?.accessStatus || 'active',
+    passwordGeneration: sub.passwordHash ? securityStore.sha256Hex(sub.passwordHash).slice(0, 16) : '',
+    permissions: getUserPermissions(role, false, isTemp)
+  };
+}
+
+function verifyPasswordForEmail(email, password) {
+  const inputEmail = String(email || '').trim().toLowerCase();
+  if (!inputEmail || !password) return false;
+  const rec = loadAdminRecord();
+  if (rec.configured && inputEmail === rec.email) {
+    if (rec.source === 'env') {
+      const a = Buffer.from(String(password || ''), 'utf8');
+      const b = Buffer.from(String(rec.passwordPlainEnv || ''), 'utf8');
+      return a.length === b.length && crypto.timingSafeEqual(a, b);
+    }
+    return verifyPasswordScrypt(password, rec.passwordHash);
+  }
+  const subUser = findSubUser(inputEmail);
+  if (!subUser) return false;
+  const block = getSubUserBlockInfo(subUser);
+  if (block.blocked) return false;
+  return verifyPasswordScrypt(password, subUser.passwordHash);
+}
+
+function updateUserPasswordByEmail(email, newPassword) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const strength = validatePasswordStrength(newPassword);
+  if (!strength.ok) {
+    return { ok: false, status: 400, error: strength.error };
+  }
+  const rec = loadAdminRecord();
+  if (rec.configured && cleanEmail === rec.email) {
+    return updateOwnerPassword(newPassword);
+  }
+  const sub = findSubUser(cleanEmail);
+  if (!sub) {
+    return { ok: false, status: 404, error: 'Account not found or inactive.' };
+  }
+  const block = getSubUserBlockInfo(sub);
+  if (block.blocked) {
+    return { ok: false, status: 403, code: block.code, error: block.message };
+  }
+  const cmsStore = require('./cmsStoreService');
+  const updated = cmsStore.updateUserPasswordHash(sub.email, hashPasswordScrypt(newPassword));
+  if (!updated) {
+    return { ok: false, status: 404, error: 'Account not found.' };
+  }
+  return { ok: true, email: updated.email, name: updated.name };
 }
 
 function verifyAdminCredentials(email, password) {
@@ -145,38 +381,66 @@ function verifyAdminCredentials(email, password) {
       passMatches = verifyPasswordScrypt(password, rec.passwordHash);
     }
     if (passMatches) {
-      return { ok: true, user: { email: rec.email, name: rec.name, role: 'admin' } };
+      return {
+        ok: true,
+        user: {
+          id: 'owner',
+          email: rec.email,
+          name: rec.name,
+          role: 'admin',
+          isOwner: true,
+          accountType: 'permanent',
+          isTemporary: false,
+          expiresAt: null,
+          accessStatus: 'active',
+          permissions: getUserPermissions('admin', true, false)
+        }
+      };
     }
     return { ok: false, error: 'Invalid admin email or password.' };
   }
 
   // Check RBAC sub-users in CMS store
   const subUser = findSubUser(inputEmail);
-  if (subUser && subUser.active !== false && verifyPasswordScrypt(password, subUser.passwordHash)) {
+  if (subUser && verifyPasswordScrypt(password, subUser.passwordHash)) {
+    const block = getSubUserBlockInfo(subUser);
+    if (block.blocked) {
+      return { ok: false, status: 403, code: block.code, error: block.message };
+    }
     try {
       require('./cmsStoreService').touchUserLogin(subUser.email);
     } catch (_) {}
-    const role = VALID_ROLES.includes(subUser.role) ? subUser.role : 'viewer';
-    return { ok: true, user: { email: subUser.email, name: subUser.name, role } };
+    const isTemp = Boolean(block.state?.isTemporary);
+    const rawRole = VALID_ROLES.includes(subUser.role) ? subUser.role : 'viewer';
+    const role = isTemp && rawRole === 'admin' ? 'viewer' : rawRole;
+    return {
+      ok: true,
+      user: {
+        id: subUser._id || subUser.email,
+        email: subUser.email,
+        name: subUser.name,
+        role,
+        isOwner: false,
+        accountType: isTemp ? 'temporary' : 'permanent',
+        isTemporary: isTemp,
+        expiresAt: isTemp ? (subUser.expiresAt || null) : null,
+        durationPreset: isTemp ? (subUser.durationPreset || null) : null,
+        accessStatus: block.state?.accessStatus || 'active',
+        permissions: getUserPermissions(role, false, isTemp)
+      }
+    };
   }
 
   return { ok: false, error: 'Invalid admin email or password.' };
 }
 
-function signSessionToken(user, ttlSeconds = 60 * 60 * 24 * 7) {
-  const role = VALID_ROLES.includes(user?.role) ? user.role : 'admin';
-  const payload = {
-    sub: user.email,
-    name: user.name,
-    role,
-    exp: Math.floor(Date.now() / 1000) + ttlSeconds
-  };
+function signHmacToken(payload) {
   const payloadB64 = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const sig = crypto.createHmac('sha256', getSigningSecret()).update(payloadB64).digest('base64url');
   return `${payloadB64}.${sig}`;
 }
 
-function verifySessionToken(token) {
+function verifyHmacToken(token) {
   if (!token || typeof token !== 'string' || !token.includes('.')) return null;
   const parts = token.split('.');
   if (parts.length !== 2) return null;
@@ -188,11 +452,37 @@ function verifySessionToken(token) {
   try {
     const payload = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
     if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
-    if (!VALID_ROLES.includes(payload.role)) return null;
     return payload;
   } catch (_) {
     return null;
   }
+}
+
+function signSessionToken(user, ttlSeconds = 60 * 60 * 24 * 7, sid = null) {
+  const role = VALID_ROLES.includes(user?.role) ? user.role : 'admin';
+  const payload = {
+    typ: 'session',
+    sid: sid || user?.sid || undefined,
+    uid: user.id || user.uid || (user.isOwner ? 'owner' : user.email),
+    sub: user.email,
+    name: user.name,
+    role,
+    isOwner: Boolean(user.isOwner),
+    exp: Math.floor(Date.now() / 1000) + ttlSeconds
+  };
+  return signHmacToken(payload);
+}
+
+function verifySessionToken(token) {
+  const payload = verifyHmacToken(token);
+  if (!payload) return null;
+  if (payload.typ && payload.typ !== 'session') return null;
+  if (!VALID_ROLES.includes(payload.role)) return null;
+  if (!payload.sid) return null;
+  const activeSession = securityStore.getValidSession(payload.sid);
+  if (!activeSession) return null;
+  if (activeSession.email !== String(payload.sub || '').trim().toLowerCase()) return null;
+  return payload;
 }
 
 function parseCookies(req) {
@@ -203,9 +493,79 @@ function parseCookies(req) {
     if (idx === -1) return;
     const key = part.slice(0, idx).trim();
     const val = part.slice(idx + 1).trim();
-    if (key) out[key] = decodeURIComponent(val);
+    if (!key) return;
+    try {
+      out[key] = decodeURIComponent(val);
+    } catch (_) {
+      out[key] = val;
+    }
   });
   return out;
+}
+
+function revalidateDecodedUser(decoded) {
+  if (!decoded || !decoded.sub) return null;
+  const cleanEmail = String(decoded.sub).trim().toLowerCase();
+  const ownerRec = loadAdminRecord();
+  if (ownerRec.configured && cleanEmail === String(ownerRec.email || '').trim().toLowerCase()) {
+    const permissions = getUserPermissions('admin', true, false);
+    return {
+      user: {
+        ...decoded,
+        uid: 'owner',
+        sub: ownerRec.email,
+        name: ownerRec.name || 'Ganiyu Usman',
+        role: 'admin',
+        isOwner: true,
+        accountType: 'permanent',
+        isTemporary: false,
+        expiresAt: null,
+        accessStatus: 'active'
+      },
+      role: 'admin',
+      isOwner: true,
+      sid: decoded.sid || null,
+      permissions
+    };
+  }
+
+  const subUser = findSubUser(cleanEmail);
+  if (!subUser) {
+    if (decoded.sid) {
+      securityStore.revokeSession(decoded.sid, 'account_deleted');
+    }
+    return null;
+  }
+  const block = getSubUserBlockInfo(subUser);
+  if (block.blocked) {
+    if (decoded.sid) {
+      securityStore.revokeSession(decoded.sid, block.reason || 'account_inactive_or_expired');
+    }
+    return null;
+  }
+  const isTemp = Boolean(block.state?.isTemporary);
+  const rawRole = VALID_ROLES.includes(subUser.role) ? subUser.role : 'viewer';
+  const liveRole = isTemp && rawRole === 'admin' ? 'viewer' : rawRole;
+  const permissions = getUserPermissions(liveRole, false, isTemp);
+  return {
+    user: {
+      ...decoded,
+      uid: subUser._id || cleanEmail,
+      sub: subUser.email,
+      name: subUser.name || cleanEmail.split('@')[0],
+      role: liveRole,
+      isOwner: false,
+      accountType: isTemp ? 'temporary' : 'permanent',
+      isTemporary: isTemp,
+      expiresAt: isTemp ? (subUser.expiresAt || null) : null,
+      durationPreset: isTemp ? (subUser.durationPreset || null) : null,
+      accessStatus: block.state?.accessStatus || 'active'
+    },
+    role: liveRole,
+    isOwner: false,
+    sid: decoded.sid || null,
+    permissions
+  };
 }
 
 function extractAdminFromRequest(req) {
@@ -213,14 +573,29 @@ function extractAdminFromRequest(req) {
   if (authHeader.startsWith('Bearer ')) {
     const token = authHeader.slice(7).trim();
     const decoded = verifySessionToken(token);
-    if (decoded) return { user: decoded, via: 'bearer', role: decoded.role || 'admin' };
+    const live = revalidateDecodedUser(decoded);
+    if (live) return { ...live, via: 'bearer' };
   }
   const cookies = parseCookies(req);
   if (cookies[SESSION_COOKIE_NAME]) {
     const decoded = verifySessionToken(cookies[SESSION_COOKIE_NAME]);
-    if (decoded) return { user: decoded, via: 'cookie', role: decoded.role || 'admin' };
+    const live = revalidateDecodedUser(decoded);
+    if (live) return { ...live, via: 'cookie' };
   }
   return null;
+}
+
+function extractChallengeFromRequest(req) {
+  const cookies = parseCookies(req);
+  const raw = cookies[CHALLENGE_COOKIE_NAME];
+  if (!raw) return null;
+  const payload = verifyHmacToken(raw);
+  if (!payload || payload.typ !== 'challenge' || !payload.cid) return null;
+  const challenge = securityStore.getValidChallenge(payload.cid);
+  if (!challenge) return null;
+  const account = findAccountByEmail(challenge.email);
+  if (!account) return null;
+  return { challenge, account };
 }
 
 function getAllowedFrontendOrigins() {
@@ -301,11 +676,139 @@ function isTrustedOriginUrl(rawUrl, req) {
     if (/^https:\/\/geeoohportfolio(?:-[a-z0-9]+)?\.onrender\.com$/i.test(originLower)) {
       return true;
     }
+    if (/^https:\/\/ais-(dev|pre)-[a-z0-9-]+(?:-[0-9]+)?\.[a-z0-9-]+\.run\.app$/i.test(originLower)) {
+      return true;
+    }
 
     const allowedOrigins = getAllowedFrontendOrigins();
     if (allowedOrigins.has(originLower)) return true;
   } catch (_) {}
   return false;
+}
+
+function getTrustedSiteOrigin(req) {
+  const candidates = [
+    process.env.PUBLIC_SITE_URL,
+    process.env.APP_URL,
+    process.env.URL
+  ].filter(Boolean);
+
+  try {
+    const cmsStore = require('./cmsStoreService');
+    const canonical = cmsStore.getSettings({ isAdmin: false })?.seo?.canonicalBase;
+    if (canonical) candidates.push(canonical);
+  } catch (_) {}
+
+  // Prefer verified browser Origin/Referer first so local/AI Studio/Netlify previews resolve to the active origin
+  const reqOrigin = req?.headers?.origin || req?.headers?.referer;
+  if (reqOrigin) {
+    try {
+      const parsed = new URL(reqOrigin);
+      if (['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname.toLowerCase())) {
+        return parsed.origin;
+      }
+      if (isTrustedOriginUrl(parsed.origin, req)) {
+        return parsed.origin;
+      }
+    } catch (_) {}
+  }
+
+  // Fallback to forwarded host when Origin/Referer are absent on direct requests
+  const fwdHostRaw = String(req?.headers?.['x-forwarded-host'] || req?.headers?.['x-original-host'] || '').split(',')[0].trim();
+  if (fwdHostRaw) {
+    const proto = String(req?.headers?.['x-forwarded-proto'] || req?.protocol || 'https').split(',')[0].trim().toLowerCase();
+    const scheme = proto === 'http' ? 'http' : 'https';
+    try {
+      const fwdUrl = new URL(`${scheme}://${fwdHostRaw}`);
+      if (isTrustedOriginUrl(fwdUrl.origin, req)) {
+        return fwdUrl.origin;
+      }
+    } catch (_) {}
+  }
+
+  for (const cand of candidates) {
+    try {
+      const normalized = /^https?:\/\//i.test(cand) ? cand : `https://${cand}`;
+      const u = new URL(normalized);
+      if (u.protocol === 'http:' || u.protocol === 'https:') {
+        return u.origin;
+      }
+    } catch (_) {}
+  }
+
+  return 'https://geeoohdev.netlify.app';
+}
+
+function getTrustedBackendOrigin(req) {
+  const hostRaw = String(
+    req?.headers?.['x-forwarded-host'] ||
+    req?.headers?.['x-original-host'] ||
+    (typeof req?.get === 'function' ? req.get('host') : req?.headers?.host) ||
+    ''
+  )
+    .split(',')[0]
+    .trim();
+
+  if (hostRaw) {
+    const protoRaw = String(
+      req?.headers?.['x-forwarded-proto'] || req?.protocol || (req?.secure ? 'https' : 'http')
+    )
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    const scheme = protoRaw === 'https' ? 'https' : 'http';
+    try {
+      const candidate = new URL(`${scheme}://${hostRaw}`);
+      const hostname = candidate.hostname.toLowerCase();
+      if (
+        ['localhost', '127.0.0.1', '[::1]'].includes(hostname) ||
+        isTrustedOriginUrl(candidate.origin, req)
+      ) {
+        return candidate.origin;
+      }
+    } catch (_) {}
+  }
+
+  return getTrustedSiteOrigin(req);
+}
+
+function sanitizeReturnTo(raw) {
+  const fallback = '/pages/admin/dashboard';
+  if (!raw || typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.startsWith('/\\')) {
+    return fallback;
+  }
+  if (/[\x00-\x1f\\]/.test(trimmed)) return fallback;
+  try {
+    const parsed = new URL(trimmed, 'http://localhost');
+    if (parsed.origin !== 'http://localhost') return fallback;
+    const pathLower = parsed.pathname.toLowerCase();
+    if (
+      pathLower.startsWith('/pages/admin/login') ||
+      pathLower.startsWith('/admin/login')
+    ) {
+      return fallback;
+    }
+    if (pathLower === '/admin/dashboard' || pathLower === '/admin/dashboard/' || pathLower === '/admin/dashboard.html' || pathLower === '/pages/admin/dashboard.html') {
+      return `/pages/admin/dashboard${parsed.search}${parsed.hash}`;
+    }
+    const allowedPrefixes = [
+      '/pages/admin/dashboard',
+      '/admin/'
+    ];
+    if (!allowedPrefixes.some((p) => pathLower === p || pathLower.startsWith(p))) {
+      return fallback;
+    }
+    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function getClientIp(req) {
+  const fwd = String(req?.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || String(req?.ip || req?.socket?.remoteAddress || 'unknown');
 }
 
 function isAllowedCorsOrigin(origin, req) {
@@ -323,7 +826,6 @@ function isSameOriginMutation(req) {
   if (referer && isTrustedOriginUrl(referer, req)) {
     return true;
   }
-  // Same-origin XHR/fetch without cross-site CSRF
   return Boolean(req.headers?.['x-requested-with']);
 }
 
@@ -347,40 +849,102 @@ function appendSetCookieHeader(res, cookieStr) {
   res.setHeader('Set-Cookie', list);
 }
 
-function setAdminSessionCookie(req, res, token, opts = {}) {
+function formatCookie(name, value, req, opts = {}) {
   const isSecure = isSecureProxyRequest(req);
-  const persistent = opts.persistent !== false;
-  const maxAgeSeconds = Number(opts.maxAgeSeconds) > 0 ? Math.floor(Number(opts.maxAgeSeconds)) : 60 * 60 * 24 * 7;
   const attrs = [
-    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    `${name}=${encodeURIComponent(value)}`,
     'Path=/',
     'HttpOnly'
   ];
-  if (persistent) {
-    attrs.push(`Max-Age=${maxAgeSeconds}`);
+  if (opts.maxAgeSeconds !== undefined && opts.maxAgeSeconds !== null) {
+    attrs.push(`Max-Age=${Math.max(0, Math.floor(Number(opts.maxAgeSeconds)))}`);
   }
   if (isSecure) {
     attrs.push('Secure', 'SameSite=None', 'Partitioned');
   } else {
     attrs.push('SameSite=Lax');
   }
-  appendSetCookieHeader(res, attrs.join('; '));
+  return attrs.join('; ');
+}
+
+function setAdminSessionCookie(req, res, token, opts = {}) {
+  const persistent = opts.persistent !== false;
+  const maxAgeSeconds = persistent
+    ? (Number(opts.maxAgeSeconds) > 0 ? Math.floor(Number(opts.maxAgeSeconds)) : 60 * 60 * 24 * 30)
+    : null;
+  appendSetCookieHeader(res, formatCookie(SESSION_COOKIE_NAME, token, req, { maxAgeSeconds }));
 }
 
 function clearAdminSessionCookie(req, res) {
-  const isSecure = isSecureProxyRequest(req);
-  const attrs = [
-    `${SESSION_COOKIE_NAME}=`,
-    'Path=/',
-    'HttpOnly',
-    'Max-Age=0'
-  ];
-  if (isSecure) {
-    attrs.push('Secure', 'SameSite=None', 'Partitioned');
-  } else {
-    attrs.push('SameSite=Lax');
-  }
-  appendSetCookieHeader(res, attrs.join('; '));
+  appendSetCookieHeader(res, formatCookie(SESSION_COOKIE_NAME, '', req, { maxAgeSeconds: 0 }));
+}
+
+function issueFullSession(req, res, user, opts = {}) {
+  const isTemp = Boolean(user?.isTemporary && user?.expiresAt);
+  const expMs = isTemp ? new Date(user.expiresAt).getTime() : null;
+  const remainingSec = isTemp && Number.isFinite(expMs)
+    ? Math.max(1, Math.floor((expMs - Date.now()) / 1000))
+    : null;
+  const rememberMe = isTemp ? false : Boolean(opts.rememberMe);
+  const baseTtlSeconds = rememberMe ? 60 * 60 * 24 * 30 : 60 * 60 * 12;
+  const ttlSeconds = remainingSec ? Math.min(baseTtlSeconds, remainingSec) : baseTtlSeconds;
+
+  const session = securityStore.createSession({
+    uid: user.id || user.uid || user.email,
+    email: user.email,
+    role: user.role,
+    isOwner: Boolean(user.isOwner),
+    rememberMe,
+    userAgent: req?.headers?.['user-agent'] || '',
+    ip: getClientIp(req),
+    trustedDeviceId: isTemp ? null : (opts.trustedDeviceId || null),
+    maxExpiresAtMs: isTemp && Number.isFinite(expMs) ? expMs : null
+  });
+  const token = signSessionToken(user, ttlSeconds, session.sid);
+  setAdminSessionCookie(req, res, token, {
+    persistent: isTemp ? false : rememberMe,
+    maxAgeSeconds: ttlSeconds
+  });
+  return { session, token, rememberMe };
+}
+
+function setChallengeCookie(req, res, challenge) {
+  const token = signHmacToken({
+    typ: 'challenge',
+    cid: challenge.cid,
+    sub: challenge.email,
+    purpose: challenge.purpose,
+    exp: Math.floor(Number(challenge.expiresAt) / 1000)
+  });
+  appendSetCookieHeader(res, formatCookie(CHALLENGE_COOKIE_NAME, token, req, { maxAgeSeconds: 600 }));
+}
+
+function clearChallengeCookie(req, res) {
+  appendSetCookieHeader(res, formatCookie(CHALLENGE_COOKIE_NAME, '', req, { maxAgeSeconds: 0 }));
+}
+
+function issueTrustedDeviceCookie(req, res, user) {
+  const issued = securityStore.issueTrustedDevice({
+    uid: user.id || user.uid || user.email,
+    email: user.email,
+    userAgent: req?.headers?.['user-agent'] || ''
+  });
+  appendSetCookieHeader(
+    res,
+    formatCookie(TRUSTED_DEVICE_COOKIE_NAME, issued.rawToken, req, { maxAgeSeconds: issued.maxAgeSeconds })
+  );
+  return issued;
+}
+
+function getTrustedDeviceForRequest(req, email) {
+  const cookies = parseCookies(req);
+  const raw = cookies[TRUSTED_DEVICE_COOKIE_NAME];
+  if (!raw) return null;
+  return securityStore.verifyTrustedDevice(raw, email);
+}
+
+function clearTrustedDeviceCookie(req, res) {
+  appendSetCookieHeader(res, formatCookie(TRUSTED_DEVICE_COOKIE_NAME, '', req, { maxAgeSeconds: 0 }));
 }
 
 function requireAdminAuth(req, res, next) {
@@ -399,12 +963,21 @@ function requireAdminAuth(req, res, next) {
     });
   }
   req.adminUser = auth.user;
+  req.adminSessionId = auth.sid || null;
   req.user = {
-    _id: auth.user.sub,
-    id: auth.user.sub,
+    _id: auth.user.uid || auth.user.sub,
+    id: auth.user.uid || auth.user.sub,
+    userId: auth.user.uid || auth.user.sub,
     email: auth.user.sub,
     name: auth.user.name || 'Ganiyu Usman',
-    role: auth.user.role || 'admin'
+    role: auth.user.role || 'viewer',
+    isOwner: Boolean(auth.isOwner),
+    accountType: auth.user.accountType || (auth.user.isTemporary ? 'temporary' : 'permanent'),
+    isTemporary: Boolean(auth.user.isTemporary),
+    expiresAt: auth.user.expiresAt || null,
+    durationPreset: auth.user.durationPreset || null,
+    accessStatus: auth.user.accessStatus || 'active',
+    permissions: auth.permissions
   };
   return next();
 }
@@ -415,6 +988,30 @@ function requireRole(...allowedRoles) {
     requireAdminAuth(req, res, () => {
       const role = req.user?.role || 'viewer';
       if (!allowed.has(role)) {
+        try {
+          require('./cmsStoreService').recordActivity({
+            actor: req.user,
+            action: 'denied',
+            resourceType: 'rbac',
+            resourceId: String(req.originalUrl || req.path || '').slice(0, 100),
+            summary: `Denied ${req.method} ${req.originalUrl || req.path} for ${req.user?.email} (${role})`,
+            status: 'denied',
+            details: { requiredRoles: Array.from(allowed), method: req.method, path: req.originalUrl || req.path }
+          });
+        } catch (_) {}
+        try {
+          require('./monitoringService').recordEvent({
+            level: 'security',
+            category: 'security',
+            module: 'rbac',
+            action: 'rbac_denied',
+            actorEmail: req.user?.email || '',
+            actorName: req.user?.name || '',
+            actorRole: role,
+            summary: `RBAC denied ${req.method} ${req.originalUrl || req.path} for ${role}`,
+            details: { requiredRoles: Array.from(allowed), method: req.method, path: req.originalUrl || req.path }
+          });
+        } catch (_) {}
         return res.status(403).json({
           success: false,
           message: `Insufficient permissions. Requires role: ${Array.from(allowed).join(' or ')}.`
@@ -425,23 +1022,105 @@ function requireRole(...allowedRoles) {
   };
 }
 
+function requireOwner(req, res, next) {
+  return requireRole('admin')(req, res, () => {
+    if (!req.user?.isOwner || req.user?.isTemporary) {
+      try {
+        require('./cmsStoreService').recordActivity({
+          actor: req.user,
+          action: 'denied',
+          resourceType: 'rbac',
+          resourceId: String(req.originalUrl || req.path || '').slice(0, 100),
+          summary: `Owner-only action denied for ${req.user?.email} (${req.user?.role})`,
+          status: 'denied'
+        });
+      } catch (_) {}
+      return res.status(403).json({
+        success: false,
+        message: 'Only the primary Portfolio Owner can perform this action.'
+      });
+    }
+    return next();
+  });
+}
+
+function enforceUserSocketAccess(email, reason = 'expired', message = '') {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail) return 0;
+  let disconnected = 0;
+  try {
+    const monitoringService = require('./monitoringService');
+    const io = typeof monitoringService.getIo === 'function' ? monitoringService.getIo() : null;
+    if (!io || !io.sockets || !io.sockets.sockets) return 0;
+    const noticeMsg = message || (
+      reason === 'revoked'
+        ? 'Your temporary workspace access was revoked by the Portfolio Owner.'
+        : 'Your workspace session or temporary access has expired.'
+    );
+    for (const sock of io.sockets.sockets.values()) {
+      if (!sock) continue;
+      const sockEmail = String(sock.data?.adminEmail || '').trim().toLowerCase();
+      if (sockEmail === cleanEmail) {
+        try {
+          sock.emit('admin-session-expired', { reason, message: noticeMsg });
+        } catch (_) {}
+        try { sock.leave('admin-room'); } catch (_) {}
+        if (sock.data) {
+          sock.data.isAdmin = false;
+          sock.data.adminRole = null;
+        }
+        setTimeout(() => {
+          try { sock.disconnect(true); } catch (_) {}
+        }, 120);
+        disconnected++;
+      }
+    }
+  } catch (_) {}
+  return disconnected;
+}
+
 module.exports = {
   VALID_ROLES,
   SESSION_COOKIE_NAME,
+  CHALLENGE_COOKIE_NAME,
+  TRUSTED_DEVICE_COOKIE_NAME,
   hashPasswordScrypt,
+  verifyPasswordScrypt,
+  validatePasswordStrength,
+  loadAdminRecord,
+  getPrimaryOwnerEmail,
+  getUserPermissions,
+  getSubUserBlockInfo,
   needsFirstRunBootstrap,
   bootstrapFirstAdmin,
+  updateOwnerPassword,
+  updateUserPasswordByEmail,
+  findAccountByEmail,
+  verifyPasswordForEmail,
   verifyAdminCredentials,
   signSessionToken,
   verifySessionToken,
   extractAdminFromRequest,
+  extractChallengeFromRequest,
+  issueFullSession,
+  setChallengeCookie,
+  clearChallengeCookie,
+  issueTrustedDeviceCookie,
+  getTrustedDeviceForRequest,
+  clearTrustedDeviceCookie,
   getAllowedFrontendOrigins,
   isTrustedOriginUrl,
+  getTrustedSiteOrigin,
+  getTrustedBackendOrigin,
+  sanitizeReturnTo,
+  getClientIp,
   isAllowedCorsOrigin,
   isSameOriginMutation,
   appendSetCookieHeader,
   setAdminSessionCookie,
   clearAdminSessionCookie,
   requireAdminAuth,
-  requireRole
+  requireRole,
+  requireOwner,
+  enforceUserSocketAccess
 };

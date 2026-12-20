@@ -78,6 +78,7 @@ async function sendTelegramOwnerMessage(text, options = {}) {
     chat_id: ownerId,
     text: String(text || '').slice(0, 4000),
     disable_web_page_preview: true,
+    disable_notification: Boolean(options.silent),
     ...(options.parseMode ? { parse_mode: options.parseMode } : {}),
     ...(options.replyMarkup ? { reply_markup: options.replyMarkup } : {}),
     ...(options.replyToMessageId ? { reply_to_message_id: Number(options.replyToMessageId) } : {})
@@ -130,7 +131,7 @@ async function sendTelegramHandoverAlert({
   if (visitorContact?.preferredMethod) contactBits.push(`Via: ${visitorContact.preferredMethod}`);
 
   const lines = [
-    `<b>GEEOOH Human Handover (#${escapeTelegramHtml(shortRef)})</b>`,
+    `🚨 <b>[IMPORTANT] GEEOOH Live Chat Handover (#${escapeTelegramHtml(shortRef)})</b>`,
     `<b>Visitor:</b> ${escapeTelegramHtml(visitorName || 'Website Visitor')}`,
     `<b>Contact:</b> ${escapeTelegramHtml(contactBits.length ? contactBits.join(' | ') : 'Website live chat')}`,
     pageUrl ? `<b>Page:</b> ${escapeTelegramHtml(pageUrl)}` : null,
@@ -151,7 +152,7 @@ async function sendTelegramHandoverAlert({
 
 async function sendTelegramVisitorFollowup({ shortRef, visitorName, content }) {
   const text = [
-    `<b>New message (#${escapeTelegramHtml(shortRef)})</b> from <b>${escapeTelegramHtml(visitorName || 'Website Visitor')}</b>:`,
+    `🔔 <b>[IMPORTANT] New live message (#${escapeTelegramHtml(shortRef)})</b> from <b>${escapeTelegramHtml(visitorName || 'Website Visitor')}</b>:`,
     '',
     escapeTelegramHtml(String(content || '').slice(0, 2800)),
     '',
@@ -171,12 +172,80 @@ async function sendTelegramVisitorFollowup({ shortRef, visitorName, content }) {
   });
 }
 
+async function verifyTelegramBot() {
+  if (!isTelegramConfigured()) {
+    return {
+      configured: false,
+      ok: false,
+      status: 'unconfigured',
+      error: 'TELEGRAM_BOT_TOKEN / TELEGRAM_OWNER_ID not configured'
+    };
+  }
+  const start = Date.now();
+  const res = await callTelegramApi('getMe', {});
+  const latencyMs = Date.now() - start;
+  if (!res.ok) {
+    return {
+      configured: true,
+      ok: false,
+      status: 'down',
+      latencyMs,
+      error: res.error || 'Telegram getMe check failed'
+    };
+  }
+  return {
+    configured: true,
+    ok: true,
+    status: 'healthy',
+    latencyMs,
+    botUsername: res.result?.username || ''
+  };
+}
+
+async function sendTelegramMonitoringAlert({
+  title,
+  severity = 'error',
+  category = 'system',
+  module = 'core',
+  summary = '',
+  count = 1,
+  route = '',
+  requestId = '',
+  dashboardUrl = '',
+  isTest = false
+}) {
+  if (!isTelegramConfigured()) {
+    return { ok: false, skipped: true, error: 'Telegram bot credentials not configured' };
+  }
+  const sev = String(severity || 'error').toUpperCase();
+  const icon = severity === 'critical' || severity === 'security' ? '🚨' : severity === 'warning' ? '⚠️' : severity === 'info' ? '✅' : '❗';
+  const base = String(dashboardUrl || process.env.PUBLIC_SITE_URL || '').trim().replace(/\/$/, '');
+  const link = base && /^https?:\/\//i.test(base)
+    ? `${base}${base.includes('/admin/monitoring') ? '' : '/admin/monitoring.html'}`
+    : '';
+
+  const lines = [
+    `${icon} <b>${isTest ? '[TEST] ' : ''}[${escapeTelegramHtml(sev)}] GEEOOH Monitoring</b>`,
+    `<b>${escapeTelegramHtml(title || 'System Alert')}</b>`,
+    `<b>Category:</b> ${escapeTelegramHtml(category)} · <b>Module:</b> ${escapeTelegramHtml(module)} · <b>Count:</b> ${Number(count) || 1}`,
+    route ? `<b>Route:</b> <code>${escapeTelegramHtml(route)}</code>` : null,
+    requestId ? `<b>Request ID:</b> <code>${escapeTelegramHtml(requestId)}</code>` : null,
+    '',
+    escapeTelegramHtml(String(summary || '').slice(0, 1800)),
+    link ? `\nAdmin Console: ${escapeTelegramHtml(link)}` : null
+  ].filter((x) => x !== null);
+
+  return sendTelegramOwnerMessage(lines.join('\n'), { parseMode: 'HTML' });
+}
+
 module.exports = {
   isTelegramConfigured,
   callTelegramApi,
+  verifyTelegramBot,
   sendTelegramOwnerMessage,
   sendTelegramHandoverAlert,
   sendTelegramVisitorFollowup,
+  sendTelegramMonitoringAlert,
   answerCallbackQuery,
   editTelegramMessageReplyMarkup
 };

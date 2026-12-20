@@ -1,0 +1,1198 @@
+{
+  "projects": [
+    {
+      "_id": "p2",
+      "title": "Collaborative Real-time Canvas & Whiteboard",
+      "slug": "collab-canvas-whiteboard",
+      "category": "frontend",
+      "description": "Multi-user infinite vector workspace with CRDT-based shape syncing, peer cursor tracking, and instant export.",
+      "longDescription": "",
+      "purpose": "",
+      "inspiration": "",
+      "personalNote": "",
+      "technologies": [
+        "TypeScript",
+        "Konva",
+        "WebSockets",
+        "Tailwind CSS"
+      ],
+      "features": [],
+      "challenges": [],
+      "images": [],
+      "stats": {
+        "stars": 98,
+        "forks": 19,
+        "views": 17
+      },
+      "links": {
+        "live": "#",
+        "github": "https://github.com/geeooh25",
+        "demo": ""
+      },
+      "timeline": "",
+      "role": "",
+      "duration": "",
+      "status": "published",
+      "featured": true,
+      "order": 1,
+      "createdAt": "2026-11-25T09:09:29.910Z",
+      "updatedAt": "2026-11-25T09:09:29.910Z",
+      "tags": [],
+      "contributions": [],
+      "published": true
+    },
+    {
+      "_id": "p3",
+      "title": "AI Code Intelligence & Telemetry Platform",
+      "slug": "ai-telemetry-platform",
+      "category": "backend",
+      "description": "Distributed event processing system analyzing AST telemetry, crash logs, and developer productivity metrics.",
+      "longDescription": "",
+      "purpose": "",
+      "inspiration": "",
+      "personalNote": "",
+      "technologies": [
+        "Node.js",
+        "Express",
+        "PostgreSQL",
+        "Docker"
+      ],
+      "features": [],
+      "challenges": [],
+      "images": [],
+      "stats": {
+        "stars": 215,
+        "forks": 44,
+        "views": 1
+      },
+      "links": {
+        "live": "#",
+        "github": "https://github.com/geeooh25",
+        "demo": ""
+      },
+      "timeline": "",
+      "role": "",
+      "duration": "",
+      "status": "published",
+      "featured": false,
+      "order": 2,
+      "createdAt": "2026-11-25T09:09:29.910Z",
+      "updatedAt": "2026-11-25T09:09:29.910Z",
+      "tags": [],
+      "contributions": [],
+      "published": true
+    }
+  ],
+  "blogs": [
+    {
+      "_id": "blog_realtime_handover",
+      "title": "Designing Privacy-First AI to Human Chat Handover",
+      "slug": "privacy-first-ai-human-handover",
+      "excerpt": "How I structured visitor consent, selective transcript sharing, and multi-channel WebSocket sync so visitors stay in control before speaking with a real human.",
+      "content": "## Why Consent Matters in Portfolio Chat\n\nMost portfolio widgets treat AI conversations as automatically owned by the site operator. In **GEEOOH**, I wanted visitors to explore freely in private first—and only share conversation history when *they* explicitly ask for human follow-up.\n\n## Three-Tier Context Architecture\n\n1. **Private AI Mode**: Visitor sessions remain isolated from the owner inbox until a handover request is submitted.\n2. **Consent Checkpoint**: Visitors choose between sharing full history, selecting specific messages or a custom summary, or sending a notification-only ping.\n3. **Live Two-Way Sync**: Once approved, Socket.IO joins both the visitor thread and admin console in real time, with optional Telegram and WhatsApp bridge alerts.\n\n> Software feels trustworthy when the interface respects the person using it before they even have to ask.",
+      "category": "architecture",
+      "tags": [
+        "Socket.IO",
+        "Privacy",
+        "Node.js",
+        "Real-Time"
+      ],
+      "coverImage": "/og-image/blog/privacy-first-ai-human-handover.svg",
+      "readTime": 3,
+      "author": {
+        "name": "Ganiyu Usman (GEEOOH)",
+        "avatar": "/assets/images/ganiyu usman.png",
+        "bio": "Full-Stack Software Engineer building scalable web applications and real-time systems in Lagos, Nigeria."
+      },
+      "status": "published",
+      "featured": true,
+      "views": 37,
+      "likes": 4,
+      "comments": [],
+      "publishedAt": "2026-11-25T09:09:29.910Z",
+      "createdAt": "2026-11-25T09:09:29.910Z",
+      "updatedAt": "2026-11-25T09:09:29.910Z",
+      "subtitle": "",
+      "blocks": [
+        {
+          "id": "hdg_ff0eba71",
+          "type": "heading",
+          "level": 2,
+          "text": "Why Consent Matters in Portfolio Chat"
+        },
+        {
+          "id": "para_c8e4929a",
+          "type": "paragraph",
+          "tone": "normal",
+          "text": "Most portfolio widgets treat AI conversations as automatically owned by the site operator. In **GEEOOH**, I wanted visitors to explore freely in private first—and only share conversation history when *they* explicitly ask for human follow-up."
+        },
+        {
+          "id": "hdg_9f297f42",
+          "type": "heading",
+          "level": 2,
+          "text": "Three-Tier Context Architecture"
+        },
+        {
+          "id": "lst_a4ba8a86",
+          "type": "list",
+          "style": "ordered",
+          "items": [
+            {
+              "text": "**Private AI Mode**: Visitor sessions remain isolated from the owner inbox until a handover request is submitted.",
+              "checked": false
+            },
+            {
+              "text": "**Consent Checkpoint**: Visitors choose between sharing full history, selecting specific messages or a custom summary, or sending a notification-only ping.",
+              "checked": false
+            },
+            {
+              "text": "**Live Two-Way Sync**: Once approved, Socket.IO joins both the visitor thread and admin console in real time, with optional Telegram and WhatsApp bridge alerts.",
+              "checked": false
+            }
+          ]
+        },
+        {
+          "id": "qte_92940822",
+          "type": "quote",
+          "text": "Software feels trustworthy when the interface respects the person using it before they even have to ask."
+        }
+      ],
+      "coverImageAlt": "",
+      "seoTitle": "",
+      "seoDescription": "",
+      "socialImage": "",
+      "relatedProjects": [],
+      "relatedArticles": [],
+      "readTimeManual": false,
+      "published": true
+    },
+    {
+      "_id": "blog_details_feel",
+      "title": "Why the 200ms Details Shape How Software Feels",
+      "slug": "why-200ms-details-shape-software",
+      "excerpt": "Notes on debugging root causes instead of guessing, tightening theme consistency, and caring about the tiny interaction edges users feel.",
+      "content": "## Planning Before Code\n\nEvery solid system starts with clear thinking before opening an editor. When debugging fails or an interface feels stiff, guessing patches around symptoms only compounds technical debt.\n\n## Root-Cause Inspection\n\n- Trace the actual data flow between client and API.\n- Eliminate mismatched CSS tokens so dark, light, and accent themes never clash.\n- Validate inputs honestly on both ends and give clear, helpful feedback rather than blaming the user.\n\nGood engineering shows up in how effortlessly a visitor moves from landing on a page to getting an answer.",
+      "category": "engineering",
+      "tags": [
+        "Frontend",
+        "UI/UX",
+        "Debugging",
+        "Architecture"
+      ],
+      "coverImage": "/og-image/blog/why-200ms-details-shape-software.svg",
+      "readTime": 2,
+      "author": {
+        "name": "Ganiyu Usman (GEEOOH)",
+        "avatar": "/assets/images/ganiyu usman.png",
+        "bio": "Full-Stack Software Engineer building scalable web applications and real-time systems in Lagos, Nigeria."
+      },
+      "status": "published",
+      "featured": false,
+      "views": 16,
+      "likes": 2,
+      "comments": [],
+      "publishedAt": "2026-11-25T09:09:29.910Z",
+      "createdAt": "2026-11-25T09:09:29.910Z",
+      "updatedAt": "2026-11-25T09:09:29.910Z",
+      "subtitle": "",
+      "blocks": [
+        {
+          "id": "hdg_c5cc9618",
+          "type": "heading",
+          "level": 2,
+          "text": "Planning Before Code"
+        },
+        {
+          "id": "para_3677082a",
+          "type": "paragraph",
+          "tone": "normal",
+          "text": "Every solid system starts with clear thinking before opening an editor. When debugging fails or an interface feels stiff, guessing patches around symptoms only compounds technical debt."
+        },
+        {
+          "id": "hdg_239d9155",
+          "type": "heading",
+          "level": 2,
+          "text": "Root-Cause Inspection"
+        },
+        {
+          "id": "lst_0b80f0f0",
+          "type": "list",
+          "style": "unordered",
+          "items": [
+            {
+              "text": "Trace the actual data flow between client and API.",
+              "checked": false
+            },
+            {
+              "text": "Eliminate mismatched CSS tokens so dark, light, and accent themes never clash.",
+              "checked": false
+            },
+            {
+              "text": "Validate inputs honestly on both ends and give clear, helpful feedback rather than blaming the user.",
+              "checked": false
+            }
+          ]
+        },
+        {
+          "id": "para_8ecffd19",
+          "type": "paragraph",
+          "tone": "normal",
+          "text": "Good engineering shows up in how effortlessly a visitor moves from landing on a page to getting an answer."
+        }
+      ],
+      "coverImageAlt": "",
+      "seoTitle": "",
+      "seoDescription": "",
+      "socialImage": "",
+      "relatedProjects": [],
+      "relatedArticles": [],
+      "readTimeManual": false,
+      "published": true
+    }
+  ],
+  "blogLikes": {},
+  "newsletterSubscribers": [
+    {
+      "_id": "sub_1797414970096_009491",
+      "email": "reader-e2e@invalid.test",
+      "name": "E2E Reader",
+      "status": "unsubscribed",
+      "source": "blog",
+      "confirmTokenHash": "3f1513b3e885948acddaaa6e54c216f7932dcf1d0e6400052ac0904e26a126cd",
+      "unsubTokenHash": "4210876768f89e757ae8818d8d2eb1375e04f18eebeb49ccf55d64e69a132a0c",
+      "createdAt": "2026-12-16T09:56:10.096Z",
+      "confirmedAt": "2026-12-16T09:56:10.096Z",
+      "unsubscribedAt": "2026-12-16T09:56:10.208Z"
+    },
+    {
+      "_id": "sub_1797414969977_508928",
+      "email": "e2e-owner@invalid.test",
+      "name": "E2E Owner",
+      "status": "unsubscribed",
+      "source": "admin_opt_in",
+      "confirmTokenHash": "4b657128393bcf8eb3224b5765d740d15b4e0a12eaa11508cb53e76672acfa45",
+      "unsubTokenHash": "e5d39bfffbd4a846ff2cba4faa3f103d68135b43cced174f29affdccc49935ae",
+      "createdAt": "2026-12-16T09:56:09.977Z",
+      "confirmedAt": "2026-12-16T09:56:09.977Z",
+      "unsubscribedAt": "2026-12-16T09:56:10.078Z"
+    }
+  ],
+  "newsletterCampaigns": [],
+  "skills": [
+    {
+      "_id": "sk1",
+      "name": "React / Next.js",
+      "level": 95,
+      "category": "frontend",
+      "icon": "code",
+      "order": 0,
+      "visible": true,
+      "published": true,
+      "active": true,
+      "status": "active"
+    },
+    {
+      "_id": "sk2",
+      "name": "TypeScript",
+      "level": 92,
+      "category": "frontend",
+      "icon": "terminal",
+      "order": 1,
+      "visible": true,
+      "published": true,
+      "active": true,
+      "status": "active"
+    },
+    {
+      "_id": "sk3",
+      "name": "Tailwind CSS",
+      "level": 96,
+      "category": "frontend",
+      "icon": "palette",
+      "order": 2,
+      "visible": true,
+      "published": true,
+      "active": true,
+      "status": "active"
+    },
+    {
+      "_id": "sk4",
+      "name": "Node.js & Express",
+      "level": 90,
+      "category": "backend",
+      "icon": "dns",
+      "order": 3,
+      "visible": true,
+      "published": true,
+      "active": true,
+      "status": "active"
+    },
+    {
+      "_id": "sk5",
+      "name": "Socket.IO / WebSockets",
+      "level": 94,
+      "category": "backend",
+      "icon": "hub",
+      "order": 4,
+      "visible": true,
+      "published": true,
+      "active": true,
+      "status": "active"
+    },
+    {
+      "_id": "sk6",
+      "name": "PostgreSQL / SQL",
+      "level": 85,
+      "category": "database",
+      "icon": "database",
+      "order": 5,
+      "visible": true,
+      "published": true,
+      "active": true,
+      "status": "active"
+    },
+    {
+      "_id": "sk7",
+      "name": "REST & GraphQL APIs",
+      "level": 88,
+      "category": "backend",
+      "icon": "api",
+      "order": 6,
+      "visible": true,
+      "published": true,
+      "active": true,
+      "status": "active"
+    },
+    {
+      "_id": "sk8",
+      "name": "System Architecture",
+      "level": 86,
+      "category": "tools",
+      "icon": "schema",
+      "order": 7,
+      "visible": true,
+      "published": true,
+      "active": true,
+      "status": "active"
+    },
+    {
+      "_id": "sk9",
+      "name": "Docker & CI/CD",
+      "level": 80,
+      "category": "tools",
+      "icon": "deployed_code",
+      "order": 8,
+      "visible": true,
+      "published": true,
+      "active": true,
+      "status": "active"
+    }
+  ],
+  "experiences": [
+    {
+      "_id": "exp1",
+      "type": "work",
+      "title": "Lead Full-Stack Engineer",
+      "organization": "Apex Digital Labs",
+      "location": "Lagos, Nigeria",
+      "startDate": "2023-01-15",
+      "endDate": "",
+      "current": true,
+      "description": "Architecting high-scale web platforms, real-time messaging subsystems, and design systems for enterprise clients.",
+      "skills": [
+        "React",
+        "Node.js",
+        "Socket.IO",
+        "TypeScript",
+        "System Architecture"
+      ],
+      "achievements": [
+        "Engineered real-time notification engine processing 50k+ events/sec with zero packet loss.",
+        "Reduced web app interaction latency by 45% through predictive state updates."
+      ],
+      "color": "",
+      "order": 0,
+      "visible": true,
+      "published": true,
+      "active": true,
+      "status": "active"
+    },
+    {
+      "_id": "exp2",
+      "type": "work",
+      "title": "Senior Frontend Developer",
+      "organization": "Nova Cloud Systems",
+      "location": "Remote",
+      "startDate": "2021-06-01",
+      "endDate": "2022-12-30",
+      "current": false,
+      "description": "Developed responsive client dashboards, interactive data visualizers, and offline PWA workflows.",
+      "skills": [
+        "TypeScript",
+        "React",
+        "Tailwind CSS",
+        "WebSockets"
+      ],
+      "achievements": [
+        "Led migration of monolithic frontend to modular micro-frontends with zero downtime."
+      ],
+      "color": "",
+      "order": 1,
+      "visible": true,
+      "published": true,
+      "active": true,
+      "status": "active"
+    },
+    {
+      "_id": "exp3",
+      "type": "education",
+      "title": "B.Sc. in Computer Science",
+      "organization": "Federal University of Technology",
+      "location": "Nigeria",
+      "startDate": "2017-09-01",
+      "endDate": "2021-07-30",
+      "current": false,
+      "description": "Specialized in Software Engineering, Distributed Systems, and Human-Computer Interaction.",
+      "skills": [
+        "Algorithms",
+        "Distributed Systems",
+        "HCI"
+      ],
+      "achievements": [],
+      "color": "",
+      "order": 2,
+      "visible": true,
+      "published": true,
+      "active": true,
+      "status": "active"
+    }
+  ],
+  "testimonials": [
+    {
+      "_id": "tm1",
+      "name": "Elena Rostova",
+      "role": "VP of Product",
+      "company": "FintechStream Global",
+      "quote": "Ganiyu transformed our dashboard performance. Message synchronization and real-time updates are flawlessly responsive, delivering a 40% boost in user retention.",
+      "rating": 5,
+      "impact": {
+        "metrics": [
+          {
+            "value": "40%",
+            "label": "Retention Boost"
+          },
+          {
+            "value": "<30ms",
+            "label": "Message Latency"
+          }
+        ]
+      },
+      "status": "approved",
+      "featured": true,
+      "order": 0,
+      "createdAt": "2026-11-25T09:09:29.910Z",
+      "approved": true,
+      "visible": true,
+      "published": true
+    },
+    {
+      "_id": "tm2",
+      "name": "Marcus Vance",
+      "role": "Chief Technology Officer",
+      "company": "CloudPulse Technologies",
+      "quote": "Working with Ganiyu is a breath of fresh air. High engineering standards, meticulous UI detail, and deep understanding of real-time multi-user synchronization.",
+      "rating": 5,
+      "impact": {
+        "metrics": [
+          {
+            "value": "99.99%",
+            "label": "Uptime"
+          },
+          {
+            "value": "3x",
+            "label": "Dev Velocity"
+          }
+        ]
+      },
+      "status": "approved",
+      "featured": true,
+      "order": 1,
+      "createdAt": "2026-11-25T09:09:29.910Z",
+      "approved": true,
+      "visible": true,
+      "published": true
+    }
+  ],
+  "settings": {
+    "siteName": "GEEOOH",
+    "siteTagline": "Full-Stack Developer & Real-Time Systems Architect",
+    "siteDescription": "Full-stack developer crafting fast, scalable web apps with premium digital experiences.",
+    "accentColor": "orange",
+    "defaultTheme": "dark",
+    "logoUrl": "",
+    "faviconUrl": "",
+    "heroSection": {
+      "badge": "Available for Projects",
+      "title": "Ganiyu Usman",
+      "subtitle": "Fullstack Developer",
+      "description": "Building Scalable Applications, Real-Time Systems, and Premium Digital Experiences",
+      "primaryCtaLabel": "View Projects",
+      "secondaryCtaLabel": "Contact Me",
+      "profileImage": "/assets/images/ganiyu usman.png"
+    },
+    "aboutSection": {
+      "heading": "The mind behind the work",
+      "subheading": "Full-Stack Developer & Problem Solver",
+      "bio": "I design and build high-reliability web platforms, real-time messaging architectures, and responsive interfaces powered by modern JavaScript, Node.js, and thoughtful product craft.",
+      "bioExtended": "",
+      "workspaceCaption": "Geeooh's workspace.",
+      "hoverQuote": "Crafting high-fidelity real-time interfaces & resilient systems.",
+      "signatureLine": "The details you don't notice are the ones that matter most."
+    },
+    "newsletterSection": {
+      "enabled": true,
+      "eyebrow": "STAY IN THE LOOP",
+      "heading": "Engineering Notes, New Builds & Deep Dives",
+      "subtitle": "Get occasional updates when I publish technical breakdowns, launch real-time systems, or open new collaboration slots.",
+      "buttonText": "Subscribe"
+    },
+    "contactInfo": {
+      "heading": "LET'S WORK TOGETHER",
+      "lead": "Have an idea, project, or problem? Let's connect and turn your vision into something amazing.",
+      "email": "ganiyuusman43@gmail.com",
+      "phone": "+234 903 659 6606",
+      "location": "Ikorodu, Lagos, Nigeria",
+      "availability": "Open to select fullstack & real-time engineering engagements"
+    },
+    "socialLinks": {
+      "github": "https://github.com/geeooh25",
+      "linkedin": "https://linkedin.com/in/geeooh",
+      "twitter": "https://twitter.com/geeooh_dev"
+    },
+    "seo": {
+      "metaTitle": "Ganiyu Usman · Fullstack Developer Portfolio",
+      "metaDescription": "Full-stack developer crafting fast, scalable web apps with premium digital experiences.",
+      "keywords": "fullstack developer, react, node.js, portfolio, ganiyu usman, geeooh, geeooh25",
+      "canonicalBase": "https://geeoohdev.netlify.app"
+    },
+    "discoveryRing": {
+      "enabled": true,
+      "title": "GEEOOH — THE UNKNOWN",
+      "hintText": "Tap portrait · Enter The Unknown"
+    },
+    "footerSection": {
+      "tagline": "Full-Stack Developer crafting resilient real-time systems & crisp digital experiences.",
+      "copyrightText": "© Ganiyu Usman (GEEOOH). Built with precision."
+    },
+    "emailBranding": {
+      "polarity": "dark",
+      "themePolarity": "dark",
+      "accentColor": "blue",
+      "logoAsset": "logo-mono-dark.png",
+      "showLogo": true,
+      "showWordmark": true,
+      "senderName": "GEEOOH Studio",
+      "tagline": "Editorial Reliability",
+      "headerTagline": "Editorial Reliability",
+      "supportEmail": "ganiyuusman43@gmail.com",
+      "supportNote": "Need help or want to reply directly? Reach out anytime.",
+      "footerText": "Built by Ganiyu Usman (GEEOOH) · Lagos, Nigeria"
+    },
+    "maintenance": {
+      "enabled": false,
+      "statusLabel": "Scheduled Maintenance",
+      "heading": "We'll be right back online.",
+      "message": "Portfolio is undergoing scheduled maintenance. Back shortly.",
+      "supportingText": "",
+      "smallNote": "",
+      "showReturnEstimate": false,
+      "returnDate": "",
+      "returnTime": "",
+      "returnTimezone": "UTC",
+      "showCountdown": false,
+      "autoDisableAtReturn": false,
+      "returnAtMs": null,
+      "returnAtIso": null,
+      "enabledBy": "",
+      "enabledAt": "",
+      "scheduleUpdatedBy": "",
+      "scheduleUpdatedAt": "",
+      "lastReopenedAt": "",
+      "lastReopenedMode": null,
+      "lastReopenedBy": "",
+      "contactEmail": "ganiyuusman43@gmail.com",
+      "contactLink": "",
+      "contactLinkLabel": "",
+      "illustrationUrl": "",
+      "illustrationAlt": "",
+      "teamSignInLabel": "Team Sign In"
+    },
+    "updatedAt": "2026-12-17T11:34:46.263Z"
+  },
+  "themes": [
+    {
+      "_id": "thm_orange",
+      "slug": "orange",
+      "name": "Solar Flare",
+      "description": "Signature GEEOOH high-contrast orange accent",
+      "isBuiltIn": true,
+      "isActive": true,
+      "isDefault": true,
+      "tokens": {
+        "primary": "#FF6B00",
+        "secondary": "#FF8C42",
+        "hover": "#E65100",
+        "soft": "rgba(255, 107, 0, 0.14)",
+        "border": "rgba(255, 107, 0, 0.34)",
+        "darkBg": "",
+        "darkSurface": "",
+        "lightBg": "",
+        "lightSurface": ""
+      },
+      "createdAt": "2026-11-29T09:06:04.472Z",
+      "updatedAt": "2026-11-29T09:06:04.472Z"
+    },
+    {
+      "_id": "thm_blue",
+      "slug": "blue",
+      "name": "Electric Cobalt",
+      "description": "Precision engineering cobalt blue palette",
+      "isBuiltIn": true,
+      "isActive": true,
+      "isDefault": false,
+      "tokens": {
+        "primary": "#3B82F6",
+        "secondary": "#60A5FA",
+        "hover": "#2563EB",
+        "soft": "rgba(59, 130, 246, 0.14)",
+        "border": "rgba(59, 130, 246, 0.34)",
+        "darkBg": "",
+        "darkSurface": "",
+        "lightBg": "",
+        "lightSurface": ""
+      },
+      "createdAt": "2026-11-29T09:06:04.472Z",
+      "updatedAt": "2026-11-29T09:06:04.472Z"
+    },
+    {
+      "_id": "thm_purple",
+      "slug": "purple",
+      "name": "Violet Nebula",
+      "description": "Deep studio violet accent & gradient",
+      "isBuiltIn": true,
+      "isActive": true,
+      "isDefault": false,
+      "tokens": {
+        "primary": "#8B5CF6",
+        "secondary": "#A78BFA",
+        "hover": "#7C3AED",
+        "soft": "rgba(139, 92, 246, 0.14)",
+        "border": "rgba(139, 92, 246, 0.34)",
+        "darkBg": "",
+        "darkSurface": "",
+        "lightBg": "",
+        "lightSurface": ""
+      },
+      "createdAt": "2026-11-29T09:06:04.472Z",
+      "updatedAt": "2026-11-29T09:06:04.472Z"
+    },
+    {
+      "_id": "thm_emerald",
+      "slug": "emerald",
+      "name": "Jade Signal",
+      "description": "Vibrant emerald telemetry green",
+      "isBuiltIn": true,
+      "isActive": true,
+      "isDefault": false,
+      "tokens": {
+        "primary": "#10B981",
+        "secondary": "#34D399",
+        "hover": "#059669",
+        "soft": "rgba(16, 185, 129, 0.14)",
+        "border": "rgba(16, 185, 129, 0.34)",
+        "darkBg": "",
+        "darkSurface": "",
+        "lightBg": "",
+        "lightSurface": ""
+      },
+      "createdAt": "2026-11-29T09:06:04.472Z",
+      "updatedAt": "2026-11-29T09:06:04.472Z"
+    },
+    {
+      "_id": "thm_rose",
+      "slug": "rose",
+      "name": "Crimson Pulse",
+      "description": "Warm coral-rose editorial accent",
+      "isBuiltIn": true,
+      "isActive": true,
+      "isDefault": false,
+      "tokens": {
+        "primary": "#F43F5E",
+        "secondary": "#FB7185",
+        "hover": "#E11D48",
+        "soft": "rgba(244, 63, 94, 0.14)",
+        "border": "rgba(244, 63, 94, 0.34)",
+        "darkBg": "",
+        "darkSurface": "",
+        "lightBg": "",
+        "lightSurface": ""
+      },
+      "createdAt": "2026-11-29T09:06:04.472Z",
+      "updatedAt": "2026-11-29T09:06:04.472Z"
+    },
+    {
+      "_id": "thm_cyan",
+      "slug": "cyan",
+      "name": "Cyber Cyan",
+      "description": "Crisp terminal cyan highlight",
+      "isBuiltIn": true,
+      "isActive": true,
+      "isDefault": false,
+      "tokens": {
+        "primary": "#06B6D4",
+        "secondary": "#22D3EE",
+        "hover": "#0891B2",
+        "soft": "rgba(6, 182, 212, 0.14)",
+        "border": "rgba(6, 182, 212, 0.34)",
+        "darkBg": "",
+        "darkSurface": "",
+        "lightBg": "",
+        "lightSurface": ""
+      },
+      "createdAt": "2026-11-29T09:06:04.472Z",
+      "updatedAt": "2026-11-29T09:06:04.472Z"
+    }
+  ],
+  "users": [],
+  "activityLogs": [
+    {
+      "_id": "act_1797507286266_59eac6",
+      "actorId": "owner",
+      "actorEmail": "e2e-test-admin@geeooh.local",
+      "actorName": "Test Owner",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "settings",
+      "resourceId": "",
+      "summary": "Updated portfolio site settings",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-17T11:34:46.266Z"
+    },
+    {
+      "_id": "act_1797507286245_aebec5",
+      "actorId": "owner",
+      "actorEmail": "e2e-test-admin@geeooh.local",
+      "actorName": "Test Owner",
+      "actorRole": "admin",
+      "action": "login",
+      "resourceType": "auth",
+      "resourceId": "e2e-test-admin@geeooh.local",
+      "summary": "Completed initial 2FA setup and signed in e2e-test-admin@geeooh.local (admin)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-17T11:34:46.245Z"
+    },
+    {
+      "_id": "act_1797507286227_f80d21",
+      "actorId": "owner",
+      "actorEmail": "e2e-test-admin@geeooh.local",
+      "actorName": "Test Owner",
+      "actorRole": "admin",
+      "action": "2fa_enabled",
+      "resourceType": "auth",
+      "resourceId": "e2e-test-admin@geeooh.local",
+      "summary": "Enabled Google Authenticator 2FA for e2e-test-admin@geeooh.local",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-17T11:34:46.227Z"
+    },
+    {
+      "_id": "act_1797507286188_af28fd",
+      "actorId": "owner",
+      "actorEmail": "e2e-test-admin@geeooh.local",
+      "actorName": "Test Owner",
+      "actorRole": "admin",
+      "action": "bootstrap",
+      "resourceType": "auth",
+      "resourceId": "e2e-test-admin@geeooh.local",
+      "summary": "Created initial Owner account e2e-test-admin@geeooh.local (pending mandatory 2FA setup)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-17T11:34:46.188Z"
+    },
+    {
+      "_id": "act_1797414970282_b2db5d",
+      "actorId": "owner",
+      "actorEmail": "e2e-owner@invalid.test",
+      "actorName": "E2E Owner",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "media",
+      "resourceId": "media_1797414970259_e6c659",
+      "summary": "Deleted media e2e-demo.mp4",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-16T09:56:10.282Z"
+    },
+    {
+      "_id": "act_1797414970261_c3ea97",
+      "actorId": "owner",
+      "actorEmail": "e2e-owner@invalid.test",
+      "actorName": "E2E Owner",
+      "actorRole": "admin",
+      "action": "upload",
+      "resourceType": "media",
+      "resourceId": "media_1797414970259_e6c659",
+      "summary": "Uploaded media: e2e-demo.mp4",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-16T09:56:10.261Z"
+    },
+    {
+      "_id": "act_1797414970243_6f29cd",
+      "actorId": "owner",
+      "actorEmail": "e2e-owner@invalid.test",
+      "actorName": "E2E Owner",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "newsletter_campaign",
+      "resourceId": "cmp_1797414970217_a97028",
+      "summary": "Deleted newsletter campaign \"GEEOOH Release Notes E2E\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-16T09:56:10.243Z"
+    },
+    {
+      "_id": "act_1797414970219_5570c3",
+      "actorId": "owner",
+      "actorEmail": "e2e-owner@invalid.test",
+      "actorName": "E2E Owner",
+      "actorRole": "admin",
+      "action": "create",
+      "resourceType": "newsletter_campaign",
+      "resourceId": "cmp_1797414970217_a97028",
+      "summary": "Created newsletter campaign draft \"GEEOOH Release Notes E2E\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-16T09:56:10.220Z"
+    },
+    {
+      "_id": "act_1797414968858_f2feb1",
+      "actorId": "owner",
+      "actorEmail": "e2e-owner@invalid.test",
+      "actorName": "E2E Owner",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "user",
+      "resourceId": "usr_1797414968833_22bb47",
+      "summary": "Deleted team account viewer-e2e@invalid.test",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-16T09:56:08.858Z"
+    },
+    {
+      "_id": "act_1797414968836_990649",
+      "actorId": "owner",
+      "actorEmail": "e2e-owner@invalid.test",
+      "actorName": "E2E Owner",
+      "actorRole": "admin",
+      "action": "create",
+      "resourceType": "user",
+      "resourceId": "usr_1797414968833_22bb47",
+      "summary": "Created viewer account viewer-e2e@invalid.test",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-16T09:56:08.836Z"
+    },
+    {
+      "_id": "act_1797414968524_44365d",
+      "actorId": "owner",
+      "actorEmail": "e2e-owner@invalid.test",
+      "actorName": "E2E Owner",
+      "actorRole": "admin",
+      "action": "login",
+      "resourceType": "auth",
+      "resourceId": "e2e-owner@invalid.test",
+      "summary": "Completed initial 2FA setup and signed in e2e-owner@invalid.test (admin)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-16T09:56:08.524Z"
+    },
+    {
+      "_id": "act_1797414968512_eb7141",
+      "actorId": "owner",
+      "actorEmail": "e2e-owner@invalid.test",
+      "actorName": "E2E Owner",
+      "actorRole": "admin",
+      "action": "2fa_enabled",
+      "resourceType": "auth",
+      "resourceId": "e2e-owner@invalid.test",
+      "summary": "Enabled Google Authenticator 2FA for e2e-owner@invalid.test",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-16T09:56:08.512Z"
+    },
+    {
+      "_id": "act_1797414968481_5d6442",
+      "actorId": "owner",
+      "actorEmail": "e2e-owner@invalid.test",
+      "actorName": "E2E Owner",
+      "actorRole": "admin",
+      "action": "bootstrap",
+      "resourceType": "auth",
+      "resourceId": "e2e-owner@invalid.test",
+      "summary": "Created initial Owner account e2e-owner@invalid.test (pending mandatory 2FA setup)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-16T09:56:08.481Z"
+    },
+    {
+      "_id": "act_1797282433090_926e95",
+      "actorId": "vw1",
+      "actorEmail": "viewer@geeooh.local",
+      "actorName": "Viewer User",
+      "actorRole": "viewer",
+      "action": "denied",
+      "resourceType": "rbac",
+      "resourceId": "/api/v1/admin/monitoring/overview",
+      "summary": "Denied GET /api/v1/admin/monitoring/overview for viewer@geeooh.local (viewer)",
+      "status": "denied",
+      "details": {
+        "requiredRoles": [
+          "admin"
+        ],
+        "method": "GET",
+        "path": "/api/v1/admin/monitoring/overview"
+      },
+      "createdAt": "2026-12-14T21:07:13.090Z"
+    },
+    {
+      "_id": "act_1797282433084_fb6a1a",
+      "actorId": "ed1",
+      "actorEmail": "editor@geeooh.local",
+      "actorName": "Editor User",
+      "actorRole": "editor",
+      "action": "denied",
+      "resourceType": "rbac",
+      "resourceId": "/api/v1/admin/monitoring/overview",
+      "summary": "Denied GET /api/v1/admin/monitoring/overview for editor@geeooh.local (editor)",
+      "status": "denied",
+      "details": {
+        "requiredRoles": [
+          "admin"
+        ],
+        "method": "GET",
+        "path": "/api/v1/admin/monitoring/overview"
+      },
+      "createdAt": "2026-12-14T21:07:13.084Z"
+    },
+    {
+      "_id": "act_1796891551200_1be603",
+      "actorId": "test",
+      "actorEmail": "test",
+      "actorName": "test",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "project",
+      "resourceId": "p1",
+      "summary": "Deleted project \"Institutional Crypto & Stock Analytics Engine\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-10T08:32:31.200Z"
+    },
+    {
+      "_id": "act_1796891551196_56f8b5",
+      "actorId": "test",
+      "actorEmail": "test",
+      "actorName": "test",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "project",
+      "resourceId": "67a1b2c3d4e5f60718293a4b",
+      "summary": "Deleted project \"Edited Mongo Seeded\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-10T08:32:31.196Z"
+    },
+    {
+      "_id": "act_1796891551192_51e213",
+      "actorId": "test",
+      "actorEmail": "test",
+      "actorName": "test",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "project",
+      "resourceId": "67a1b2c3d4e5f60718293a4b",
+      "summary": "Updated project \"Edited Mongo Seeded\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-10T08:32:31.192Z"
+    },
+    {
+      "_id": "act_1796891551185_6d7a7d",
+      "actorId": "test",
+      "actorEmail": "test",
+      "actorName": "test",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "project",
+      "resourceId": "p1",
+      "summary": "Updated project \"Institutional Crypto & Stock Analytics Engine\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-10T08:32:31.185Z"
+    },
+    {
+      "_id": "act_1796640816851_7c955e",
+      "actorEmail": "test-admin@geeooh.local",
+      "actorRole": "admin",
+      "action": "apply_proposal",
+      "resourceType": "admin_ai_proposal",
+      "resourceId": "prop_1796640816826_0_d7f3",
+      "summary": "Approved & applied AI proposal \"create_public_instruction\" (create_public_instruction)",
+      "createdAt": "2026-12-07T10:53:36.851Z"
+    },
+    {
+      "_id": "act_1796640816846_5c7653",
+      "actorEmail": "test-admin@geeooh.local",
+      "actorRole": "admin",
+      "action": "create",
+      "resourceType": "admin_ai_instruction",
+      "resourceId": "inst_1796640816841_9dbf",
+      "summary": "Added PUBLIC AI instruction \"Professional Focus: Advanced AI Applications\" (published)",
+      "createdAt": "2026-12-07T10:53:36.846Z"
+    },
+    {
+      "_id": "act_1796640801054_c23d3b",
+      "actorEmail": "test-admin@geeooh.local",
+      "actorRole": "admin",
+      "action": "clear",
+      "resourceType": "admin_ai_history",
+      "resourceId": "",
+      "summary": "Cleared Admin AI chat history",
+      "createdAt": "2026-12-07T10:53:21.054Z"
+    },
+    {
+      "_id": "act_1796640791646_11d107",
+      "actorEmail": "test-admin@geeooh.local",
+      "actorRole": "admin",
+      "action": "clear",
+      "resourceType": "admin_ai_history",
+      "resourceId": "",
+      "summary": "Cleared Admin AI chat history",
+      "createdAt": "2026-12-07T10:53:11.646Z"
+    },
+    {
+      "_id": "act_1796639138550_4e1cc9",
+      "actorEmail": "test-admin@geeooh.dev",
+      "actorRole": "admin",
+      "action": "create",
+      "resourceType": "admin_ai_instruction",
+      "resourceId": "inst_1796639138549_70fd",
+      "summary": "Added PUBLIC AI instruction \"Long Replies\" (published)",
+      "createdAt": "2026-12-07T10:25:38.550Z"
+    },
+    {
+      "_id": "act_1796639138545_dccd08",
+      "actorEmail": "test-admin@geeooh.dev",
+      "actorRole": "admin",
+      "action": "create",
+      "resourceType": "admin_ai_instruction",
+      "resourceId": "inst_1796639138544_9a60",
+      "summary": "Added PUBLIC AI instruction \"Short Replies\" (published)",
+      "createdAt": "2026-12-07T10:25:38.545Z"
+    },
+    {
+      "_id": "act_1796639138540_ddf3f4",
+      "actorEmail": "test-admin@geeooh.dev",
+      "actorRole": "admin",
+      "action": "clear",
+      "resourceType": "admin_ai_history",
+      "resourceId": "",
+      "summary": "Cleared Admin AI chat history and 1 temporary rule(s)",
+      "createdAt": "2026-12-07T10:25:38.540Z"
+    },
+    {
+      "_id": "act_1796639138535_de0c72",
+      "actorEmail": "test-admin@geeooh.dev",
+      "actorRole": "admin",
+      "action": "create",
+      "resourceType": "admin_ai_instruction",
+      "resourceId": "inst_1796639138534_b6c5",
+      "summary": "Added TEMPORARY AI instruction \"Temp Test\" (session_active)",
+      "createdAt": "2026-12-07T10:25:38.535Z"
+    },
+    {
+      "_id": "act_1796639138529_23deeb",
+      "actorEmail": "test-admin@geeooh.dev",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "admin_ai_instruction",
+      "resourceId": "inst_1796639013890_e60d",
+      "summary": "Deleted PUBLIC AI instruction \"Edited Rule\"",
+      "createdAt": "2026-12-07T10:25:38.529Z"
+    },
+    {
+      "_id": "act_1796639138517_b20948",
+      "actorEmail": "test-admin@geeooh.dev",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "admin_ai_instruction",
+      "resourceId": "inst_1796639013890_e60d",
+      "summary": "Updated PUBLIC AI instruction \"Edited Rule\" (published)",
+      "createdAt": "2026-12-07T10:25:38.517Z"
+    },
+    {
+      "_id": "act_1796639135534_dbcd96",
+      "actorEmail": "test-admin@geeooh.dev",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "admin_ai_instruction",
+      "resourceId": "inst_1796639013890_e60d",
+      "summary": "Updated PUBLIC AI instruction \"Hide Formation\" (deactivated)",
+      "createdAt": "2026-12-07T10:25:35.535Z"
+    },
+    {
+      "_id": "act_1796639135522_37b557",
+      "actorEmail": "test-admin@geeooh.dev",
+      "actorRole": "admin",
+      "action": "apply_proposal",
+      "resourceType": "admin_ai_proposal",
+      "resourceId": "prop_1796639135493_0_1b95",
+      "summary": "Approved & applied AI proposal \"Hiring Status Instruction\" (create_public_instruction)",
+      "createdAt": "2026-12-07T10:25:35.522Z"
+    },
+    {
+      "_id": "act_1796639135520_3ad200",
+      "actorEmail": "test-admin@geeooh.dev",
+      "actorRole": "admin",
+      "action": "create",
+      "resourceType": "admin_ai_instruction",
+      "resourceId": "inst_1796639135519_1a12",
+      "summary": "Added PUBLIC AI instruction \"Hiring Status Instruction\" (published)",
+      "createdAt": "2026-12-07T10:25:35.520Z"
+    },
+    {
+      "_id": "act_1796639013895_96af3f",
+      "actorEmail": "test-admin@geeooh.dev",
+      "actorRole": "admin",
+      "action": "create",
+      "resourceType": "admin_ai_instruction",
+      "resourceId": "inst_1796639013890_e60d",
+      "summary": "Added PUBLIC AI instruction \"Hide Formation\" (published)",
+      "createdAt": "2026-12-07T10:23:33.895Z"
+    },
+    {
+      "_id": "act_1796639013877_6ba733",
+      "actorEmail": "test-admin@geeooh.dev",
+      "actorRole": "admin",
+      "action": "create",
+      "resourceType": "admin_ai_instruction",
+      "resourceId": "inst_1796639013875_99cb",
+      "summary": "Added PRIVATE AI instruction \"Private Marker\" (private_active)",
+      "createdAt": "2026-12-07T10:23:33.877Z"
+    }
+  ],
+  "mediaAssets": []
+}

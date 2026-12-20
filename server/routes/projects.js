@@ -1,104 +1,73 @@
 const express = require('express');
 const router = express.Router();
 const { requireRole } = require('../middleware/auth');
-const cmsStore = require('../services/cmsStoreService');
-
-function isMongoReady() {
-  try {
-    const mongoose = require('mongoose');
-    return Boolean(mongoose.connection && mongoose.connection.readyState === 1);
-  } catch (_) {
-    return false;
-  }
-}
+const { setNoStoreHeaders } = require('../middleware/maintenance');
+const projectSyncService = require('../services/projectSyncService');
 
 router.get('/', requireRole('admin', 'editor', 'viewer'), async (req, res) => {
-  const category = typeof req.query.category === 'string' ? req.query.category : undefined;
-  const jsonProjects = cmsStore.listProjects({ includeDrafts: true, category });
-  if (!isMongoReady()) {
-    return res.json({ success: true, projects: jsonProjects });
-  }
+  setNoStoreHeaders(res);
   try {
-    const Project = require('../models/Project');
-    if (Project && typeof Project.find === 'function') {
-      const mongoDocs = await Project.find({}).lean();
-      const mergedBySlug = new Map();
-      for (const raw of mongoDocs) {
-        const slug = String(raw.slug || cmsStore.slugify(raw.title || raw._id));
-        const rawStatus = typeof raw.status === 'string' ? raw.status.trim().toLowerCase() : '';
-        const status = ['draft', 'published', 'archived'].includes(rawStatus)
-          ? rawStatus
-          : (raw.published === false ? 'draft' : 'published');
-        if (category && category !== 'all' && String(raw.category || '').toLowerCase() !== category.toLowerCase()) continue;
-        mergedBySlug.set(slug, {
-          ...raw,
-          _id: String(raw._id),
-          slug,
-          status
-        });
-      }
-      for (const p of jsonProjects) mergedBySlug.set(String(p.slug || p._id), p);
-      return res.json({ success: true, projects: Array.from(mergedBySlug.values()) });
-    }
-  } catch (_) {}
-  res.json({ success: true, projects: jsonProjects });
+    const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+    const projects = await projectSyncService.listAdminProjects({ category });
+    return res.json({ success: true, projects });
+  } catch (err) {
+    return res.status(err?.status || 500).json({ success: false, message: err?.message || 'Unable to load projects.' });
+  }
 });
 
-router.patch('/reorder', requireRole('admin', 'editor'), (req, res) => {
-  const projects = cmsStore.reorderProjects(req.body?.orderedIds || [], req.user);
-  res.json({ success: true, projects });
+router.patch('/reorder', requireRole('admin', 'editor'), async (req, res) => {
+  setNoStoreHeaders(res);
+  try {
+    const projects = await projectSyncService.reorderProjects(req.body?.orderedIds || [], req.user);
+    return res.json({ success: true, projects });
+  } catch (err) {
+    return res.status(err?.status || 400).json({ success: false, message: err?.message || 'Failed to reorder projects.' });
+  }
 });
 
 router.get('/:id', requireRole('admin', 'editor', 'viewer'), async (req, res) => {
-  let project = cmsStore.getProjectBySlugOrId(req.params.id, { includeDrafts: true });
-  if (!project && isMongoReady()) {
-    try {
-      const Project = require('../models/Project');
-      const target = String(req.params.id || '');
-      const query = /^[a-f0-9]{24}$/i.test(target) ? { $or: [{ _id: target }, { slug: target }] } : { slug: target };
-      const found = Project ? await Project.findOne(query).lean() : null;
-      if (found) project = { ...found, _id: String(found._id) };
-    } catch (_) {}
-  }
+  setNoStoreHeaders(res);
+  const project = await projectSyncService.getAdminProject(req.params.id);
   if (!project) {
     return res.status(404).json({ success: false, message: 'Project not found.' });
   }
-  res.json({ success: true, project });
+  return res.json({ success: true, project });
 });
 
-router.post('/', requireRole('admin', 'editor'), (req, res) => {
+router.post('/', requireRole('admin', 'editor'), async (req, res) => {
+  setNoStoreHeaders(res);
   try {
-    const project = cmsStore.createProject(req.body || {}, req.user);
-    res.status(201).json({ success: true, project });
+    const project = await projectSyncService.createProject(req.body || {}, req.user);
+    return res.status(201).json({ success: true, project });
   } catch (err) {
-    res.status(400).json({ success: false, message: err?.message || 'Failed to create project.' });
+    return res.status(err?.status || 400).json({ success: false, message: err?.message || 'Failed to create project.' });
   }
 });
 
-router.put('/:id', requireRole('admin', 'editor'), (req, res) => {
-  const project = cmsStore.updateProject(req.params.id, req.body || {}, req.user);
-  if (!project) {
-    return res.status(404).json({ success: false, message: 'Project not found.' });
+router.put('/:id', requireRole('admin', 'editor'), async (req, res) => {
+  setNoStoreHeaders(res);
+  try {
+    const project = await projectSyncService.updateProject(req.params.id, req.body || {}, req.user);
+    if (!project) {
+      return res.status(404).json({ success: false, message: 'Project not found.' });
+    }
+    return res.json({ success: true, project });
+  } catch (err) {
+    return res.status(err?.status || 400).json({ success: false, message: err?.message || 'Failed to update project.' });
   }
-  res.json({ success: true, project });
 });
 
 router.delete('/:id', requireRole('admin'), async (req, res) => {
-  const removed = cmsStore.deleteProject(req.params.id, req.user);
-  if (isMongoReady()) {
-    try {
-      const Project = require('../models/Project');
-      const target = String(req.params.id || '');
-      const query = /^[a-f0-9]{24}$/i.test(target)
-        ? { $or: [{ _id: target }, { slug: target }, ...(removed?.slug ? [{ slug: removed.slug }] : [])] }
-        : { $or: [{ slug: target }, ...(removed?.slug ? [{ slug: removed.slug }] : [])] };
-      if (Project) await Project.deleteMany(query);
-    } catch (_) {}
+  setNoStoreHeaders(res);
+  try {
+    const removed = await projectSyncService.deleteProject(req.params.id, req.user);
+    if (!removed) {
+      return res.status(404).json({ success: false, message: 'Project not found.' });
+    }
+    return res.json({ success: true, removed });
+  } catch (err) {
+    return res.status(err?.status || 500).json({ success: false, message: err?.message || 'Failed to delete project.' });
   }
-  if (!removed) {
-    return res.status(404).json({ success: false, message: 'Project not found.' });
-  }
-  res.json({ success: true, removed });
 });
 
 module.exports = router;

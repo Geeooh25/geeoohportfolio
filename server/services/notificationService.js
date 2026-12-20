@@ -268,7 +268,8 @@ async function notifyOwnerHandover({ io, conversation, handover, selectedMessage
           visitorContact: handover.visitorContact,
           consentMode: handover.consentMode,
           shareableContext,
-          pageUrl: conversation.pageUrl
+          pageUrl: conversation.pageUrl,
+          siteOrigin: process.env.PUBLIC_SITE_URL || process.env.APP_URL || ''
         })
     }),
     logAndDispatch({

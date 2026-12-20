@@ -286,9 +286,24 @@
     try {
       var res = await window.api.activateAdminTheme(idOrSlug);
       if (res && res.success) {
-        defaultAccent = res.theme ? res.theme.slug : idOrSlug;
+        if (res.theme) {
+          var nextSlug = res.theme.slug;
+          var replaced = false;
+          themes = themes.map(function (t) {
+            if (t._id === res.theme._id || t.slug === nextSlug) {
+              replaced = true;
+              return res.theme;
+            }
+            return Object.assign({}, t, { isDefault: false });
+          });
+          if (!replaced) themes.push(res.theme);
+          defaultAccent = nextSlug;
+        } else {
+          defaultAccent = idOrSlug;
+        }
         localStorage.setItem('portfolio_server_accent', defaultAccent);
         localStorage.removeItem('portfolio_accent_user_set');
+        syncGlobalThemeRegistry();
         if (typeof window.setAccent === 'function') {
           window.setAccent(defaultAccent, false);
         }
@@ -526,13 +541,27 @@
         if (res && res.success) {
           window.Admin.showToast(editId ? 'Theme updated.' : 'Custom theme created.', 'success');
           closeModal();
-          previewSlug = res.theme ? res.theme.slug : previewSlug;
+          if (res.theme) {
+            var savedTheme = res.theme;
+            var foundIdx = themes.findIndex(function (t) { return t._id === savedTheme._id || t.slug === savedTheme.slug; });
+            if (payload.isDefault) {
+              themes = themes.map(function (t) { return Object.assign({}, t, { isDefault: false }); });
+              defaultAccent = savedTheme.slug;
+            }
+            if (foundIdx >= 0) themes[foundIdx] = savedTheme;
+            else themes.push(savedTheme);
+            previewSlug = savedTheme.slug;
+            syncGlobalThemeRegistry();
+          }
           await loadThemes();
-          if (payload.isDefault && res.theme) {
-            localStorage.setItem('portfolio_server_accent', res.theme.slug);
-            localStorage.removeItem('portfolio_accent_user_set');
+          var currentViewed = document.documentElement.getAttribute('data-accent');
+          if (res.theme && (payload.isDefault || currentViewed === res.theme.slug)) {
+            if (payload.isDefault) {
+              localStorage.setItem('portfolio_server_accent', res.theme.slug);
+              localStorage.removeItem('portfolio_accent_user_set');
+            }
             if (typeof window.setAccent === 'function') {
-              window.setAccent(res.theme.slug, false);
+              window.setAccent(res.theme.slug, !payload.isDefault);
             }
           }
         } else {

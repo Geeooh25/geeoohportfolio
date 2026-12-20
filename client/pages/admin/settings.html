@@ -4,20 +4,83 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Settings &amp; System · GEEOOH Admin</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="/assets/images/geeooh-symbol.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Sora:wght@600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
   <script>
     (function () {
-      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme');
+      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme') || localStorage.getItem('portfolio_server_theme');
       if (theme !== 'dark' && theme !== 'light') {
         theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
       }
-      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || 'orange';
+      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || localStorage.getItem('portfolio_server_accent') || 'orange';
+      accent = String(accent).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '') || 'orange';
       if (accent === 'green') accent = 'emerald';
-      document.documentElement.setAttribute('data-theme', theme);
-      document.documentElement.setAttribute('data-accent', accent);
-      document.documentElement.classList.remove('dark-theme', 'light-theme');
-      document.documentElement.classList.add(theme + '-theme', 'accent-' + accent);
+      var root = document.documentElement;
+      root.setAttribute('data-theme', theme);
+      root.setAttribute('data-accent', accent);
+      root.style.colorScheme = theme;
+      root.classList.remove('dark-theme', 'light-theme');
+      root.classList.add(theme + '-theme', 'accent-' + accent);
+
+      var cachedThemes = [];
+      try {
+        var rawCache = localStorage.getItem('portfolio_themes_cache_v1');
+        if (rawCache) {
+          var parsed = JSON.parse(rawCache);
+          if (Array.isArray(parsed)) cachedThemes = parsed;
+        }
+      } catch (_) {}
+      try {
+        var rawSnap = localStorage.getItem('portfolio_active_theme_snapshot_v1');
+        if (rawSnap) {
+          var snap = JSON.parse(rawSnap);
+          if (snap && snap.slug && snap.tokens) {
+            var sSlug = String(snap.slug).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '');
+            if (!cachedThemes.some(function(x) { return x && String(x.slug || '').toLowerCase().trim() === sSlug; })) cachedThemes.push(snap);
+          }
+        }
+      } catch (_) {}
+
+      for (var j = 0; j < cachedThemes.length; j++) {
+        var t = cachedThemes[j];
+        if (!t || String(t.slug || '').toLowerCase().trim() !== accent || !t.tokens) continue;
+        var p = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.primary || '').trim()) ? String(t.tokens.primary).trim().toUpperCase() : '';
+        if (p) {
+          var sec = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.secondary || '').trim()) ? String(t.tokens.secondary).trim().toUpperCase() : p;
+          var hov = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.hover || '').trim()) ? String(t.tokens.hover).trim().toUpperCase() : p;
+          var n = parseInt(p.slice(1), 16);
+          var rgb = ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255);
+          var css = 'html[data-accent="' + accent + '"], body.accent-' + accent + ' { --accent-primary:' + p + ';--accent-secondary:' + sec + ';--accent-hover:' + hov + ';--accent-soft:rgba(' + rgb + ',0.14);--accent-border:rgba(' + rgb + ',0.34);--gradient-primary:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%);--shadow-glow:0 0 25px rgba(' + rgb + ',0.32);--admin-accent:' + p + ';--admin-accent-hover:' + hov + ';--admin-accent-light:' + sec + ';--admin-accent-soft:rgba(' + rgb + ',0.14);--admin-accent-glow:rgba(' + rgb + ',0.32);--chat-accent:' + p + ';--chat-accent-gradient:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%); }';
+          var dBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkBg || '').trim()) ? String(t.tokens.darkBg).trim().toUpperCase() : '';
+          var dSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkSurface || '').trim()) ? String(t.tokens.darkSurface).trim().toUpperCase() : '';
+          if (dBg || dSf) css += '\nhtml[data-theme="dark"][data-accent="' + accent + '"], body.dark-theme.accent-' + accent + ' {' + (dBg ? '--bg-primary:' + dBg + ';--admin-bg:' + dBg + ';' : '') + (dSf ? '--bg-secondary:' + dSf + ';--bg-card:' + dSf + ';--admin-card:' + dSf + ';--admin-surface:' + dSf + ';' : '') + '}';
+          var lBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightBg || '').trim()) ? String(t.tokens.lightBg).trim().toUpperCase() : '';
+          var lSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightSurface || '').trim()) ? String(t.tokens.lightSurface).trim().toUpperCase() : '';
+          if (lBg || lSf) css += '\nhtml[data-theme="light"][data-accent="' + accent + '"], body.light-theme.accent-' + accent + ' {' + (lBg ? '--bg-primary:' + lBg + ';--admin-bg:' + lBg + ';' : '') + (lSf ? '--bg-secondary:' + lSf + ';--bg-card:' + lSf + ';--admin-card:' + lSf + ';--admin-surface:' + lSf + ';' : '') + '}';
+          var st = document.createElement('style');
+          st.id = 'geeoohDynamicThemeCss';
+          st.textContent = css;
+          (document.head || root).appendChild(st);
+        }
+        break;
+      }
+
+      function syncBodyClass() {
+        if (!document.body) return false;
+        document.body.classList.remove('dark-theme', 'light-theme');
+        document.body.classList.add(theme + '-theme', 'accent-' + accent);
+        return true;
+      }
+      if (!syncBodyClass() && typeof MutationObserver !== 'undefined') {
+        var obs = new MutationObserver(function() {
+          if (syncBodyClass()) obs.disconnect();
+        });
+        obs.observe(root, { childList: true });
+      }
     })();
   </script>
   <link rel="stylesheet" href="/assets/css/theme.css" />
@@ -28,7 +91,7 @@
   <button class="menu-overlay-admin" id="menuOverlay" aria-hidden="true"></button>
 
   <aside class="admin-sidebar" id="sidebar">
-    <div class="sidebar-header"><a href="./dashboard.html" class="sidebar-logo-link"><span class="logo-icon">G</span><div class="logo-text-group"><span class="logo-text">GEEOOH</span><span class="logo-subtext">Admin</span></div></a></div>
+    <div class="sidebar-header"><a href="/pages/admin/dashboard" class="sidebar-logo-link"><span class="logo-icon geeooh-symbol" aria-hidden="true"></span><span class="logo-text">GEEOOH</span></a></div>
     <nav class="sidebar-nav"></nav>
     <div class="sidebar-footer">
       <div class="user-info"><div class="user-avatar" id="userAvatar">G</div><div class="user-details"><div class="user-name" id="userName">Ganiyu Usman</div><div class="user-role" id="userRole">Admin</div></div></div>
@@ -57,8 +120,11 @@
       <button type="button" class="admin-tab-btn active" data-tab="general">Site &amp; Theme</button>
       <button type="button" class="admin-tab-btn" data-tab="hero">Hero &amp; About</button>
       <button type="button" class="admin-tab-btn" data-tab="contact">Newsletter &amp; Contact</button>
+      <button type="button" class="admin-tab-btn" data-tab="email">Email Branding</button>
       <button type="button" class="admin-tab-btn" data-tab="media">Résumé &amp; Media</button>
       <button type="button" class="admin-tab-btn" data-tab="team">Team &amp; RBAC</button>
+      <button type="button" class="admin-tab-btn" data-tab="security">Security &amp; 2FA</button>
+      <button type="button" class="admin-tab-btn" data-tab="brand">Brand Assets</button>
       <button type="button" class="admin-tab-btn" data-tab="audit">Audit Log</button>
     </div>
 
@@ -74,7 +140,12 @@
                 <p>Sets the default site-wide accent &amp; mode applied for visitors and OG share cards.</p>
               </div>
             </div>
-            <a href="./themes.html" class="btn-admin-sm"><span>Open Theme Studio</span><span class="material-symbols-outlined">arrow_forward</span></a>
+            <div class="admin-row-wrap">
+              <button type="button" class="btn-admin-secondary btn-admin-sm" id="jumpBrandExportBtn">
+                <span class="material-symbols-outlined">verified</span><span>Logo Export</span>
+              </button>
+              <a href="./themes.html" class="btn-admin-sm"><span>Open Theme Studio</span><span class="material-symbols-outlined">arrow_forward</span></a>
+            </div>
           </div>
           <div class="settings-grid">
             <div class="form-group"><label>Site Name</label><input type="text" id="setSiteName" /></div>
@@ -97,7 +168,29 @@
                 <option value="light">Light Mode</option>
               </select>
             </div>
+            <div class="form-group">
+              <label>Logo URL (Header Mark)</label>
+              <div class="upload-inline-row">
+                <input type="text" id="setLogoUrl" class="form-input-grow" placeholder="/uploads/media/... or leave blank for monogram" />
+                <label class="upload-btn media-upload-label" data-requires-role="admin">
+                  <span class="material-symbols-outlined">upload</span><span>Upload</span>
+                  <input type="file" id="logoUpload" class="is-hidden" accept="image/*" />
+                </label>
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Favicon URL</label>
+              <div class="upload-inline-row">
+                <input type="text" id="setFaviconUrl" class="form-input-grow" placeholder="/uploads/media/... or /favicon.ico" />
+                <label class="upload-btn media-upload-label" data-requires-role="admin">
+                  <span class="material-symbols-outlined">upload</span><span>Upload</span>
+                  <input type="file" id="faviconUpload" class="is-hidden" accept="image/*" />
+                </label>
+              </div>
+            </div>
             <div class="form-group span-full"><label>Site Description</label><textarea id="setSiteDescription" rows="2"></textarea></div>
+            <div class="form-group"><label>Footer Tagline</label><input type="text" id="setFooterTagline" /></div>
+            <div class="form-group"><label>Footer Copyright Text</label><input type="text" id="setFooterCopyright" /></div>
           </div>
         </section>
 
@@ -118,23 +211,174 @@
         </section>
 
         <section class="settings-section">
-          <div class="settings-section-header">
-            <span class="material-symbols-outlined settings-section-icon">explore</span>
-            <div>
-              <h2>Discovery Ring &amp; Site Mode</h2>
-              <p>Control the GEEOOH — THE UNKNOWN hero discovery ring text and maintenance banner.</p>
+          <div class="settings-section-header has-action">
+            <div class="settings-section-header-title">
+              <span class="material-symbols-outlined settings-section-icon">explore</span>
+              <div>
+                <h2>Discovery Ring ("GEEOOH — THE UNKNOWN")</h2>
+                <p>Control the interactive hero portrait ring and discovery hint copy shown on the homepage.</p>
+              </div>
             </div>
           </div>
           <div class="settings-grid">
-            <div class="form-group"><label>Discovery Ring Title</label><input type="text" id="setRingTitle" /></div>
-            <div class="form-group"><label>Discovery Hint Text</label><input type="text" id="setRingHint" /></div>
-            <div class="form-group">
+            <div class="form-group"><label for="setRingTitle">Discovery Ring Title</label><input type="text" id="setRingTitle" /></div>
+            <div class="form-group"><label for="setRingHint">Discovery Hint Text</label><input type="text" id="setRingHint" /></div>
+            <div class="form-group span-full">
               <label class="checkbox-label"><input type="checkbox" id="setRingEnabled" checked /> <span>Discovery Ring Enabled</span></label>
             </div>
-            <div class="form-group">
-              <label class="checkbox-label"><input type="checkbox" id="setMaintenanceEnabled" /> <span>Maintenance Banner Active</span></label>
+          </div>
+        </section>
+
+        <section class="settings-section" id="maintenanceSettingsSection">
+          <div class="settings-section-header has-action">
+            <div class="settings-section-header-title">
+              <span class="material-symbols-outlined settings-section-icon">construction</span>
+              <div>
+                <h2>Maintenance Page &amp; HTTP 503 Control</h2>
+                <p>Configure maintenance status, optional return date &amp; time, visitor visibility, and copy. Always adapts to the active GEEOOH theme.</p>
+              </div>
             </div>
-            <div class="form-group span-full"><label>Maintenance Banner Message</label><input type="text" id="setMaintenanceMsg" /></div>
+            <div class="maint-header-actions">
+              <button type="button" class="btn-admin-secondary btn-admin-sm" id="openMaintenancePreviewBtn">
+                <span class="material-symbols-outlined">preview</span><span>Preview Maintenance Page</span>
+              </button>
+              <a href="/?preview=1" target="_blank" rel="noopener" class="btn-admin-secondary btn-admin-sm" id="maintenancePreviewLink">
+                <span class="material-symbols-outlined">visibility</span><span>Preview Live Site</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="maint-summary-strip" id="maintenanceSummaryBar" aria-live="polite">
+            <div class="maint-summary-cell">
+              <span class="maint-summary-label">Maintenance Mode</span>
+              <span class="maint-summary-value" id="maintSumStatus">Inactive</span>
+            </div>
+            <div class="maint-summary-cell">
+              <span class="maint-summary-label">Return Schedule</span>
+              <span class="maint-summary-value" id="maintSumSchedule">Not set (Indefinite)</span>
+            </div>
+            <div class="maint-summary-cell">
+              <span class="maint-summary-label">Auto Reopen</span>
+              <span class="maint-summary-value" id="maintSumAutoReopen">Manual</span>
+            </div>
+            <div class="maint-summary-cell">
+              <span class="maint-summary-label">Public Return Notice</span>
+              <span class="maint-summary-value" id="maintSumVisible">Hidden</span>
+            </div>
+            <div class="maint-summary-cell">
+              <span class="maint-summary-label">Timezone</span>
+              <span class="maint-summary-value" id="maintSumTimezone">UTC</span>
+            </div>
+            <div class="maint-summary-cell">
+              <span class="maint-summary-label">State</span>
+              <span class="maint-summary-value" id="maintSumDirty">Saved</span>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <div class="form-group span-full">
+              <label class="checkbox-label"><input type="checkbox" id="setMaintenanceEnabled" /> <span>Maintenance Mode Active (HTTP 503 for Public Visitors)</span></label>
+            </div>
+            <div class="form-group">
+              <label for="setMaintenanceStatusLabel">Status Label</label>
+              <input type="text" id="setMaintenanceStatusLabel" maxlength="80" placeholder="Scheduled Maintenance" />
+            </div>
+            <div class="form-group">
+              <label for="setMaintenanceHeading">Main Heading</label>
+              <input type="text" id="setMaintenanceHeading" maxlength="140" placeholder="We'll be right back online." />
+            </div>
+            <div class="form-group span-full">
+              <label for="setMaintenanceMsg">Main Maintenance Message</label>
+              <textarea id="setMaintenanceMsg" rows="2" maxlength="600" placeholder="Portfolio is undergoing scheduled maintenance. Please check back shortly."></textarea>
+            </div>
+            <div class="form-group span-full">
+              <label for="setMaintenanceSupporting">Supporting Description (Optional)</label>
+              <textarea id="setMaintenanceSupporting" rows="2" maxlength="600" placeholder="Optional context about upgrades or expected work. Leave empty to hide."></textarea>
+            </div>
+            <div class="form-group span-full">
+              <label for="setMaintenanceNote">Small Supporting Note (Optional)</label>
+              <input type="text" id="setMaintenanceNote" maxlength="240" placeholder="Optional short note shown quietly below the message." />
+            </div>
+
+            <div class="maint-schedule-box">
+              <div class="maint-schedule-top">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="setMaintenanceShowReturn" />
+                  <span>Show Estimated Return on Maintenance Page</span>
+                </label>
+                <label class="checkbox-label">
+                  <input type="checkbox" id="setMaintenanceShowCountdown" />
+                  <span>Show Live Countdown</span>
+                </label>
+              </div>
+              <div class="maint-schedule-grid">
+                <div class="form-group">
+                  <label for="setMaintenanceReturnDate">Expected Return Date (Optional)</label>
+                  <input type="date" id="setMaintenanceReturnDate" />
+                </div>
+                <div class="form-group">
+                  <label for="setMaintenanceReturnTime">Expected Return Time (Optional)</label>
+                  <input type="time" id="setMaintenanceReturnTime" />
+                </div>
+                <div class="form-group">
+                  <label for="setMaintenanceTimezone">Timezone</label>
+                  <select id="setMaintenanceTimezone"></select>
+                </div>
+              </div>
+              <div class="maint-auto-reopen-card">
+                <label class="checkbox-label maint-auto-reopen-toggle">
+                  <input type="checkbox" id="setMaintenanceAutoDisable" />
+                  <span class="maint-auto-reopen-copy">
+                    <span class="maint-auto-reopen-title">Automatically Disable Maintenance Mode at Expected Return Time</span>
+                    <span class="maint-auto-reopen-help">When enabled, the public website automatically reopens when the configured expected return date and time is reached.</span>
+                  </span>
+                </label>
+              </div>
+              <div class="maint-inline-actions">
+                <span class="maint-estimate-readout" id="maintenanceEstimateReadout">No return date/time set — maintenance will run indefinitely.</span>
+                <div class="admin-row-wrap">
+                  <button type="button" class="btn-admin-secondary btn-admin-sm" id="useBrowserTzBtn" data-requires-role="admin">
+                    <span class="material-symbols-outlined">schedule</span><span>Use My Timezone</span>
+                  </button>
+                  <button type="button" class="btn-admin-secondary btn-admin-sm" id="clearMaintenanceReturnBtn" data-requires-role="admin">
+                    <span class="material-symbols-outlined">event_busy</span><span>Clear Return Time</span>
+                  </button>
+                </div>
+              </div>
+              <p class="admin-helper-muted">Turning <strong>Show Estimated Return</strong> off hides the estimate from public visitors while keeping your saved date, time, timezone, and automatic reopening schedule intact. Use <strong>Clear Return Time</strong> to remove the schedule without turning off Maintenance Mode.</p>
+            </div>
+
+            <div class="form-group">
+              <label for="setMaintenanceContactEmail">Contact Email (Optional)</label>
+              <input type="email" id="setMaintenanceContactEmail" maxlength="160" placeholder="ganiyuusman43@gmail.com (clear to hide)" />
+            </div>
+            <div class="form-group">
+              <label for="setMaintenanceTeamLabel">Team Sign In Link Label</label>
+              <input type="text" id="setMaintenanceTeamLabel" maxlength="50" placeholder="Team Sign In" />
+            </div>
+            <div class="form-group">
+              <label for="setMaintenanceContactLink">Support / Contact Link URL (Optional)</label>
+              <input type="text" id="setMaintenanceContactLink" maxlength="360" placeholder="https://... or mailto:... (optional)" />
+            </div>
+            <div class="form-group">
+              <label for="setMaintenanceContactLinkLabel">Support Link Label (Optional)</label>
+              <input type="text" id="setMaintenanceContactLinkLabel" maxlength="60" placeholder="Support &amp; Updates" />
+            </div>
+            <div class="form-group">
+              <label for="setMaintenanceIllustration">Optional Illustration / Image URL</label>
+              <div class="upload-inline-row">
+                <input type="text" id="setMaintenanceIllustration" class="form-input-grow" maxlength="400" placeholder="/uploads/... or leave empty for GEEOOH orbital mark" />
+                <label class="upload-btn media-upload-label" data-requires-role="admin">
+                  <span class="material-symbols-outlined">upload</span><span>Upload</span>
+                  <input type="file" id="maintenanceIllustrationUpload" class="is-hidden" accept="image/*" />
+                </label>
+                <button type="button" class="btn-admin-secondary btn-admin-sm" id="clearMaintenanceIllustrationBtn" data-requires-role="admin" title="Clear illustration URL">Clear</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="setMaintenanceIllustrationAlt">Illustration Alt Text (Optional)</label>
+              <input type="text" id="setMaintenanceIllustrationAlt" maxlength="140" placeholder="Accessible description of the image" />
+            </div>
           </div>
         </section>
         <div class="section-reset-row">
@@ -164,7 +408,7 @@
               <label>Profile Image URL</label>
               <div class="upload-inline-row">
                 <input type="text" id="setHeroImage" class="form-input-grow" placeholder="/assets/images/..." />
-                <label class="upload-btn media-upload-label" data-requires-role="editor">
+                <label class="upload-btn media-upload-label" data-requires-role="admin">
                   <span class="material-symbols-outlined">upload</span><span>Upload</span>
                   <input type="file" id="heroImageUpload" class="is-hidden" accept="image/*" />
                 </label>
@@ -179,14 +423,16 @@
             <span class="material-symbols-outlined settings-section-icon">badge</span>
             <div>
               <h2>About Section &amp; Signature</h2>
-              <p>Customize the interactive workspace caption, hover quote, and closing signature.</p>
+              <p>Customize About heading/bio, the interactive workspace caption, hover quote, and closing signature.</p>
             </div>
           </div>
           <div class="settings-grid">
             <div class="form-group"><label>About Heading</label><input type="text" id="setAboutHeading" /></div>
+            <div class="form-group"><label>About Subheading</label><input type="text" id="setAboutSubheading" /></div>
+            <div class="form-group span-full"><label>About Summary Bio</label><textarea id="setAboutBio" rows="2"></textarea></div>
             <div class="form-group"><label>Workspace Caption</label><input type="text" id="setAboutCaption" /></div>
             <div class="form-group"><label>Workspace Hover Quote</label><input type="text" id="setAboutQuote" /></div>
-            <div class="form-group"><label>Signature Line</label><input type="text" id="setAboutSig" /></div>
+            <div class="form-group span-full"><label>Signature Line</label><input type="text" id="setAboutSig" /></div>
           </div>
         </section>
         <div class="section-reset-row">
@@ -241,6 +487,145 @@
           </button>
         </div>
       </div>
+
+      <!-- TAB: EMAIL BRANDING -->
+      <div class="settings-panel is-hidden" data-panel="email" id="emailBrandingPanel">
+        <section class="settings-section">
+          <div class="settings-section-header has-action">
+            <div class="settings-section-header-title">
+              <span class="material-symbols-outlined settings-section-icon">mail</span>
+              <div>
+                <h2>Transactional &amp; Campaign Email Design</h2>
+                <p>Customize the shared GEEOOH email header, light/dark polarity, accent theme, sender identity, and footer across all system emails.</p>
+              </div>
+            </div>
+            <button type="button" class="btn-admin-secondary btn-admin-sm" id="jumpBrandExportFromEmailBtn">
+              <span class="material-symbols-outlined">verified</span><span>Open Brand Assets</span>
+            </button>
+          </div>
+
+          <div class="email-branding-toggles">
+            <label class="checkbox-label"><input type="checkbox" id="setEmailShowLogo" checked /> <span>Show GEEOOH Symbol Logo in Email Header</span></label>
+            <label class="checkbox-label"><input type="checkbox" id="setEmailShowWordmark" checked /> <span>Show GEEOOH Wordmark in Email Header</span></label>
+          </div>
+
+          <div class="settings-grid">
+            <div class="form-group full">
+              <label for="setEmailLogoAsset">Dedicated Email Logo Asset (Transparent Monochrome PNG)</label>
+              <div class="email-logo-asset-picker">
+                <select id="setEmailLogoAsset">
+                  <option value="logo-mono-dark.png">White Full Logo — Dark / Navy Surface (logo-mono-dark.png)</option>
+                  <option value="logo-mono-light.png">Black Full Logo — White / Light Surface (logo-mono-light.png)</option>
+                  <option value="symbol-mono-dark.png">White Standalone Symbol — Dark / Navy Surface (symbol-mono-dark.png)</option>
+                  <option value="symbol-mono-light.png">Black Standalone Symbol — White / Light Surface (symbol-mono-light.png)</option>
+                </select>
+                <div class="email-logo-asset-preview is-dark" id="emailLogoAssetPreviewCard" aria-live="polite">
+                  <div class="email-logo-asset-stage">
+                    <img id="emailLogoAssetPreviewImg" src="/api/v1/public/brand-assets/logo-mono-dark.png" alt="Selected transparent GEEOOH email logo" />
+                  </div>
+                  <div class="email-logo-asset-meta">
+                    <strong id="emailLogoAssetFilename">logo-mono-dark.png</strong>
+                    <span id="emailLogoAssetRuleNote">White transparent logo paired with dark email surface (#121622)</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="setEmailPolarity">Email Card Appearance</label>
+              <select id="setEmailPolarity">
+                <option value="dark">Dark Brand Card (Obsidian Surface)</option>
+                <option value="light">Light Editorial Card (Crisp White Surface)</option>
+                <option value="auto">Automatic (Follow Site Default Theme)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="setEmailAccent">Email Accent Theme</label>
+              <select id="setEmailAccent">
+                <option value="inherit">Inherit Site Default Accent</option>
+                <option value="orange">Orange</option>
+                <option value="blue">Blue</option>
+                <option value="purple">Purple</option>
+                <option value="emerald">Emerald</option>
+                <option value="rose">Rose</option>
+                <option value="cyan">Cyan</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="setEmailSenderName">Sender Display Name</label>
+              <input type="text" id="setEmailSenderName" maxlength="80" placeholder="GEEOOH Studio" />
+            </div>
+            <div class="form-group">
+              <label for="setEmailTagline">Email Header Tagline</label>
+              <input type="text" id="setEmailTagline" maxlength="100" placeholder="Engineering Portfolio &amp; Studio" />
+            </div>
+            <div class="form-group">
+              <label for="setEmailSupportEmail">Support / Reply-To Email</label>
+              <input type="email" id="setEmailSupportEmail" maxlength="150" placeholder="ganiyuusman43@gmail.com" />
+            </div>
+            <div class="form-group">
+              <label for="setEmailSupportNote">Support Note</label>
+              <input type="text" id="setEmailSupportNote" maxlength="200" placeholder="Questions or security concerns? Reply directly to this email." />
+            </div>
+            <div class="form-group full">
+              <label for="setEmailFooterText">Email Footer Attribution</label>
+              <input type="text" id="setEmailFooterText" maxlength="200" placeholder="Sent by GEEOOH Portfolio &amp; Studio." />
+            </div>
+          </div>
+
+          <div class="section-reset-row">
+            <button type="button" class="btn-admin-secondary btn-admin-sm js-reset-settings-section" data-section="email" data-requires-role="admin">
+              <span class="material-symbols-outlined">restart_alt</span><span>Reset Email Branding Defaults</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="settings-section">
+          <div class="settings-section-header has-action">
+            <div class="settings-section-header-title">
+              <span class="material-symbols-outlined settings-section-icon">preview</span>
+              <div>
+                <h2>Live Branded Email Preview &amp; Test Delivery</h2>
+                <p>Inspect rendered desktop &amp; mobile HTML using your unsaved form changes and verify real SMTP delivery.</p>
+              </div>
+            </div>
+            <div class="admin-row-wrap">
+              <select id="emailPreviewScenario" class="filter-select" aria-label="Email template preview scenario">
+                <option value="reset">Password Reset</option>
+                <option value="password_changed">Password Changed Confirmation</option>
+                <option value="invite">Team Invitation (24h)</option>
+                <option value="handover">Visitor Chat Handover</option>
+                <option value="contact">Contact Inquiry</option>
+                <option value="security">Security Alert</option>
+                <option value="monitoring">System Monitoring Alert</option>
+                <option value="newsletter">Stay in the Loop Newsletter</option>
+              </select>
+              <div class="maint-preview-viewports" role="group" aria-label="Email preview width">
+                <button type="button" class="btn-admin-secondary btn-admin-sm email-preview-vp-btn active" data-vp="desktop">Desktop</button>
+                <button type="button" class="btn-admin-secondary btn-admin-sm email-preview-vp-btn" data-vp="mobile-375">Mobile 375px</button>
+                <button type="button" class="btn-admin-secondary btn-admin-sm email-preview-vp-btn" data-vp="mobile-320">Mobile 320px</button>
+              </div>
+              <button type="button" class="btn-admin-secondary btn-admin-sm" id="refreshEmailPreviewBtn">
+                <span class="material-symbols-outlined">refresh</span><span>Refresh</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="email-test-bar">
+            <div class="form-group" style="flex:1;min-width:220px;margin:0;">
+              <label for="emailTestRecipient">Send Live Test Email To</label>
+              <input type="email" id="emailTestRecipient" placeholder="you@example.com" />
+            </div>
+            <button type="button" class="btn-admin-primary" id="sendTestEmailBrandingBtn" data-requires-role="admin">
+              <span class="material-symbols-outlined">send</span><span>Send Test Email</span>
+            </button>
+          </div>
+          <div id="emailTestResultBanner" class="admin-banner-alert is-hidden" role="status" aria-live="polite"></div>
+
+          <div class="maint-preview-stage email-preview-stage">
+            <iframe id="emailBrandingPreviewFrame" class="maint-preview-iframe email-preview-iframe" title="Branded Email Preview" sandbox=""></iframe>
+          </div>
+        </section>
+      </div>
     </form>
 
     <!-- TAB 4: RESUME & MEDIA LIBRARY -->
@@ -261,6 +646,9 @@
               <span class="material-symbols-outlined">upload_file</span><span>Upload New PDF</span>
               <input type="file" id="resumeUploadInput" class="is-hidden" accept="application/pdf,.pdf" />
             </label>
+            <button type="button" id="deleteResumeBtn" class="btn-admin-danger btn-admin-sm is-hidden" data-requires-role="admin">
+              <span class="material-symbols-outlined">delete</span><span>Remove PDF</span>
+            </button>
           </div>
         </div>
       </section>
@@ -293,7 +681,7 @@
             <span class="material-symbols-outlined settings-section-icon">admin_panel_settings</span>
             <div>
               <h2>Team Accounts &amp; Role-Based Access Control</h2>
-              <p>Roles: <strong>Admin</strong> (full control + settings + delete), <strong>Editor</strong> (content CRUD &amp; replies), <strong>Viewer</strong> (read-only).</p>
+              <p>Roles: <strong>Admin</strong> (full control + settings + delete), <strong>Editor</strong> (content CRUD &amp; replies), <strong>Viewer</strong> (read-only). Temporary time-limited accounts are <strong>Portfolio Owner</strong> only.</p>
             </div>
           </div>
           <button type="button" class="btn-admin-primary" id="newUserBtn" data-requires-role="admin"><span class="material-symbols-outlined">person_add</span><span>Add Member</span></button>
@@ -304,13 +692,46 @@
               <tr>
                 <th>Member</th>
                 <th>Role</th>
-                <th>Status</th>
+                <th>Access Type</th>
+                <th>Invite</th>
+                <th>2FA</th>
+                <th>Status / Expiry</th>
                 <th>Last Login</th>
                 <th class="text-right-col">Actions</th>
               </tr>
             </thead>
             <tbody id="teamTableBody">
-              <tr><td colspan="5" class="activity-empty">Loading team accounts...</td></tr>
+              <tr><td colspan="8" class="activity-empty">Loading team accounts...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="settings-section is-hidden" id="deletedUsersHistorySection">
+        <div class="settings-section-header">
+          <div class="settings-section-header-title">
+            <span class="material-symbols-outlined settings-section-icon">person_remove</span>
+            <div>
+              <h2>Deleted Team Accounts Audit Log</h2>
+              <p>Permanent record of deleted temporary and permanent team accounts. Authored CMS content stays intact.</p>
+            </div>
+          </div>
+        </div>
+        <div class="data-table-wrapper">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Account</th>
+                <th>Access Type</th>
+                <th>Role</th>
+                <th>Access Window</th>
+                <th>Created By</th>
+                <th>Deleted By</th>
+                <th>Deleted At (UTC)</th>
+              </tr>
+            </thead>
+            <tbody id="deletedUsersHistoryBody">
+              <tr><td colspan="7" class="activity-empty">No deleted accounts recorded.</td></tr>
             </tbody>
           </table>
         </div>
@@ -331,12 +752,16 @@
           <div class="audit-toolbar">
             <select id="auditActionFilter" class="filter-select" aria-label="Filter audit actions">
               <option value="all">All Actions</option>
+              <option value="auto_reopen">Auto Reopen (System)</option>
+              <option value="maintenance">Maintenance Events</option>
               <option value="create">Created</option>
               <option value="update">Updated</option>
               <option value="delete">Deleted</option>
               <option value="reset">Reset to Default</option>
               <option value="upload">Uploads</option>
               <option value="ai">AI Actions</option>
+              <option value="denied">Denied (403)</option>
+              <option value="failed">Failed</option>
             </select>
             <button type="button" class="btn-admin-secondary btn-admin-sm" id="refreshAuditBtn">
               <span class="material-symbols-outlined">refresh</span><span>Refresh</span>
@@ -345,6 +770,322 @@
         </div>
         <div id="auditLogList" class="modal-stack">
           <div class="activity-empty">Loading audit logs...</div>
+        </div>
+      </section>
+    </div>
+
+    <!-- TAB 7: SECURITY & 2FA (OUTSIDE #settingsForm SO ALL ROLES CAN MANAGE OWN 2FA & SESSIONS) -->
+    <div class="settings-panel is-hidden" data-panel="security" id="securitySettingsPanel">
+      <section class="settings-section">
+        <div class="settings-section-header has-action">
+          <div class="settings-section-header-title">
+            <span class="material-symbols-outlined settings-section-icon">verified_user</span>
+            <div>
+              <h2>Google Authenticator (2FA)</h2>
+              <p>Protect your account with time-based 6-digit TOTP codes and single-use backup recovery codes.</p>
+            </div>
+          </div>
+          <button type="button" class="btn-admin-primary" id="secStartSetupBtn">
+            <span class="material-symbols-outlined">qr_code_2</span><span>Set Up Authenticator</span>
+          </button>
+        </div>
+
+        <div class="sec-status-banner" id="secMyTwoFactorStatus">
+          <div>
+            <strong id="secStatusHeadline">Checking two-factor status...</strong>
+            <div class="sec-session-meta" id="secStatusSub">Loading account security configuration.</div>
+          </div>
+          <span class="table-status" id="secStatusPill">Checking</span>
+        </div>
+
+        <div class="admin-banner-alert is-hidden" id="secEnvKeyNotice">
+          <div class="banner-content">
+            <strong>Production Key Notice:</strong> Neither <code>TOTP_ENCRYPTION_KEY</code> nor <code>JWT_SECRET</code> is set in server environment variables. Configure persistent keys in production so sessions and encrypted 2FA secrets survive server restarts.
+          </div>
+        </div>
+
+        <!-- Inline QR & Verification Setup Flow -->
+        <div id="secSetupPanel" class="is-hidden">
+          <div class="sec-setup-grid">
+            <div class="sec-qr-box" id="secSetupQrBox" aria-label="Google Authenticator QR code">
+              <span class="login-qr-loading">Generating QR...</span>
+            </div>
+            <div>
+              <p class="admin-helper-muted">Scan this QR code in Google Authenticator, then enter the current 6-digit code below to activate 2FA.</p>
+              <div class="login-manual-secret">
+                <span class="login-manual-label">Manual Entry Key (Base32)</span>
+                <div class="login-manual-row">
+                  <code id="secSetupSecret">-</code>
+                  <button type="button" class="login-mini-btn" id="secCopySecretBtn">Copy</button>
+                </div>
+              </div>
+              <form id="secSetupVerifyForm" class="settings-grid">
+                <div class="form-group">
+                  <label for="secSetupCode">6-Digit Authenticator Code</label>
+                  <input type="text" id="secSetupCode" class="login-otp-input" inputmode="numeric" maxlength="10" placeholder="000000" required />
+                </div>
+                <div class="form-group" style="justify-content: flex-end;">
+                  <div class="admin-row-wrap">
+                    <button type="submit" class="btn-admin-primary" id="secConfirmSetupBtn">Verify &amp; Activate</button>
+                    <button type="button" class="btn-admin-secondary" id="secCancelSetupBtn">Cancel</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+
+        <!-- One-Time Recovery Codes Output -->
+        <div id="secRecoveryDisplay" class="is-hidden" style="margin-top: 16px;">
+          <div class="admin-section-fieldset">
+            <span class="admin-section-fieldset-title">Backup Recovery Codes (Save These Now — Shown Once)</span>
+            <p class="admin-helper-muted">Each code can be used once if you lose access to Google Authenticator.</p>
+            <div class="login-recovery-grid" id="secRecoveryGrid"></div>
+            <div class="admin-row-wrap">
+              <button type="button" class="btn-admin-secondary btn-admin-sm" id="secCopyRecoveryBtn">
+                <span class="material-symbols-outlined">content_copy</span><span>Copy All Codes</span>
+              </button>
+              <button type="button" class="btn-admin-secondary btn-admin-sm" id="secDownloadRecoveryBtn">
+                <span class="material-symbols-outlined">download</span><span>Download .txt</span>
+              </button>
+              <button type="button" class="btn-admin-secondary btn-admin-sm" id="secDismissRecoveryBtn">Dismiss</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Active 2FA Management Controls (Regenerate / Disable) -->
+        <div id="secManageActiveControls" class="is-hidden settings-grid" style="margin-top: 18px;">
+          <form id="secRegenCodesForm" class="admin-section-fieldset">
+            <span class="admin-section-fieldset-title">Regenerate Backup Recovery Codes</span>
+            <p class="admin-helper-muted">Replaces all unused recovery codes with 8 fresh single-use codes.</p>
+            <div class="form-group">
+              <label for="secRegenPassword">Current Password</label>
+              <input type="password" id="secRegenPassword" autocomplete="current-password" required />
+            </div>
+            <div class="form-group">
+              <label for="secRegenCode">Current 6-Digit Authenticator Code</label>
+              <input type="text" id="secRegenCode" class="login-otp-input" inputmode="numeric" maxlength="10" placeholder="000000" required />
+            </div>
+            <button type="submit" class="btn-admin-secondary btn-admin-sm" id="secRegenBtn">Regenerate Codes</button>
+          </form>
+
+          <form id="secDisableForm" class="admin-section-fieldset">
+            <span class="admin-section-fieldset-title">Disable Two-Factor Authentication</span>
+            <p class="admin-helper-muted">Requires your password plus a valid 6-digit TOTP or backup recovery code.</p>
+            <div class="form-group">
+              <label for="secDisablePassword">Current Password</label>
+              <input type="password" id="secDisablePassword" autocomplete="current-password" required />
+            </div>
+            <div class="form-group">
+              <label for="secDisableCode">6-Digit Code or Recovery Code</label>
+              <input type="text" id="secDisableCode" class="login-otp-input" maxlength="14" placeholder="000000 or XXXX-XXXX" required />
+            </div>
+            <button type="submit" class="btn-admin-danger btn-admin-sm" id="secDisableBtn">Disable 2FA</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="settings-section" id="team2faPolicyCard" data-requires-role="admin">
+        <div class="settings-section-header has-action">
+          <div class="settings-section-header-title">
+            <span class="material-symbols-outlined settings-section-icon">policy</span>
+            <div>
+              <h2>Team Two-Factor Policy (Owner Control)</h2>
+              <p>Require Google Authenticator enrollment at sign-in for each role.</p>
+            </div>
+          </div>
+          <button type="button" class="btn-admin-primary" id="saveAuthPolicyBtn" data-requires-role="admin">
+            <span class="material-symbols-outlined">save</span><span>Save 2FA Policy</span>
+          </button>
+        </div>
+        <div class="modal-stack">
+          <label class="checkbox-label">
+            <input type="checkbox" id="polOwnerReq" />
+            <span>Require 2FA for Owner / Admin accounts (Recommended)</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="polEditorReq" />
+            <span>Require 2FA for Editor accounts</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="polViewerReq" />
+            <span>Require 2FA for Viewer accounts (when unchecked, Viewers can still opt in personally)</span>
+          </label>
+        </div>
+      </section>
+
+      <section class="settings-section">
+        <div class="settings-section-header has-action">
+          <div class="settings-section-header-title">
+            <span class="material-symbols-outlined settings-section-icon">devices</span>
+            <div>
+              <h2>Active Sessions &amp; Trusted Browsers</h2>
+              <p>Revoke active sign-in sessions or trusted 2FA browsers immediately.</p>
+            </div>
+          </div>
+          <button type="button" class="btn-admin-secondary btn-admin-sm" id="revokeOtherSessionsBtn">
+            <span class="material-symbols-outlined">logout</span><span>Sign Out Other Devices</span>
+          </button>
+        </div>
+        <div id="secSessionsList" class="modal-stack">
+          <div class="activity-empty">Loading active sessions...</div>
+        </div>
+        <div id="secTrustedDevicesList" class="modal-stack" style="margin-top: 14px;"></div>
+      </section>
+    </div>
+
+    <!-- TAB 8: BRAND ASSETS & LOGO EXPORT (OUTSIDE #settingsForm) -->
+    <div class="settings-panel is-hidden" data-panel="brand" id="brandExportPanel">
+      <section class="settings-section" id="brandExportSection">
+        <div class="settings-section-header has-action">
+          <div class="settings-section-header-title">
+            <span class="material-symbols-outlined settings-section-icon">verified</span>
+            <div>
+              <h2>Brand Assets &amp; Logo Export</h2>
+              <p>Download the official GEEOOH logo, standalone orbital symbol, and wordmark directly from canonical vector paths.</p>
+            </div>
+          </div>
+          <button type="button" class="btn-admin-secondary btn-admin-sm" id="brandExportSyncSiteThemeBtn" data-requires-role="admin">
+            <span class="material-symbols-outlined">sync</span><span>Match Active Site Theme</span>
+          </button>
+        </div>
+
+        <div id="brandExportRbacNotice" class="settings-rbac-notice is-hidden" role="status"></div>
+
+        <div class="brand-export-grid">
+          <div class="brand-preview-column">
+            <div class="brand-preview-stage" id="brandPreviewStage" aria-label="Live logo export preview">
+              <div class="brand-preview-artwork" id="brandPreviewArtwork"></div>
+            </div>
+
+            <div class="brand-preview-meta">
+              <div class="brand-meta-readout tabular-nums" id="brandExportMetaReadout">SVG (Vector) · Solid #0B0F19</div>
+              <div class="brand-filename-row">
+                <span class="brand-filename-label">Output file</span>
+                <code class="brand-filename-code" id="brandExportFilenamePreview">geeooh-logo.svg</code>
+              </div>
+            </div>
+
+            <div class="brand-export-error is-hidden" id="brandExportError" role="alert"></div>
+            <div class="brand-export-notice is-hidden" id="brandExportContrastNotice" role="status"></div>
+
+            <div class="brand-download-actions">
+              <button type="button" class="btn-admin-primary brand-download-btn" id="brandExportDownloadBtn" data-requires-role="admin">
+                <span class="material-symbols-outlined">download</span><span>Download Asset</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="brand-controls-column">
+            <div class="brand-control-group">
+              <span class="brand-control-label">Asset Selection</span>
+              <div class="brand-segmented-group brand-segmented-3" role="group" aria-label="Brand asset selection">
+                <button type="button" class="brand-seg-btn active" data-export-asset="logo" aria-pressed="true">Full Logo</button>
+                <button type="button" class="brand-seg-btn" data-export-asset="symbol" aria-pressed="false">Symbol</button>
+                <button type="button" class="brand-seg-btn" data-export-asset="wordmark" aria-pressed="false">Wordmark</button>
+              </div>
+            </div>
+
+            <div class="brand-controls-row-2">
+              <div class="form-group">
+                <label for="brandExportVariant">Color Variation</label>
+                <select id="brandExportVariant">
+                  <option value="theme-accent">Theme + Accent Lockup</option>
+                  <option value="theme-ink">Theme Monochrome (Adaptive)</option>
+                  <option value="accent-solid">Accent Solid</option>
+                  <option value="mono-dark">Monochrome Dark Ink (#0F172A)</option>
+                  <option value="mono-light">Monochrome Light Ink (#F8FAFC)</option>
+                </select>
+              </div>
+              <div class="form-group" id="brandExportPolarityWrap">
+                <label for="brandExportPolarity">Theme Mode</label>
+                <select id="brandExportPolarity">
+                  <option value="dark">Dark Surface Palette</option>
+                  <option value="light">Light Surface Palette</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group" id="brandExportAccentWrap">
+              <label for="brandExportAccent">GEEOOH Accent Palette</label>
+              <select id="brandExportAccent"></select>
+            </div>
+
+            <div class="brand-control-group">
+              <span class="brand-control-label">Export Format</span>
+              <div class="brand-segmented-group brand-segmented-4" role="group" aria-label="Export file format">
+                <button type="button" class="brand-seg-btn active" data-export-format="svg" aria-pressed="true">SVG</button>
+                <button type="button" class="brand-seg-btn" data-export-format="png" aria-pressed="false">PNG</button>
+                <button type="button" class="brand-seg-btn" data-export-format="webp" aria-pressed="false">WebP</button>
+                <button type="button" class="brand-seg-btn" data-export-format="jpeg" aria-pressed="false">JPEG</button>
+              </div>
+            </div>
+
+            <div class="brand-control-group is-hidden" id="brandExportResolutionGroup">
+              <span class="brand-control-label">Output Resolution</span>
+              <div class="brand-segmented-group brand-segmented-5" role="group" aria-label="Output resolution presets">
+                <button type="button" class="brand-seg-btn" data-export-res="512" aria-pressed="false">512</button>
+                <button type="button" class="brand-seg-btn" data-export-res="1024" aria-pressed="false">1024</button>
+                <button type="button" class="brand-seg-btn active" data-export-res="2048" aria-pressed="true">2048</button>
+                <button type="button" class="brand-seg-btn" data-export-res="4096" aria-pressed="false">4096</button>
+                <button type="button" class="brand-seg-btn" data-export-res="custom" aria-pressed="false">Custom</button>
+              </div>
+
+              <div class="brand-custom-dims is-hidden" id="brandExportCustomDimsRow">
+                <div class="form-group">
+                  <label for="brandExportCustomWidth">Width (px)</label>
+                  <input type="number" id="brandExportCustomWidth" min="64" max="8192" step="1" value="2048" />
+                </div>
+                <div class="form-group">
+                  <label for="brandExportCustomHeight">Height (px)</label>
+                  <input type="number" id="brandExportCustomHeight" min="64" max="8192" step="1" value="468" />
+                </div>
+                <label class="checkbox-label brand-aspect-lock">
+                  <input type="checkbox" id="brandExportAspectLock" checked />
+                  <span>Lock Aspect</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="brand-control-group">
+              <div class="brand-alpha-row">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="brandExportTransparent" />
+                  <span>Transparent Background</span>
+                </label>
+              </div>
+              <p class="admin-helper-muted" id="brandExportAlphaNote">Exported with solid #0B0F19 backdrop so light artwork stays clearly visible in all viewers</p>
+
+              <div class="brand-bg-picker" id="brandExportBgPickerWrap">
+                <div class="brand-bg-presets" role="group" aria-label="Solid background presets">
+                  <button type="button" class="brand-bg-preset" data-export-bg-preset="#0B0F19" title="Dark Obsidian (#0B0F19)">
+                    <span class="brand-bg-dot" style="background-color:#0B0F19"></span><span>Obsidian</span>
+                  </button>
+                  <button type="button" class="brand-bg-preset" data-export-bg-preset="#111827" title="Dark Slate (#111827)">
+                    <span class="brand-bg-dot" style="background-color:#111827"></span><span>Slate</span>
+                  </button>
+                  <button type="button" class="brand-bg-preset" data-export-bg-preset="#FFFFFF" title="Pure White (#FFFFFF)">
+                    <span class="brand-bg-dot" style="background-color:#FFFFFF"></span><span>White</span>
+                  </button>
+                  <button type="button" class="brand-bg-preset" data-export-bg-preset="#F8FAFC" title="Light Canvas (#F8FAFC)">
+                    <span class="brand-bg-dot" style="background-color:#F8FAFC"></span><span>Canvas</span>
+                  </button>
+                </div>
+                <div class="brand-bg-custom-row">
+                  <input type="color" id="brandExportBgColor" value="#0B0F19" aria-label="Pick solid background color" />
+                  <input type="text" id="brandExportBgHex" value="#0B0F19" maxlength="7" placeholder="#0B0F19" aria-label="Solid background hex value" />
+                </div>
+              </div>
+            </div>
+
+            <div class="brand-control-group">
+              <div class="brand-slider-header">
+                <label class="brand-control-label" for="brandExportPadding">Margin / Safe Padding</label>
+                <span class="brand-slider-value tabular-nums" id="brandExportPaddingValue">0%</span>
+              </div>
+              <input type="range" id="brandExportPadding" min="0" max="24" step="2" value="0" class="brand-range-input" />
+            </div>
+          </div>
         </div>
       </section>
     </div>
@@ -360,19 +1101,50 @@
         <input type="hidden" id="teamUserId" />
         <div class="form-group"><label>Full Name *</label><input type="text" id="teamUserName" required /></div>
         <div class="form-group"><label>Email *</label><input type="email" id="teamUserEmail" required /></div>
+        <div class="form-group is-hidden" id="teamAccountTypeGroup">
+          <label for="teamUserAccountType">Access Type</label>
+          <select id="teamUserAccountType">
+            <option value="permanent">Permanent Team Account</option>
+            <option value="temporary">Temporary Access (Time-Limited · Editor/Viewer only)</option>
+          </select>
+          <p class="form-help">Temporary accounts automatically expire and revoke all active sessions. Admin role is restricted.</p>
+        </div>
         <div class="form-row-split">
           <div class="form-group">
             <label>Role</label>
             <select id="teamUserRole">
               <option value="editor">Editor</option>
               <option value="viewer">Viewer</option>
-              <option value="admin">Admin</option>
+              <option value="admin" id="teamRoleAdminOpt">Admin</option>
             </select>
           </div>
           <div class="form-group"><label>Password <span id="teamPassHint">(min 8 chars)</span></label><input type="password" id="teamUserPassword" minlength="8" /></div>
         </div>
-        <div>
+        <div class="temp-access-box is-hidden" id="teamTempDurationWrap">
+          <div class="form-row-split">
+            <div class="form-group">
+              <label for="teamTempPreset">Access Duration</label>
+              <select id="teamTempPreset">
+                <option value="keep" id="teamTempKeepOpt" hidden>Keep current expiration</option>
+                <option value="1h">1 Hour</option>
+                <option value="2h">2 Hours</option>
+                <option value="12h">12 Hours</option>
+                <option value="24h" selected>24 Hours</option>
+                <option value="3d">3 Days</option>
+                <option value="7d">7 Days</option>
+                <option value="custom">Custom UTC Timestamp</option>
+              </select>
+            </div>
+            <div class="form-group is-hidden" id="teamTempCustomWrap">
+              <label for="teamTempCustomAt">Expires At (UTC)</label>
+              <input type="datetime-local" id="teamTempCustomAt" />
+            </div>
+          </div>
+          <p class="form-help temp-utc-preview" id="teamTempUtcPreview"></p>
+        </div>
+        <div class="user-modal-checks">
           <label class="checkbox-label"><input type="checkbox" id="teamUserActive" checked /> <span>Account Active</span></label>
+          <label class="checkbox-label" id="teamSendInviteWrap"><input type="checkbox" id="teamUserSendInvite" checked /> <span>Send invitation email (24h password setup link)</span></label>
         </div>
         <div class="modal-actions">
           <button type="button" class="btn-admin-secondary" id="cancelUserModal">Cancel</button>
@@ -382,11 +1154,76 @@
     </div>
   </div>
 
+  <div class="modal-overlay" id="extendAccessModal">
+    <div class="modal-premium modal-sm">
+      <div class="modal-header">
+        <h2>Extend Temporary Access</h2>
+        <button type="button" class="modal-close" id="closeExtendModal"><span class="material-symbols-outlined">close</span></button>
+      </div>
+      <form id="extendAccessForm">
+        <input type="hidden" id="extendUserId" />
+        <p class="form-help" id="extendUserSummary"></p>
+        <div class="form-group">
+          <label for="extendPreset">New Expiration Duration (from now)</label>
+          <select id="extendPreset">
+            <option value="1h">1 Hour</option>
+            <option value="2h">2 Hours</option>
+            <option value="12h">12 Hours</option>
+            <option value="24h" selected>24 Hours</option>
+            <option value="3d">3 Days</option>
+            <option value="7d">7 Days</option>
+            <option value="custom">Custom Future UTC Date &amp; Time</option>
+          </select>
+        </div>
+        <div class="form-group is-hidden" id="extendCustomWrap">
+          <label for="extendCustomAt">Custom Expires At (UTC)</label>
+          <input type="datetime-local" id="extendCustomAt" />
+        </div>
+        <p class="form-help temp-utc-preview" id="extendUtcPreview"></p>
+        <div class="modal-actions">
+          <button type="button" class="btn-admin-secondary" id="cancelExtendModal">Cancel</button>
+          <button type="submit" class="btn-admin-primary">Extend Access</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="maintenancePreviewModal">
+    <div class="modal-premium modal-lg">
+      <div class="modal-header">
+        <h2>Maintenance Page Preview (Unsaved Draft)</h2>
+        <button type="button" class="modal-close" id="closeMaintenancePreviewModal" aria-label="Close preview"><span class="material-symbols-outlined">close</span></button>
+      </div>
+      <div class="modal-body">
+        <div class="maint-preview-toolbar">
+          <div class="maint-preview-viewports" role="group" aria-label="Preview viewport width">
+            <button type="button" class="btn-admin-secondary btn-admin-sm maint-preview-vp-btn active" data-vp="desktop">Desktop</button>
+            <button type="button" class="btn-admin-secondary btn-admin-sm maint-preview-vp-btn" data-vp="mobile-375">Mobile 375px</button>
+            <button type="button" class="btn-admin-secondary btn-admin-sm maint-preview-vp-btn" data-vp="mobile-320">Narrow 320px</button>
+          </div>
+          <div class="admin-row-wrap">
+            <span class="maint-preview-meta" id="maintenancePreviewMeta">Draft preview — not published yet</span>
+            <button type="button" class="btn-admin-secondary btn-admin-sm" id="refreshMaintenancePreviewBtn">
+              <span class="material-symbols-outlined">refresh</span><span>Refresh</span>
+            </button>
+          </div>
+        </div>
+        <div class="maint-preview-stage">
+          <iframe id="maintenancePreviewFrame" class="maint-preview-iframe" title="Maintenance Page Preview" sandbox="allow-scripts"></iframe>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-admin-secondary" id="closeMaintenancePreviewFooterBtn">Close Preview</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast-container" id="toastContainer"></div>
   <script src="/assets/js/api.js"></script>
   <script src="/assets/js/theme.js"></script>
   <script src="/assets/js/admin.js"></script>
   <script src="/assets/js/admin-shell.js"></script>
+  <script src="/assets/js/brand-export.js"></script>
   <script src="/assets/js/admin-settings.js"></script>
 </body>
 </html>

@@ -5,6 +5,11 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { requireRole } = require('../middleware/auth');
 const cmsStore = require('../services/cmsStoreService');
+const {
+  validateUploadedFile,
+  cleanupUploadedFiles,
+  unlinkSilently
+} = require('../services/uploadValidationService');
 
 const router = express.Router();
 
@@ -38,6 +43,22 @@ const ALLOWED_MIME_TYPES = new Set([
   'audio/wave'
 ]);
 
+const ALLOWED_ADMIN_VIDEO_MIME_TYPES = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'video/ogg',
+  'video/x-m4v'
+]);
+
+const VIDEO_EXT_TO_MIME = {
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.ogv': 'video/ogg',
+  '.m4v': 'video/x-m4v'
+};
+
 const MIME_TO_EXT = {
   'image/jpeg': '.jpg',
   'image/png': '.png',
@@ -54,15 +75,30 @@ const MIME_TO_EXT = {
   'audio/mp4': '.mp4',
   'audio/x-m4a': '.m4a',
   'audio/wav': '.wav',
-  'audio/wave': '.wav'
+  'audio/wave': '.wav',
+  'video/mp4': '.mp4',
+  'video/webm': '.webm',
+  'video/quicktime': '.mov',
+  'video/ogg': '.ogv',
+  'video/x-m4v': '.m4v'
 };
 
-function makeUploader(destDir) {
+function resolveMimeForFilter(file, allowVideo) {
+  let cleanMime = String(file?.mimetype || '').split(';')[0].trim().toLowerCase();
+  if (allowVideo && (!cleanMime || cleanMime === 'application/octet-stream')) {
+    const ext = path.extname(file?.originalname || '').toLowerCase();
+    if (VIDEO_EXT_TO_MIME[ext]) cleanMime = VIDEO_EXT_TO_MIME[ext];
+  }
+  return cleanMime;
+}
+
+function makeUploader(destDir, options = {}) {
+  const { allowVideo = false, maxFileSize = 10 * 1024 * 1024 } = options;
   return multer({
     storage: multer.diskStorage({
       destination: (_req, _file, cb) => cb(null, destDir),
       filename: (_req, file, cb) => {
-        const cleanMime = String(file.mimetype || '').split(';')[0].trim().toLowerCase();
+        const cleanMime = resolveMimeForFilter(file, allowVideo);
         const safeExt =
           MIME_TO_EXT[cleanMime] ||
           path.extname(file.originalname || '').toLowerCase().replace(/[^a-z0-9.]/g, '') ||
@@ -70,19 +106,26 @@ function makeUploader(destDir) {
         cb(null, `${Date.now()}_${crypto.randomBytes(6).toString('hex')}${safeExt}`);
       }
     }),
-    limits: { fileSize: 10 * 1024 * 1024 },
+    limits: { fileSize: maxFileSize },
     fileFilter: (_req, file, cb) => {
-      const cleanMime = String(file.mimetype || '').split(';')[0].trim().toLowerCase();
-      if (!ALLOWED_MIME_TYPES.has(cleanMime)) {
-        return cb(new Error('Unsupported file type. Allowed: images, audio voice notes, PDF, DOC, TXT.'));
+      const cleanMime = resolveMimeForFilter(file, allowVideo);
+      const ok = ALLOWED_MIME_TYPES.has(cleanMime) || (allowVideo && ALLOWED_ADMIN_VIDEO_MIME_TYPES.has(cleanMime));
+      if (!ok) {
+        return cb(
+          new Error(
+            allowVideo
+              ? 'Unsupported file type. Allowed: images, video (MP4/WebM/MOV/OGV), audio, PDF, DOC, TXT.'
+              : 'Unsupported file type. Allowed: images, audio voice notes, PDF, DOC, TXT.'
+          )
+        );
       }
       cb(null, true);
     }
   });
 }
 
-const publicUpload = makeUploader(UPLOAD_PUBLIC_DIR);
-const mediaUpload = makeUploader(UPLOAD_MEDIA_DIR);
+const publicUpload = makeUploader(UPLOAD_PUBLIC_DIR, { allowVideo: false, maxFileSize: 10 * 1024 * 1024 });
+const mediaUpload = makeUploader(UPLOAD_MEDIA_DIR, { allowVideo: true, maxFileSize: 50 * 1024 * 1024 });
 
 router.post('/public', (req, res) => {
   publicUpload.single('file')(req, res, (err) => {
@@ -92,16 +135,16 @@ router.post('/public', (req, res) => {
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'No file provided' });
     }
-    if (!req.file.size) {
-      try { fs.unlinkSync(req.file.path); } catch (_) {}
-      return res.status(400).json({ success: false, message: 'Uploaded file is empty' });
+    const check = validateUploadedFile(req.file, { allowVideo: false });
+    if (!check.ok) {
+      return res.status(400).json({ success: false, message: check.message });
     }
     return res.status(200).json({
       success: true,
       url: `/uploads/public/${req.file.filename}`,
       filename: req.file.originalname,
-      mimeType: req.file.mimetype,
-      size: req.file.size
+      mimeType: check.mimeType || req.file.mimetype,
+      size: check.size
     });
   });
 });
@@ -111,19 +154,23 @@ router.post('/resume', requireRole('admin', 'editor'), (req, res) => {
     if (err) return res.status(400).json({ success: false, message: err.message || 'Upload failed' });
     const file = req.file;
     if (!file) return res.status(400).json({ success: false, message: 'No PDF résumé file provided' });
-    if (file.mimetype !== 'application/pdf') {
-      try { fs.unlinkSync(file.path); } catch (_) {}
-      return res.status(400).json({ success: false, message: 'Résumé must be a PDF file (.pdf).' });
+    const check = validateUploadedFile(file, { requireMime: 'application/pdf' });
+    if (!check.ok) {
+      return res.status(400).json({ success: false, message: 'Résumé must be a valid non-empty PDF file (.pdf).' });
     }
     const targetPath = path.join(UPLOADS_BASE_DIR, 'resume.pdf');
-    fs.copyFileSync(file.path, targetPath);
+    try {
+      fs.copyFileSync(file.path, targetPath);
+    } finally {
+      unlinkSilently(file.path);
+    }
     const asset = cmsStore.recordMediaAsset(
       {
         filename: 'resume.pdf',
         originalName: file.originalname || 'resume.pdf',
         url: '/api/v1/public/resume',
         mimeType: 'application/pdf',
-        size: file.size,
+        size: check.size,
         category: 'resume'
       },
       req.user
@@ -138,15 +185,25 @@ router.post('/:category', requireRole('admin', 'editor'), (req, res) => {
     const files = Array.isArray(req.files) ? req.files : req.file ? [req.file] : [];
     if (!files.length) return res.status(400).json({ success: false, message: 'No file provided' });
 
+    const validated = [];
+    for (const f of files) {
+      const check = validateUploadedFile(f, { allowVideo: true });
+      if (!check.ok) {
+        cleanupUploadedFiles(files);
+        return res.status(400).json({ success: false, message: check.message });
+      }
+      validated.push({ file: f, size: check.size, mimeType: check.mimeType || f.mimetype });
+    }
+
     const cat = String(req.params.category || 'general').replace(/[^a-z0-9_-]/gi, '').slice(0, 30) || 'general';
-    const assets = files.map((f) =>
+    const assets = validated.map(({ file: f, size, mimeType }) =>
       cmsStore.recordMediaAsset(
         {
           filename: f.filename,
           originalName: f.originalname,
           url: `/uploads/media/${f.filename}`,
-          mimeType: f.mimetype,
-          size: f.size,
+          mimeType,
+          size,
           category: cat
         },
         req.user
@@ -166,13 +223,17 @@ router.post('/', requireRole('admin', 'editor'), (req, res) => {
   mediaUpload.single('file')(req, res, (err) => {
     if (err) return res.status(400).json({ success: false, message: err.message || 'Upload failed' });
     if (!req.file) return res.status(400).json({ success: false, message: 'No file provided' });
+    const check = validateUploadedFile(req.file, { allowVideo: true });
+    if (!check.ok) {
+      return res.status(400).json({ success: false, message: check.message });
+    }
     const asset = cmsStore.recordMediaAsset(
       {
         filename: req.file.filename,
         originalName: req.file.originalname,
         url: `/uploads/media/${req.file.filename}`,
-        mimeType: req.file.mimetype,
-        size: req.file.size,
+        mimeType: check.mimeType || req.file.mimetype,
+        size: check.size,
         category: 'general'
       },
       req.user

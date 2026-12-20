@@ -309,7 +309,10 @@
     onlineCountText: document.getElementById('onlineCountText'),
     onlineCountDeskText: document.getElementById('onlineCountDeskText'),
     onlineCount: document.getElementById('onlineCount'),
-    onlineCountDesk: document.getElementById('onlineCountDesk')
+    onlineCountDesk: document.getElementById('onlineCountDesk'),
+    socketStatusBadge: document.getElementById('socketStatusBadge'),
+    socketStatusDot: document.getElementById('socketStatusDot'),
+    socketStatusText: document.getElementById('socketStatusText')
   };
 
   if (DOM.chatMessageInput && DOM.chatMessageInput.tagName === 'INPUT') {
@@ -1222,8 +1225,30 @@
     if (DOM.chatSendForm) DOM.chatSendForm.style.display = 'flex';
   }
 
+  function setSocketStatusBadge(stateLabel, tone) {
+    if (DOM.socketStatusText) DOM.socketStatusText.textContent = stateLabel;
+    if (DOM.socketStatusDot) {
+      DOM.socketStatusDot.style.background =
+        tone === 'ok' ? '#10b981' : tone === 'warn' ? '#f59e0b' : '#ef4444';
+    }
+    if (DOM.socketStatusBadge) {
+      DOM.socketStatusBadge.style.display = 'inline-flex';
+    }
+  }
+
   function connectSocket() {
-    if (typeof io === 'undefined') return;
+    if (typeof io === 'undefined') {
+      setSocketStatusBadge('HTTP Mode', 'warn');
+      return;
+    }
+    if (socket) {
+      try {
+        socket.removeAllListeners();
+        socket.disconnect();
+      } catch (_) {}
+      socket = null;
+    }
+
     var socketUrl = (window.API_CONFIG && window.API_CONFIG.SOCKET_URL)
       ? window.API_CONFIG.SOCKET_URL.replace(/\/$/, '')
       : (((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && window.location.port === '5500')
@@ -1236,12 +1261,15 @@
       isNetlifyProxy = parsedSocketUrl.origin === window.location.origin && /(?:^|\.)netlify\.app$/i.test(parsedSocketUrl.hostname);
     } catch (_) {}
 
+    var hasConnectedOnce = false;
+    setSocketStatusBadge('Connecting…', 'warn');
+
     socket = io(socketUrl, {
       withCredentials: true,
       transports: isNetlifyProxy ? ['polling'] : ['polling', 'websocket'],
       upgrade: !isNetlifyProxy,
       reconnection: true,
-      reconnectionAttempts: 8,
+      reconnectionAttempts: 10,
       reconnectionDelay: 1500,
       reconnectionDelayMax: 10000
     });
@@ -1250,11 +1278,36 @@
         try {
           socket.io.opts.transports = ['polling'];
           socket.io.opts.upgrade = false;
+          setSocketStatusBadge('Polling Fallback', 'warn');
         } catch (_) {}
+      } else {
+        setSocketStatusBadge('Reconnecting…', 'warn');
       }
     });
+    socket.on('disconnect', function () {
+      setSocketStatusBadge(navigator.onLine ? 'Reconnecting…' : 'Offline', 'err');
+    });
+    socket.on('admin-session-expired', function (payload) {
+      try {
+        if (socket.io && socket.io.opts) socket.io.opts.reconnection = false;
+      } catch (_) {}
+      setSocketStatusBadge('Expired', 'err');
+      var reason = (payload && payload.reason) ? String(payload.reason) : 'expired';
+      var msg = (payload && payload.message) ? String(payload.message) : 'Your workspace access has expired or been revoked.';
+      if (window.Admin && typeof window.Admin.showToast === 'function') {
+        window.Admin.showToast(msg, 'error');
+      }
+      setTimeout(function () {
+        window.location.replace('/pages/admin/login?reason=' + encodeURIComponent(reason));
+      }, 900);
+    });
     socket.on('connect', function () {
+      setSocketStatusBadge('Live', 'ok');
       socket.emit('user-join', { role: 'admin' });
+      if (hasConnectedOnce) {
+        loadConversations().catch(function () {});
+      }
+      hasConnectedOnce = true;
     });
 
     socket.on('admin-notification', function (data) {
@@ -2056,12 +2109,12 @@
               ? 'Create your admin credentials to protect inbox threads, knowledge controls, and settings.'
               : 'Sign in with your admin email and password to access inbox threads and controls.') +
           '</p>' +
-          (needsBootstrap ? '<input type="text" class="console-input" id="inlineAuthName" placeholder="Name" value="Ganiyu Usman" />' : '') +
-          '<input type="email" class="console-input" id="inlineAuthEmail" placeholder="ganiyuusman43@gmail.com" value="ganiyuusman43@gmail.com" required />' +
+          (needsBootstrap ? '<input type="text" class="console-input" id="inlineAuthName" placeholder="Full Name" autocomplete="name" />' : '') +
+          '<input type="email" class="console-input" id="inlineAuthEmail" placeholder="Enter your email address" autocomplete="email" required />' +
           '<input type="password" class="console-input" id="inlineAuthPass" placeholder="' + (needsBootstrap ? 'Create password (min 8 chars)' : 'Enter password') + '" required />' +
           '<div id="inlineAuthErr" class="is-hidden" style="color:#ef4444;font-size:0.8rem;"></div>' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">' +
-            '<a href="/pages/admin/login.html" style="font-size:0.8rem;color:var(--admin-accent,#FF6B00);">Full login page →</a>' +
+            '<a href="/pages/admin/login?returnTo=/admin/messages.html" style="font-size:0.8rem;color:var(--admin-accent,#FF6B00);">Full login page →</a>' +
             '<button type="submit" class="admin-action-chip" id="inlineAuthSubmit">' + (needsBootstrap ? 'Create Admin' : 'Sign In') + '</button>' +
           '</div>' +
         '</form>' +
@@ -2080,7 +2133,11 @@
         method: 'POST',
         body: { email: email, password: password, name: nameEl ? nameEl.value.trim() : undefined }
       });
-      if (res && res.success) {
+      if (res && res.success && (res.requiresTwoFactor || res.requiresTwoFactorSetup)) {
+        window.location.href = '/pages/admin/login?returnTo=' + encodeURIComponent('/admin/messages.html');
+        return;
+      }
+      if (res && res.success && res.authenticated) {
         currentUserRole = String(res.user?.role || 'admin').toLowerCase();
         if (window.AdminShell && typeof window.AdminShell.applyRbacHints === 'function') {
           window.AdminShell.applyRbacHints(res.user || currentUserMe());

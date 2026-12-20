@@ -3,21 +3,84 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Newsletter · GEEOOH Admin</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <title>Newsletter &amp; Campaigns · GEEOOH Admin</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/images/geeooh-symbol.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;90&family=Sora:wght@600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
   <script>
     (function () {
-      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme');
+      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme') || localStorage.getItem('portfolio_server_theme');
       if (theme !== 'dark' && theme !== 'light') {
         theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
       }
-      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || 'orange';
+      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || localStorage.getItem('portfolio_server_accent') || 'orange';
+      accent = String(accent).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '') || 'orange';
       if (accent === 'green') accent = 'emerald';
-      document.documentElement.setAttribute('data-theme', theme);
-      document.documentElement.setAttribute('data-accent', accent);
-      document.documentElement.classList.remove('dark-theme', 'light-theme');
-      document.documentElement.classList.add(theme + '-theme', 'accent-' + accent);
+      var root = document.documentElement;
+      root.setAttribute('data-theme', theme);
+      root.setAttribute('data-accent', accent);
+      root.style.colorScheme = theme;
+      root.classList.remove('dark-theme', 'light-theme');
+      root.classList.add(theme + '-theme', 'accent-' + accent);
+
+      var cachedThemes = [];
+      try {
+        var rawCache = localStorage.getItem('portfolio_themes_cache_v1');
+        if (rawCache) {
+          var parsed = JSON.parse(rawCache);
+          if (Array.isArray(parsed)) cachedThemes = parsed;
+        }
+      } catch (_) {}
+      try {
+        var rawSnap = localStorage.getItem('portfolio_active_theme_snapshot_v1');
+        if (rawSnap) {
+          var snap = JSON.parse(rawSnap);
+          if (snap && snap.slug && snap.tokens) {
+            var sSlug = String(snap.slug).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '');
+            if (!cachedThemes.some(function(x) { return x && String(x.slug || '').toLowerCase().trim() === sSlug; })) cachedThemes.push(snap);
+          }
+        }
+      } catch (_) {}
+
+      for (var j = 0; j < cachedThemes.length; j++) {
+        var t = cachedThemes[j];
+        if (!t || String(t.slug || '').toLowerCase().trim() !== accent || !t.tokens) continue;
+        var p = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.primary || '').trim()) ? String(t.tokens.primary).trim().toUpperCase() : '';
+        if (p) {
+          var sec = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.secondary || '').trim()) ? String(t.tokens.secondary).trim().toUpperCase() : p;
+          var hov = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.hover || '').trim()) ? String(t.tokens.hover).trim().toUpperCase() : p;
+          var n = parseInt(p.slice(1), 16);
+          var rgb = ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255);
+          var css = 'html[data-accent="' + accent + '"], body.accent-' + accent + ' { --accent-primary:' + p + ';--accent-secondary:' + sec + ';--accent-hover:' + hov + ';--accent-soft:rgba(' + rgb + ',0.14);--accent-border:rgba(' + rgb + ',0.34);--gradient-primary:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%);--shadow-glow:0 0 25px rgba(' + rgb + ',0.32);--admin-accent:' + p + ';--admin-accent-hover:' + hov + ';--admin-accent-light:' + sec + ';--admin-accent-soft:rgba(' + rgb + ',0.14);--admin-accent-glow:rgba(' + rgb + ',0.32);--chat-accent:' + p + ';--chat-accent-gradient:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%); }';
+          var dBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkBg || '').trim()) ? String(t.tokens.darkBg).trim().toUpperCase() : '';
+          var dSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkSurface || '').trim()) ? String(t.tokens.darkSurface).trim().toUpperCase() : '';
+          if (dBg || dSf) css += '\nhtml[data-theme="dark"][data-accent="' + accent + '"], body.dark-theme.accent-' + accent + ' {' + (dBg ? '--bg-primary:' + dBg + ';--admin-bg:' + dBg + ';' : '') + (dSf ? '--bg-secondary:' + dSf + ';--bg-card:' + dSf + ';--admin-card:' + dSf + ';--admin-surface:' + dSf + ';' : '') + '}';
+          var lBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightBg || '').trim()) ? String(t.tokens.lightBg).trim().toUpperCase() : '';
+          var lSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightSurface || '').trim()) ? String(t.tokens.lightSurface).trim().toUpperCase() : '';
+          if (lBg || lSf) css += '\nhtml[data-theme="light"][data-accent="' + accent + '"], body.light-theme.accent-' + accent + ' {' + (lBg ? '--bg-primary:' + lBg + ';--admin-bg:' + lBg + ';' : '') + (lSf ? '--bg-secondary:' + lSf + ';--bg-card:' + lSf + ';--admin-card:' + lSf + ';--admin-surface:' + lSf + ';' : '') + '}';
+          var st = document.createElement('style');
+          st.id = 'geeoohDynamicThemeCss';
+          st.textContent = css;
+          (document.head || root).appendChild(st);
+        }
+        break;
+      }
+
+      function syncBodyClass() {
+        if (!document.body) return false;
+        document.body.classList.remove('dark-theme', 'light-theme');
+        document.body.classList.add(theme + '-theme', 'accent-' + accent);
+        return true;
+      }
+      if (!syncBodyClass() && typeof MutationObserver !== 'undefined') {
+        var obs = new MutationObserver(function() {
+          if (syncBodyClass()) obs.disconnect();
+        });
+        obs.observe(root, { childList: true });
+      }
     })();
   </script>
   <link rel="stylesheet" href="/assets/css/theme.css" />
@@ -28,7 +91,7 @@
   <button class="menu-overlay-admin" id="menuOverlay" aria-hidden="true"></button>
 
   <aside class="admin-sidebar" id="sidebar">
-    <div class="sidebar-header"><a href="./dashboard.html" class="sidebar-logo-link"><span class="logo-icon">G</span><div class="logo-text-group"><span class="logo-text">GEEOOH</span><span class="logo-subtext">Admin</span></div></a></div>
+    <div class="sidebar-header"><a href="/pages/admin/dashboard" class="sidebar-logo-link"><span class="logo-icon geeooh-symbol" aria-hidden="true"></span><span class="logo-text">GEEOOH</span></a></div>
     <nav class="sidebar-nav"></nav>
     <div class="sidebar-footer">
       <div class="user-info"><div class="user-avatar" id="userAvatar">G</div><div class="user-details"><div class="user-name" id="userName">Ganiyu Usman</div><div class="user-role" id="userRole">Admin</div></div></div>
@@ -39,11 +102,11 @@
   <main class="admin-main">
     <header class="admin-topbar">
       <div class="topbar-greeting">
-        <h1 class="greeting-title">Newsletter Subscribers</h1>
-        <p class="greeting-subtitle">Track verified opt-ins from Stay-in-the-Loop signup forms (isolated from private contact threads).</p>
+        <h1 class="greeting-title">Newsletter &amp; Stay in the Loop</h1>
+        <p class="greeting-subtitle">Manage Stay-in-the-Loop subscribers, compose branded campaigns, and configure your own optional admin subscription.</p>
       </div>
       <div class="top-bar-actions">
-        <button class="theme-toggle-admin" id="themeToggleDesk"><span class="material-symbols-outlined light-icon">light_mode</span><span class="material-symbols-outlined dark-icon">dark_mode</span></button>
+        <button class="theme-toggle-admin" id="themeToggleDesk" title="Toggle Theme"><span class="material-symbols-outlined light-icon">light_mode</span><span class="material-symbols-outlined dark-icon">dark_mode</span></button>
         <button type="button" class="btn-admin-secondary" id="exportCsvBtn" data-requires-role="editor"><span class="material-symbols-outlined">download</span><span>Export CSV</span></button>
         <button type="button" class="btn-admin-secondary" id="exportJsonBtn" data-requires-role="editor"><span class="material-symbols-outlined">data_object</span><span>Export JSON</span></button>
       </div>
@@ -53,36 +116,209 @@
       <div class="stat-card-premium"><div class="stat-label">Total Subscribers</div><div class="stat-value" id="nlTotal">0</div></div>
       <div class="stat-card-premium"><div class="stat-label">Active Opt-ins</div><div class="stat-value nl-active-val" id="nlActive">0</div></div>
       <div class="stat-card-premium"><div class="stat-label">Unsubscribed</div><div class="stat-value nl-muted-val" id="nlUnsubscribed">0</div></div>
+      <div class="stat-card-premium"><div class="stat-label">Campaigns</div><div class="stat-value" id="nlCampaignCount">0</div></div>
     </div>
 
-    <div class="filters-bar table-toolbar">
-      <div class="search-wrapper">
-        <span class="material-symbols-outlined search-icon">search</span>
-        <input type="search" id="nlSearch" class="search-input" placeholder="Search email, name, or source..." />
+    <div class="admin-tabs-bar" id="newsletterTabs" role="tablist">
+      <button type="button" class="admin-tab-btn active" data-tab="subscribers" role="tab" aria-selected="true">Subscribers</button>
+      <button type="button" class="admin-tab-btn" data-tab="campaigns" role="tab" aria-selected="false">Campaigns &amp; Composer</button>
+      <button type="button" class="admin-tab-btn" data-tab="my-subscription" role="tab" aria-selected="false">Your Subscription</button>
+    </div>
+
+    <!-- PANEL 1: SUBSCRIBERS -->
+    <section class="settings-panel" data-panel="subscribers" id="nlSubscribersPanel">
+      <div class="filters-bar table-toolbar">
+        <div class="search-wrapper">
+          <span class="material-symbols-outlined search-icon">search</span>
+          <input type="search" id="nlSearch" class="search-input" placeholder="Search email, name, or source..." />
+        </div>
+        <select id="nlStatusFilter" class="filter-select" aria-label="Filter subscriber status">
+          <option value="all">All Statuses</option>
+          <option value="active">Active</option>
+          <option value="unsubscribed">Unsubscribed</option>
+          <option value="pending">Pending</option>
+        </select>
       </div>
-      <select id="nlStatusFilter" class="filter-select">
-        <option value="all">All Statuses</option>
-        <option value="active">Active</option>
-        <option value="unsubscribed">Unsubscribed</option>
-      </select>
-    </div>
 
-    <div class="data-table-wrapper">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>Subscriber</th>
-            <th>Source</th>
-            <th>Status</th>
-            <th>Subscribed</th>
-            <th class="text-right-col">Actions</th>
-          </tr>
-        </thead>
-        <tbody id="nlTableBody">
-          <tr><td colspan="5" class="activity-empty">Loading newsletter subscribers...</td></tr>
-        </tbody>
-      </table>
-    </div>
+      <div class="data-table-wrapper">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Subscriber</th>
+              <th>Source</th>
+              <th>Status</th>
+              <th>Subscribed</th>
+              <th class="text-right-col">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="nlTableBody">
+            <tr><td colspan="5" class="activity-empty">Loading newsletter subscribers...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- PANEL 2: CAMPAIGNS & BRANDED COMPOSER -->
+    <section class="settings-panel is-hidden" data-panel="campaigns" id="nlCampaignsPanel">
+      <div class="nl-workspace-grid">
+        <div class="nl-campaign-card">
+          <div class="settings-section-header has-action" style="margin-bottom:14px;">
+            <div>
+              <h2 style="margin:0;font-size:1.05rem;">Campaign Composer</h2>
+              <p class="admin-helper-muted" style="margin:4px 0 0;">Structured, HTML-free campaign editor using your GEEOOH Email Branding design.</p>
+            </div>
+            <button type="button" class="btn-admin-secondary btn-admin-sm" id="nlNewDraftBtn" data-requires-role="editor">
+              <span class="material-symbols-outlined">add</span><span>New Draft</span>
+            </button>
+          </div>
+
+          <form id="nlCampaignForm">
+            <input type="hidden" id="nlCampId" />
+            <div class="settings-grid">
+              <div class="form-group full">
+                <label for="nlCampSubject">Subject Line *</label>
+                <input type="text" id="nlCampSubject" maxlength="160" placeholder="What we shipped this month at GEEOOH" required />
+              </div>
+              <div class="form-group">
+                <label for="nlCampEyebrow">Header Eyebrow</label>
+                <input type="text" id="nlCampEyebrow" maxlength="60" value="STAY IN THE LOOP" placeholder="STAY IN THE LOOP" />
+              </div>
+              <div class="form-group">
+                <label for="nlCampPreviewText">Inbox Preview Text</label>
+                <input type="text" id="nlCampPreviewText" maxlength="180" placeholder="New engineering notes, releases, and studio updates." />
+              </div>
+              <div class="form-group full">
+                <label for="nlCampHeading">Email Headline *</label>
+                <input type="text" id="nlCampHeading" maxlength="180" placeholder="Engineering Notes &amp; Recent Releases" required />
+              </div>
+              <div class="form-group full">
+                <label for="nlCampIntro">Opening Intro</label>
+                <textarea id="nlCampIntro" rows="2" maxlength="1000" placeholder="A concise introduction shown beneath the headline."></textarea>
+              </div>
+              <div class="form-group full">
+                <label for="nlCampBody">Main Message Body (separate paragraphs with a blank line)</label>
+                <textarea id="nlCampBody" rows="6" maxlength="12000" placeholder="Write your newsletter update in plain paragraphs—links and 1-click unsubscribe footers are added automatically."></textarea>
+              </div>
+              <div class="form-group">
+                <label for="nlCampCtaLabel">Call-to-Action Button Label</label>
+                <input type="text" id="nlCampCtaLabel" maxlength="60" placeholder="Read Latest Notes" />
+              </div>
+              <div class="form-group">
+                <label for="nlCampCtaUrl">Call-to-Action URL</label>
+                <input type="url" id="nlCampCtaUrl" maxlength="500" placeholder="https://geeooh.dev/blog" />
+              </div>
+              <div class="form-group full">
+                <label for="nlCampFooterNote">Optional Footer Note</label>
+                <input type="text" id="nlCampFooterNote" maxlength="240" placeholder="You're receiving this because you opted into Stay in the Loop." />
+              </div>
+            </div>
+
+            <div class="admin-row-wrap" style="margin-top:12px;">
+              <button type="submit" class="btn-admin-secondary" id="nlSaveDraftBtn" data-requires-role="editor">
+                <span class="material-symbols-outlined">save</span><span>Save Draft</span>
+              </button>
+              <button type="button" class="btn-admin-primary" id="nlBroadcastBtn" data-requires-role="admin">
+                <span class="material-symbols-outlined">campaign</span><span>Send Campaign</span>
+              </button>
+            </div>
+          </form>
+
+          <hr style="border:none;border-top:1px solid var(--admin-border);margin:18px 0;" />
+
+          <div class="email-test-bar">
+            <div class="form-group" style="flex:1;min-width:200px;margin:0;">
+              <label for="nlTestRecipient">Send Test Email (Subscribers Untouched)</label>
+              <input type="email" id="nlTestRecipient" placeholder="you@example.com" />
+            </div>
+            <button type="button" class="btn-admin-secondary" id="nlSendTestCampaignBtn" data-requires-role="editor">
+              <span class="material-symbols-outlined">send</span><span>Send Test</span>
+            </button>
+          </div>
+          <div id="nlTestResultBanner" class="admin-banner-alert is-hidden" role="status" aria-live="polite"></div>
+
+          <div style="margin-top:18px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <h3 style="margin:0;font-size:0.95rem;">Saved Drafts &amp; Broadcast History</h3>
+              <button type="button" class="btn-admin-secondary btn-admin-sm" id="nlRefreshCampaignsBtn">
+                <span class="material-symbols-outlined">refresh</span><span>Refresh</span>
+              </button>
+            </div>
+            <div id="nlCampaignList" class="nl-campaign-list">
+              <div class="activity-empty">No newsletter campaigns created yet.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="nl-campaign-card">
+          <div class="maint-preview-toolbar" style="margin-bottom:12px;">
+            <div>
+              <strong style="font-size:0.95rem;">Live Branded Email Preview</strong>
+              <div class="maint-preview-meta">Includes 1-click unsubscribe footer preview</div>
+            </div>
+            <div class="admin-row-wrap">
+              <div class="maint-preview-viewports" role="group" aria-label="Campaign preview width">
+                <button type="button" class="btn-admin-secondary btn-admin-sm nl-preview-vp-btn active" data-vp="desktop">Desktop</button>
+                <button type="button" class="btn-admin-secondary btn-admin-sm nl-preview-vp-btn" data-vp="mobile-375">Mobile 375px</button>
+              </div>
+              <button type="button" class="btn-admin-secondary btn-admin-sm" id="nlRefreshPreviewBtn">
+                <span class="material-symbols-outlined">refresh</span><span>Refresh</span>
+              </button>
+            </div>
+          </div>
+          <div class="maint-preview-stage">
+            <iframe id="nlCampaignPreviewFrame" class="nl-preview-frame" title="Newsletter Campaign Preview" sandbox=""></iframe>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PANEL 3: ADMIN OPTIONAL SELF-SUBSCRIPTION -->
+    <section class="settings-panel is-hidden" data-panel="my-subscription" id="nlSelfSubPanel">
+      <div class="nl-self-sub-card">
+        <div class="settings-section-header" style="margin-bottom:0;">
+          <span class="material-symbols-outlined settings-section-icon">mark_email_read</span>
+          <div>
+            <h2>Stay in the Loop — Your Admin Subscription</h2>
+            <p>Team members and owners are never subscribed automatically. Explicitly opt in below if you want to receive published Stay-in-the-Loop dispatches.</p>
+          </div>
+        </div>
+
+        <div class="nl-self-status-row">
+          <div>
+            <div class="table-title" id="nlSelfIdentity">-</div>
+            <div class="table-subtitle" id="nlSelfStatusDetail">Checking current subscription status…</div>
+          </div>
+          <span class="admin-badge-warn" id="nlSelfStatusBadge">Checking…</span>
+        </div>
+
+        <div class="settings-grid">
+          <div class="form-group">
+            <label for="nlSelfName">Subscriber Name</label>
+            <input type="text" id="nlSelfName" maxlength="100" />
+          </div>
+          <div class="form-group">
+            <label for="nlSelfEmail">Account Email</label>
+            <input type="email" id="nlSelfEmail" readonly />
+          </div>
+        </div>
+
+        <label class="checkbox-label" id="nlSelfConsentWrap">
+          <input type="checkbox" id="nlSelfConsentCheckbox" />
+          <span>I explicitly opt in to receive GEEOOH Stay-in-the-Loop newsletter campaigns at my email address.</span>
+        </label>
+
+        <div id="nlSelfFeedback" class="admin-banner-alert is-hidden" role="status" aria-live="polite"></div>
+
+        <div class="admin-row-wrap">
+          <button type="button" class="btn-admin-primary" id="nlSelfSubscribeBtn">
+            <span class="material-symbols-outlined">notifications_active</span><span>Subscribe Me</span>
+          </button>
+          <button type="button" class="btn-admin-secondary is-hidden" id="nlSelfUnsubscribeBtn">
+            <span class="material-symbols-outlined">unsubscribe</span><span>Unsubscribe Me</span>
+          </button>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div class="toast-container" id="toastContainer"></div>

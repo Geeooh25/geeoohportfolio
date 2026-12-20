@@ -4,20 +4,83 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Testimonials · GEEOOH Admin</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="/assets/images/geeooh-symbol.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Sora:wght@600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
   <script>
     (function () {
-      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme');
+      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme') || localStorage.getItem('portfolio_server_theme');
       if (theme !== 'dark' && theme !== 'light') {
         theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
       }
-      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || 'orange';
+      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || localStorage.getItem('portfolio_server_accent') || 'orange';
+      accent = String(accent).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '') || 'orange';
       if (accent === 'green') accent = 'emerald';
-      document.documentElement.setAttribute('data-theme', theme);
-      document.documentElement.setAttribute('data-accent', accent);
-      document.documentElement.classList.remove('dark-theme', 'light-theme');
-      document.documentElement.classList.add(theme + '-theme', 'accent-' + accent);
+      var root = document.documentElement;
+      root.setAttribute('data-theme', theme);
+      root.setAttribute('data-accent', accent);
+      root.style.colorScheme = theme;
+      root.classList.remove('dark-theme', 'light-theme');
+      root.classList.add(theme + '-theme', 'accent-' + accent);
+
+      var cachedThemes = [];
+      try {
+        var rawCache = localStorage.getItem('portfolio_themes_cache_v1');
+        if (rawCache) {
+          var parsed = JSON.parse(rawCache);
+          if (Array.isArray(parsed)) cachedThemes = parsed;
+        }
+      } catch (_) {}
+      try {
+        var rawSnap = localStorage.getItem('portfolio_active_theme_snapshot_v1');
+        if (rawSnap) {
+          var snap = JSON.parse(rawSnap);
+          if (snap && snap.slug && snap.tokens) {
+            var sSlug = String(snap.slug).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '');
+            if (!cachedThemes.some(function(x) { return x && String(x.slug || '').toLowerCase().trim() === sSlug; })) cachedThemes.push(snap);
+          }
+        }
+      } catch (_) {}
+
+      for (var j = 0; j < cachedThemes.length; j++) {
+        var t = cachedThemes[j];
+        if (!t || String(t.slug || '').toLowerCase().trim() !== accent || !t.tokens) continue;
+        var p = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.primary || '').trim()) ? String(t.tokens.primary).trim().toUpperCase() : '';
+        if (p) {
+          var sec = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.secondary || '').trim()) ? String(t.tokens.secondary).trim().toUpperCase() : p;
+          var hov = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.hover || '').trim()) ? String(t.tokens.hover).trim().toUpperCase() : p;
+          var n = parseInt(p.slice(1), 16);
+          var rgb = ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255);
+          var css = 'html[data-accent="' + accent + '"], body.accent-' + accent + ' { --accent-primary:' + p + ';--accent-secondary:' + sec + ';--accent-hover:' + hov + ';--accent-soft:rgba(' + rgb + ',0.14);--accent-border:rgba(' + rgb + ',0.34);--gradient-primary:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%);--shadow-glow:0 0 25px rgba(' + rgb + ',0.32);--admin-accent:' + p + ';--admin-accent-hover:' + hov + ';--admin-accent-light:' + sec + ';--admin-accent-soft:rgba(' + rgb + ',0.14);--admin-accent-glow:rgba(' + rgb + ',0.32);--chat-accent:' + p + ';--chat-accent-gradient:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%); }';
+          var dBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkBg || '').trim()) ? String(t.tokens.darkBg).trim().toUpperCase() : '';
+          var dSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkSurface || '').trim()) ? String(t.tokens.darkSurface).trim().toUpperCase() : '';
+          if (dBg || dSf) css += '\nhtml[data-theme="dark"][data-accent="' + accent + '"], body.dark-theme.accent-' + accent + ' {' + (dBg ? '--bg-primary:' + dBg + ';--admin-bg:' + dBg + ';' : '') + (dSf ? '--bg-secondary:' + dSf + ';--bg-card:' + dSf + ';--admin-card:' + dSf + ';--admin-surface:' + dSf + ';' : '') + '}';
+          var lBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightBg || '').trim()) ? String(t.tokens.lightBg).trim().toUpperCase() : '';
+          var lSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightSurface || '').trim()) ? String(t.tokens.lightSurface).trim().toUpperCase() : '';
+          if (lBg || lSf) css += '\nhtml[data-theme="light"][data-accent="' + accent + '"], body.light-theme.accent-' + accent + ' {' + (lBg ? '--bg-primary:' + lBg + ';--admin-bg:' + lBg + ';' : '') + (lSf ? '--bg-secondary:' + lSf + ';--bg-card:' + lSf + ';--admin-card:' + lSf + ';--admin-surface:' + lSf + ';' : '') + '}';
+          var st = document.createElement('style');
+          st.id = 'geeoohDynamicThemeCss';
+          st.textContent = css;
+          (document.head || root).appendChild(st);
+        }
+        break;
+      }
+
+      function syncBodyClass() {
+        if (!document.body) return false;
+        document.body.classList.remove('dark-theme', 'light-theme');
+        document.body.classList.add(theme + '-theme', 'accent-' + accent);
+        return true;
+      }
+      if (!syncBodyClass() && typeof MutationObserver !== 'undefined') {
+        var obs = new MutationObserver(function() {
+          if (syncBodyClass()) obs.disconnect();
+        });
+        obs.observe(root, { childList: true });
+      }
     })();
   </script>
   <link rel="stylesheet" href="/assets/css/theme.css" />
@@ -28,7 +91,7 @@
   <button class="menu-overlay-admin" id="menuOverlay" aria-hidden="true"></button>
 
   <aside class="admin-sidebar" id="sidebar">
-    <div class="sidebar-header"><a href="./dashboard.html" class="sidebar-logo-link"><span class="logo-icon">G</span><div class="logo-text-group"><span class="logo-text">GEEOOH</span><span class="logo-subtext">Admin</span></div></a></div>
+    <div class="sidebar-header"><a href="/pages/admin/dashboard" class="sidebar-logo-link"><span class="logo-icon geeooh-symbol" aria-hidden="true"></span><span class="logo-text">GEEOOH</span></a></div>
     <nav class="sidebar-nav"></nav>
     <div class="sidebar-footer">
       <div class="user-info"><div class="user-avatar" id="userAvatar">G</div><div class="user-details"><div class="user-name" id="userName">Ganiyu Usman</div><div class="user-role" id="userRole">Admin</div></div></div>
@@ -61,42 +124,46 @@
   </main>
 
   <div class="modal-overlay" id="testModal">
-    <div class="modal-premium">
+    <div class="modal-premium" role="dialog" aria-modal="true" aria-labelledby="testModalTitle">
       <div class="modal-header">
         <h2 id="testModalTitle">Add Testimonial</h2>
-        <button type="button" class="modal-close" id="closeTestModal"><span class="material-symbols-outlined">close</span></button>
+        <button type="button" class="modal-close" id="closeTestModal" aria-label="Close modal"><span class="material-symbols-outlined">close</span></button>
       </div>
       <form id="testForm">
         <input type="hidden" id="testId" />
         <div class="form-row-split">
-          <div class="form-group"><label>Author Name *</label><input type="text" id="testName" required placeholder="e.g. Sarah Chen" /></div>
-          <div class="form-group"><label>Role *</label><input type="text" id="testRole" required placeholder="e.g. Head of Product" /></div>
+          <div class="form-group"><label for="testName">Author Name *</label><input type="text" id="testName" required placeholder="e.g. Sarah Chen" /></div>
+          <div class="form-group"><label for="testRole">Role *</label><input type="text" id="testRole" required placeholder="e.g. Head of Product" /></div>
         </div>
         <div class="form-row-split">
-          <div class="form-group"><label>Company</label><input type="text" id="testCompany" placeholder="Company or organization" /></div>
+          <div class="form-group"><label for="testCompany">Company</label><input type="text" id="testCompany" placeholder="Company or organization" /></div>
           <div class="form-group">
-            <label>Rating (1-5)</label>
-            <select id="testRating">
-              <option value="5">5 Stars</option>
-              <option value="4">4 Stars</option>
-              <option value="3">3 Stars</option>
-              <option value="2">2 Stars</option>
-              <option value="1">1 Star</option>
-            </select>
+            <label id="testRatingLabel">Rating (1–5 Stars)</label>
+            <div class="star-rating-picker" id="testRatingPicker" role="radiogroup" aria-labelledby="testRatingLabel">
+              <div class="star-rating-stars" id="testRatingStars">
+                <button type="button" class="star-rate-btn" role="radio" data-value="1" aria-label="1 star" aria-checked="false"><span class="material-symbols-outlined">star</span></button>
+                <button type="button" class="star-rate-btn" role="radio" data-value="2" aria-label="2 stars" aria-checked="false"><span class="material-symbols-outlined">star</span></button>
+                <button type="button" class="star-rate-btn" role="radio" data-value="3" aria-label="3 stars" aria-checked="false"><span class="material-symbols-outlined">star</span></button>
+                <button type="button" class="star-rate-btn" role="radio" data-value="4" aria-label="4 stars" aria-checked="false"><span class="material-symbols-outlined">star</span></button>
+                <button type="button" class="star-rate-btn" role="radio" data-value="5" aria-label="5 stars" aria-checked="true"><span class="material-symbols-outlined">star</span></button>
+              </div>
+              <span class="star-rating-readout" id="testRatingText">5 / 5 Stars</span>
+            </div>
+            <input type="hidden" id="testRating" value="5" />
           </div>
         </div>
-        <div class="form-group"><label>Quote *</label><textarea id="testQuote" rows="4" required placeholder="Client feedback quote..."></textarea></div>
-        <div class="form-group"><label>Impact Metrics (optional, one per line as Value | Label)</label><textarea id="testMetrics" rows="2" placeholder="+42% | Conversion&#10;3 wks | Ahead of schedule"></textarea></div>
+        <div class="form-group"><label for="testQuote">Quote *</label><textarea id="testQuote" rows="4" required placeholder="Client feedback quote..."></textarea></div>
+        <div class="form-group"><label for="testMetrics">Impact Metrics (optional, one per line as Value | Label)</label><textarea id="testMetrics" rows="2" placeholder="+42% | Conversion&#10;3 wks | Ahead of schedule"></textarea></div>
         <div class="form-row-split">
           <div class="form-group">
-            <label>Visibility Status</label>
+            <label for="testStatus">Visibility Status</label>
             <select id="testStatus">
               <option value="approved">Approved (Public)</option>
               <option value="pending">Pending Review</option>
               <option value="hidden">Hidden</option>
             </select>
           </div>
-          <div class="form-group"><label>Display Order</label><input type="number" id="testOrder" value="0" min="0" /></div>
+          <div class="form-group"><label for="testOrder">Display Order</label><input type="number" id="testOrder" value="0" min="0" /></div>
         </div>
         <div>
           <label class="checkbox-label"><input type="checkbox" id="testFeatured" /> <span>Feature in primary highlight slot</span></label>

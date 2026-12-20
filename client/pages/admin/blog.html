@@ -3,25 +3,89 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Blog · GEEOOH Admin</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <title>Blog Studio · GEEOOH Admin</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/images/geeooh-symbol.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&family=Sora:wght@600;700&family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
   <script>
     (function () {
-      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme');
+      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme') || localStorage.getItem('portfolio_server_theme');
       if (theme !== 'dark' && theme !== 'light') {
         theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
       }
-      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || 'orange';
+      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || localStorage.getItem('portfolio_server_accent') || 'orange';
+      accent = String(accent).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '') || 'orange';
       if (accent === 'green') accent = 'emerald';
-      document.documentElement.setAttribute('data-theme', theme);
-      document.documentElement.setAttribute('data-accent', accent);
-      document.documentElement.classList.remove('dark-theme', 'light-theme');
-      document.documentElement.classList.add(theme + '-theme', 'accent-' + accent);
+      var root = document.documentElement;
+      root.setAttribute('data-theme', theme);
+      root.setAttribute('data-accent', accent);
+      root.style.colorScheme = theme;
+      root.classList.remove('dark-theme', 'light-theme');
+      root.classList.add(theme + '-theme', 'accent-' + accent);
+
+      var cachedThemes = [];
+      try {
+        var rawCache = localStorage.getItem('portfolio_themes_cache_v1');
+        if (rawCache) {
+          var parsed = JSON.parse(rawCache);
+          if (Array.isArray(parsed)) cachedThemes = parsed;
+        }
+      } catch (_) {}
+      try {
+        var rawSnap = localStorage.getItem('portfolio_active_theme_snapshot_v1');
+        if (rawSnap) {
+          var snap = JSON.parse(rawSnap);
+          if (snap && snap.slug && snap.tokens) {
+            var sSlug = String(snap.slug).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '');
+            if (!cachedThemes.some(function(x) { return x && String(x.slug || '').toLowerCase().trim() === sSlug; })) cachedThemes.push(snap);
+          }
+        }
+      } catch (_) {}
+
+      for (var j = 0; j < cachedThemes.length; j++) {
+        var t = cachedThemes[j];
+        if (!t || String(t.slug || '').toLowerCase().trim() !== accent || !t.tokens) continue;
+        var p = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.primary || '').trim()) ? String(t.tokens.primary).trim().toUpperCase() : '';
+        if (p) {
+          var sec = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.secondary || '').trim()) ? String(t.tokens.secondary).trim().toUpperCase() : p;
+          var hov = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.hover || '').trim()) ? String(t.tokens.hover).trim().toUpperCase() : p;
+          var n = parseInt(p.slice(1), 16);
+          var rgb = ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255);
+          var css = 'html[data-accent="' + accent + '"], body.accent-' + accent + ' { --accent-primary:' + p + ';--accent-secondary:' + sec + ';--accent-hover:' + hov + ';--accent-soft:rgba(' + rgb + ',0.14);--accent-border:rgba(' + rgb + ',0.34);--gradient-primary:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%);--shadow-glow:0 0 25px rgba(' + rgb + ',0.32);--admin-accent:' + p + ';--admin-accent-hover:' + hov + ';--admin-accent-light:' + sec + ';--admin-accent-soft:rgba(' + rgb + ',0.14);--admin-accent-glow:rgba(' + rgb + ',0.32);--chat-accent:' + p + ';--chat-accent-gradient:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%); }';
+          var dBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkBg || '').trim()) ? String(t.tokens.darkBg).trim().toUpperCase() : '';
+          var dSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkSurface || '').trim()) ? String(t.tokens.darkSurface).trim().toUpperCase() : '';
+          if (dBg || dSf) css += '\nhtml[data-theme="dark"][data-accent="' + accent + '"], body.dark-theme.accent-' + accent + ' {' + (dBg ? '--bg-primary:' + dBg + ';--admin-bg:' + dBg + ';' : '') + (dSf ? '--bg-secondary:' + dSf + ';--bg-card:' + dSf + ';--admin-card:' + dSf + ';--admin-surface:' + dSf + ';' : '') + '}';
+          var lBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightBg || '').trim()) ? String(t.tokens.lightBg).trim().toUpperCase() : '';
+          var lSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightSurface || '').trim()) ? String(t.tokens.lightSurface).trim().toUpperCase() : '';
+          if (lBg || lSf) css += '\nhtml[data-theme="light"][data-accent="' + accent + '"], body.light-theme.accent-' + accent + ' {' + (lBg ? '--bg-primary:' + lBg + ';--admin-bg:' + lBg + ';' : '') + (lSf ? '--bg-secondary:' + lSf + ';--bg-card:' + lSf + ';--admin-card:' + lSf + ';--admin-surface:' + lSf + ';' : '') + '}';
+          var st = document.createElement('style');
+          st.id = 'geeoohDynamicThemeCss';
+          st.textContent = css;
+          (document.head || root).appendChild(st);
+        }
+        break;
+      }
+
+      function syncBodyClass() {
+        if (!document.body) return false;
+        document.body.classList.remove('dark-theme', 'light-theme');
+        document.body.classList.add(theme + '-theme', 'accent-' + accent);
+        return true;
+      }
+      if (!syncBodyClass() && typeof MutationObserver !== 'undefined') {
+        var obs = new MutationObserver(function() {
+          if (syncBodyClass()) obs.disconnect();
+        });
+        obs.observe(root, { childList: true });
+      }
     })();
   </script>
   <link rel="stylesheet" href="/assets/css/theme.css" />
   <link rel="stylesheet" href="/assets/css/admin.css" />
+  <link rel="stylesheet" href="/assets/css/blog-detail.css" />
 </head>
 <body class="admin-body">
   <div class="admin-ambient" aria-hidden="true"></div>
@@ -29,7 +93,7 @@
 
   <aside class="admin-sidebar" id="sidebar">
     <div class="sidebar-header">
-      <a href="./dashboard.html" class="sidebar-logo-link"><span class="logo-icon">G</span><div class="logo-text-group"><span class="logo-text">GEEOOH</span><span class="logo-subtext">Admin</span></div></a>
+      <a href="/pages/admin/dashboard" class="sidebar-logo-link"><span class="logo-icon geeooh-symbol" aria-hidden="true"></span><span class="logo-text">GEEOOH</span></a>
     </div>
     <nav class="sidebar-nav"></nav>
     <div class="sidebar-footer">
@@ -41,11 +105,11 @@
   <main class="admin-main">
     <header class="admin-topbar">
       <div class="topbar-greeting">
-        <h1 class="greeting-title">Blog &amp; Engineering Journal</h1>
-        <p class="greeting-subtitle">Write Markdown articles, publish or save drafts, moderate reader comments, and manage persistent likes.</p>
+        <h1 class="greeting-title">Blog &amp; Editorial Studio</h1>
+        <p class="greeting-subtitle">Compose structured visual articles with live preview, scheduling, project connections, SEO previews, and engagement moderation.</p>
       </div>
       <div class="top-bar-actions">
-        <button class="theme-toggle-admin" id="themeToggleDesk"><span class="material-symbols-outlined light-icon">light_mode</span><span class="material-symbols-outlined dark-icon">dark_mode</span></button>
+        <button class="theme-toggle-admin" id="themeToggleDesk" aria-label="Toggle theme"><span class="material-symbols-outlined light-icon">light_mode</span><span class="material-symbols-outlined dark-icon">dark_mode</span></button>
         <button type="button" class="btn-admin-primary" id="newBlogBtn" data-requires-role="editor">
           <span class="material-symbols-outlined">add</span><span>New Article</span>
         </button>
@@ -55,11 +119,12 @@
     <div class="table-toolbar">
       <div class="search-wrapper">
         <span class="material-symbols-outlined search-icon">search</span>
-        <input type="search" id="blogAdminSearch" class="search-input" placeholder="Search articles by title or tag..." />
+        <input type="search" id="blogAdminSearch" class="search-input" placeholder="Search articles by title, slug, category, or tag..." />
       </div>
-      <select id="blogStatusFilter" class="filter-select">
+      <select id="blogStatusFilter" class="filter-select" aria-label="Filter by status">
         <option value="all">All Statuses</option>
         <option value="published">Published</option>
+        <option value="scheduled">Scheduled</option>
         <option value="draft">Draft</option>
         <option value="archived">Archived</option>
       </select>
@@ -85,70 +150,336 @@
     </div>
   </main>
 
-  <!-- Create/Edit Blog Modal -->
+  <!-- Visual Structured Blog Studio Modal -->
   <div class="modal-overlay" id="blogModal">
-    <div class="modal-premium modal-lg">
-      <div class="modal-header">
-        <h2 id="blogModalTitle">Write Article</h2>
-        <button type="button" class="modal-close" id="closeBlogModal"><span class="material-symbols-outlined">close</span></button>
+    <div class="modal-premium modal-xl blog-studio-modal" role="dialog" aria-modal="true" aria-labelledby="blogModalTitle">
+      <div class="blog-studio-topbar">
+        <div class="blog-studio-topbar-left">
+          <h2 id="blogModalTitle">Article Studio</h2>
+          <span class="blog-save-indicator" id="blogSaveIndicator" data-state="clean">Saved</span>
+        </div>
+        <div class="admin-tabs-bar" id="blogStudioTabBar" role="tablist">
+          <button type="button" class="admin-tab-btn active" data-studio-tab="compose" role="tab" aria-selected="true">Compose</button>
+          <button type="button" class="admin-tab-btn" data-studio-tab="preview" role="tab" aria-selected="false">Live Preview</button>
+          <button type="button" class="admin-tab-btn" data-studio-tab="seo" role="tab" aria-selected="false">Author, Links &amp; SEO</button>
+        </div>
+        <div class="blog-studio-topbar-right">
+          <a href="#" target="_blank" rel="noopener noreferrer" class="btn-admin-sm is-hidden" id="studioViewLiveBtn">View Live ↗</a>
+          <button type="button" class="modal-close" id="closeBlogModal" aria-label="Close studio"><span class="material-symbols-outlined">close</span></button>
+        </div>
       </div>
-      <form id="blogForm">
+
+      <div class="blog-draft-banner is-hidden" id="blogDraftRecoverBanner">
+        <span>A newer unsaved local draft was found on this browser.</span>
+        <div class="blog-draft-banner-actions">
+          <button type="button" class="btn-admin-sm" id="recoverLocalDraftBtn">Restore Draft</button>
+          <button type="button" class="btn-admin-sm" id="dismissLocalDraftBtn">Discard</button>
+        </div>
+      </div>
+
+      <form id="blogForm" class="blog-studio-form">
         <input type="hidden" id="blogId" />
-        <div class="form-row-split admin-form-grid-blog">
-          <div class="form-group"><label>Title *</label><input type="text" id="blogTitle" required /></div>
-          <div class="form-group"><label>Slug</label><input type="text" id="blogSlug" placeholder="auto-from-title" /></div>
-        </div>
-        <div class="form-row-split admin-form-grid-3">
-          <div class="form-group"><label>Category</label><input type="text" id="blogCategory" value="engineering" placeholder="architecture, engineering, frontend..." /></div>
-          <div class="form-group">
-            <label>Status</label>
-            <select id="blogStatus">
-              <option value="draft">Draft (Hidden)</option>
-              <option value="published">Published</option>
-              <option value="archived">Archived</option>
-            </select>
+
+        <!-- TAB 1: COMPOSE -->
+        <div class="blog-studio-panel" id="studioPanelCompose">
+          <div class="blog-studio-workspace">
+            <!-- Left/Main Structured Composer -->
+            <div class="blog-studio-main-col">
+              <div class="blog-studio-card">
+                <div class="blog-template-bar">
+                  <span class="blog-template-label">Starter Templates:</span>
+                  <div class="blog-template-btns" id="blogTemplateBtns">
+                    <button type="button" class="btn-admin-sm" data-template="blank" data-requires-role="editor">Blank</button>
+                    <button type="button" class="btn-admin-sm" data-template="tutorial" data-requires-role="editor">Technical Tutorial</button>
+                    <button type="button" class="btn-admin-sm" data-template="postmortem" data-requires-role="editor">Debugging Postmortem</button>
+                    <button type="button" class="btn-admin-sm" data-template="casestudy" data-requires-role="editor">Project Breakdown</button>
+                  </div>
+                </div>
+
+                <div class="form-row-split admin-form-grid-blog">
+                  <div class="form-group">
+                    <label for="blogTitle">Article Title *</label>
+                    <input type="text" id="blogTitle" required placeholder="e.g. Zero-Downtime WebSocket State Sync" />
+                  </div>
+                  <div class="form-group">
+                    <label for="blogSlug">
+                      URL Slug
+                      <span class="blog-slug-status" id="blogSlugStatus">Auto</span>
+                    </label>
+                    <input type="text" id="blogSlug" placeholder="auto-generated-from-title" />
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label for="blogSubtitle">Subtitle / Deck (Optional)</label>
+                  <input type="text" id="blogSubtitle" placeholder="A concise secondary line shown directly beneath the headline" />
+                </div>
+
+                <div class="form-group">
+                  <div class="blog-field-row-head">
+                    <label for="blogExcerpt">Summary Excerpt</label>
+                    <button type="button" class="btn-admin-sm" id="autoExcerptBtn" data-requires-role="editor">Fill from article blocks</button>
+                  </div>
+                  <textarea id="blogExcerpt" rows="2" placeholder="Short summary displayed on blog cards and link previews..."></textarea>
+                </div>
+              </div>
+
+              <div class="blog-studio-card">
+                <div class="blog-blocks-header">
+                  <div>
+                    <h3 class="blog-section-h">Structured Article Blocks</h3>
+                    <p class="blog-section-sub">Build your article visually block by block — zero HTML required. Click <strong>?</strong> on any block for writing tips.</p>
+                  </div>
+                  <div class="blog-blocks-count" id="blogBlocksSummary">0 blocks · ~1 min read</div>
+                </div>
+
+                <div id="blogBlocksContainer" class="blog-blocks-list"></div>
+
+                <div class="blog-palette-wrap" data-requires-role="editor">
+                  <div class="blog-palette-head">
+                    <span class="material-symbols-outlined">add_circle</span>
+                    <span>Add Content Block</span>
+                  </div>
+                  <div class="blog-palette-groups" id="blogBlockPalette">
+                    <div class="blog-palette-group">
+                      <span class="blog-palette-group-title">Editorial</span>
+                      <div class="blog-palette-btns">
+                        <button type="button" class="blog-add-btn" data-add-block="heading"><span class="material-symbols-outlined">title</span>Heading</button>
+                        <button type="button" class="blog-add-btn" data-add-block="paragraph"><span class="material-symbols-outlined">notes</span>Paragraph</button>
+                        <button type="button" class="blog-add-btn" data-add-block="list"><span class="material-symbols-outlined">format_list_bulleted</span>List / Checklist</button>
+                        <button type="button" class="blog-add-btn" data-add-block="quote"><span class="material-symbols-outlined">format_quote</span>Quote</button>
+                        <button type="button" class="blog-add-btn" data-add-block="callout"><span class="material-symbols-outlined">campaign</span>Callout</button>
+                        <button type="button" class="blog-add-btn" data-add-block="divider"><span class="material-symbols-outlined">horizontal_rule</span>Divider</button>
+                      </div>
+                    </div>
+                    <div class="blog-palette-group">
+                      <span class="blog-palette-group-title">Technical &amp; Structured</span>
+                      <div class="blog-palette-btns">
+                        <button type="button" class="blog-add-btn" data-add-block="code"><span class="material-symbols-outlined">code_blocks</span>Code Snippet</button>
+                        <button type="button" class="blog-add-btn" data-add-block="steps"><span class="material-symbols-outlined">format_list_numbered</span>Steps Guide</button>
+                        <button type="button" class="blog-add-btn" data-add-block="table"><span class="material-symbols-outlined">table_chart</span>Table</button>
+                        <button type="button" class="blog-add-btn" data-add-block="faq"><span class="material-symbols-outlined">quiz</span>FAQ Accordion</button>
+                      </div>
+                    </div>
+                    <div class="blog-palette-group">
+                      <span class="blog-palette-group-title">Media &amp; Links</span>
+                      <div class="blog-palette-btns">
+                        <button type="button" class="blog-add-btn" data-add-block="image"><span class="material-symbols-outlined">image</span>Image</button>
+                        <button type="button" class="blog-add-btn" data-add-block="video"><span class="material-symbols-outlined">smart_display</span>Video Embed</button>
+                        <button type="button" class="blog-add-btn" data-add-block="attachment"><span class="material-symbols-outlined">attach_file</span>Attachment</button>
+                        <button type="button" class="blog-add-btn" data-add-block="link_card"><span class="material-symbols-outlined">link</span>Link Card</button>
+                      </div>
+                    </div>
+                    <div class="blog-palette-group">
+                      <span class="blog-palette-group-title">Portfolio Connections</span>
+                      <div class="blog-palette-btns">
+                        <button type="button" class="blog-add-btn" data-add-block="project_spotlight"><span class="material-symbols-outlined">deployed_code</span>Project Spotlight</button>
+                        <button type="button" class="blog-add-btn" data-add-block="related_projects"><span class="material-symbols-outlined">workspaces</span>Related Projects</button>
+                        <button type="button" class="blog-add-btn" data-add-block="related_articles"><span class="material-symbols-outlined">library_books</span>Related Articles</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right Metadata & Cover Column -->
+            <aside class="blog-studio-side-col">
+              <div class="blog-studio-card">
+                <h3 class="blog-section-h">Publishing &amp; Classification</h3>
+                <div class="form-group">
+                  <label for="blogStatus">Status</label>
+                  <select id="blogStatus">
+                    <option value="draft">Draft (Hidden)</option>
+                    <option value="published">Published (Live)</option>
+                    <option value="scheduled">Scheduled</option>
+                    <option value="archived">Archived</option>
+                  </select>
+                </div>
+                <div class="form-group" id="blogScheduleGroup">
+                  <label for="blogPublishedAt">Publish / Schedule Date</label>
+                  <input type="datetime-local" id="blogPublishedAt" />
+                  <small class="blog-field-hint" id="blogScheduleHint">Set a future date to publish automatically when that time arrives.</small>
+                </div>
+                <div class="form-group">
+                  <label for="blogCategory">Category</label>
+                  <input type="text" id="blogCategory" list="blogCategorySuggestions" value="engineering" placeholder="engineering" />
+                  <datalist id="blogCategorySuggestions">
+                    <option value="engineering"></option>
+                    <option value="architecture"></option>
+                    <option value="frontend"></option>
+                    <option value="backend"></option>
+                    <option value="security"></option>
+                    <option value="devops"></option>
+                    <option value="ai"></option>
+                    <option value="career"></option>
+                  </datalist>
+                </div>
+                <div class="form-group">
+                  <label for="blogTags">Tags (comma-separated)</label>
+                  <input type="text" id="blogTags" placeholder="Node.js, Socket.IO, UI" />
+                </div>
+                <div class="form-group">
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="blogFeatured" />
+                    <span>Featured Article (Pin to top showcase)</span>
+                  </label>
+                </div>
+                <div class="form-group">
+                  <div class="blog-field-row-head">
+                    <label for="blogReadTime">Read Time (minutes)</label>
+                    <label class="checkbox-label checkbox-compact">
+                      <input type="checkbox" id="blogReadTimeManual" />
+                      <span>Manual</span>
+                    </label>
+                  </div>
+                  <input type="number" id="blogReadTime" min="1" max="120" value="2" readonly />
+                </div>
+              </div>
+
+              <div class="blog-studio-card">
+                <h3 class="blog-section-h">Cover Visual</h3>
+                <div class="blog-cover-preview-box">
+                  <img id="blogCoverPreviewImg" src="/og-image/site.svg" alt="Cover preview" />
+                </div>
+                <div class="form-group">
+                  <label for="blogCoverImage">Cover URL (Blank = auto SVG card)</label>
+                  <input type="text" id="blogCoverImage" placeholder="/uploads/... or https://..." />
+                </div>
+                <div class="blog-media-btn-row" data-requires-role="editor">
+                  <label class="btn-admin-sm blog-file-btn">
+                    <span class="material-symbols-outlined">upload</span><span>Upload Cover</span>
+                    <input type="file" id="blogCoverUpload" accept="image/*" hidden />
+                  </label>
+                  <button type="button" class="btn-admin-sm js-open-media-picker" data-target="cover">
+                    <span class="material-symbols-outlined">photo_library</span><span>Library</span>
+                  </button>
+                  <button type="button" class="btn-admin-sm" id="clearCoverImageBtn">Clear</button>
+                </div>
+                <div class="form-group" style="margin-top:10px;">
+                  <label for="blogCoverAlt">Cover Alt Text</label>
+                  <input type="text" id="blogCoverAlt" placeholder="Describe the cover image for accessibility" />
+                </div>
+              </div>
+            </aside>
           </div>
-          <div class="form-group field-end-check">
-            <label class="checkbox-label">
-              <input type="checkbox" id="blogFeatured" /> <span>Featured Post</span>
-            </label>
-          </div>
         </div>
-        <div class="form-group"><label>Excerpt</label><textarea id="blogExcerpt" rows="2"></textarea></div>
-        <div class="form-group"><label>Tags (comma-separated)</label><input type="text" id="blogTags" placeholder="Node.js, WebSockets, UI" /></div>
-        <div class="form-group">
-          <label>Cover Image (leave blank for dynamic SVG share card)</label>
-          <div class="upload-inline-row">
-            <input type="text" id="blogCoverImage" class="form-input-grow" placeholder="/og-image/blog/...svg or upload" />
-            <input type="file" id="blogCoverUpload" accept="image/*" data-requires-role="editor" />
-          </div>
-        </div>
-        <div class="form-group">
-          <div class="blog-editor-header">
-            <label>Content (Markdown / Sanitized HTML) *</label>
-            <div class="admin-tabs-bar" id="blogEditorModeTabs">
-              <button type="button" class="admin-tab-btn active" id="blogModeWriteBtn" data-mode="write">Write</button>
-              <button type="button" class="admin-tab-btn" id="blogModePreviewBtn" data-mode="preview">Preview</button>
+
+        <!-- TAB 2: LIVE PREVIEW -->
+        <div class="blog-studio-panel is-hidden" id="studioPanelPreview">
+          <div class="blog-preview-toolbar">
+            <span class="blog-preview-note">Live formatted reader view using the shared public article renderer.</span>
+            <div class="admin-tabs-bar" id="previewViewportBar">
+              <button type="button" class="admin-tab-btn active" data-preview-width="desktop">Desktop</button>
+              <button type="button" class="admin-tab-btn" data-preview-width="mobile">Mobile (375px)</button>
             </div>
           </div>
-          <textarea id="blogContent" rows="10" required placeholder="## Heading&#10;&#10;Write your article in Markdown..."></textarea>
-          <div id="blogContentPreview" class="blog-preview-pane is-hidden"></div>
+          <div class="blog-live-preview-stage" id="blogLivePreviewStage">
+            <div class="blog-live-preview-frame" id="blogLivePreviewFrame"></div>
+          </div>
         </div>
-        <div class="modal-actions">
-          <button type="button" class="btn-admin-danger btn-auto-left is-hidden" id="deleteBlogModalBtn" data-requires-role="admin">Delete</button>
+
+        <!-- TAB 3: AUTHOR, CONNECTIONS & SEO -->
+        <div class="blog-studio-panel is-hidden" id="studioPanelSeo">
+          <div class="blog-seo-grid">
+            <div class="blog-studio-card">
+              <h3 class="blog-section-h">Author Byline</h3>
+              <div class="form-group">
+                <label for="blogAuthorName">Author Name</label>
+                <input type="text" id="blogAuthorName" placeholder="Ganiyu Usman (GEEOOH)" />
+              </div>
+              <div class="form-group">
+                <label for="blogAuthorAvatar">Author Avatar URL</label>
+                <div class="upload-inline-row">
+                  <input type="text" id="blogAuthorAvatar" class="form-input-grow" placeholder="/assets/images/ganiyu usman.png" />
+                  <button type="button" class="btn-admin-sm js-open-media-picker" data-target="avatar" data-requires-role="editor">Library</button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="blogAuthorBio">Author Bio</label>
+                <textarea id="blogAuthorBio" rows="3" placeholder="Full-Stack Software Engineer building scalable web applications..."></textarea>
+              </div>
+            </div>
+
+            <div class="blog-studio-card">
+              <h3 class="blog-section-h">SEO &amp; Social Share Card</h3>
+              <div class="form-group">
+                <div class="blog-field-row-head">
+                  <label for="blogSeoTitle">SEO Title Override</label>
+                  <span class="blog-char-counter" id="seoTitleCount">0 / 60</span>
+                </div>
+                <input type="text" id="blogSeoTitle" placeholder="Defaults to Article Title · GEEOOH Journal" />
+              </div>
+              <div class="form-group">
+                <div class="blog-field-row-head">
+                  <label for="blogSeoDescription">SEO &amp; Share Description</label>
+                  <span class="blog-char-counter" id="seoDescCount">0 / 160</span>
+                </div>
+                <textarea id="blogSeoDescription" rows="3" placeholder="Defaults to Summary Excerpt..."></textarea>
+              </div>
+              <div class="form-group">
+                <label for="blogSocialImage">Custom Social Share Image (OG / Twitter)</label>
+                <div class="upload-inline-row">
+                  <input type="text" id="blogSocialImage" class="form-input-grow" placeholder="Optional override (otherwise uses Cover Image)" />
+                  <label class="btn-admin-sm blog-file-btn" data-requires-role="editor">
+                    <span>Upload</span>
+                    <input type="file" id="blogSocialUpload" accept="image/*" hidden />
+                  </label>
+                  <button type="button" class="btn-admin-sm js-open-media-picker" data-target="social" data-requires-role="editor">Library</button>
+                </div>
+              </div>
+
+              <div class="blog-seo-snippet-card">
+                <div class="blog-seo-snippet-kicker">Search &amp; Link Preview</div>
+                <div class="blog-seo-snippet-url" id="seoPreviewUrl">geeoohdev.netlify.app/blog/article-slug</div>
+                <div class="blog-seo-snippet-title" id="seoPreviewTitle">Article Title · GEEOOH Journal</div>
+                <div class="blog-seo-snippet-desc" id="seoPreviewDesc">Your article excerpt or SEO description appears here.</div>
+              </div>
+            </div>
+
+            <div class="blog-studio-card">
+              <h3 class="blog-section-h">Linked Portfolio Projects</h3>
+              <p class="blog-section-sub">Attach projects related to this article (also powers in-article Project Spotlight &amp; footer links).</p>
+              <div id="linkedProjectsCheckboxes" class="blog-relation-picker-list">Loading projects...</div>
+            </div>
+
+            <div class="blog-studio-card">
+              <h3 class="blog-section-h">Linked Follow-Up Articles</h3>
+              <p class="blog-section-sub">Curate recommended next reads shown alongside this post.</p>
+              <div id="linkedArticlesCheckboxes" class="blog-relation-picker-list">Loading articles...</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-actions blog-studio-footer">
+          <button type="button" class="btn-admin-danger btn-auto-left is-hidden" id="deleteBlogModalBtn" data-requires-role="admin">Delete Article</button>
           <button type="button" class="btn-admin-secondary" id="cancelBlogModal">Cancel</button>
-          <button type="submit" class="btn-admin-primary" data-requires-role="editor">Save Article</button>
+          <button type="submit" class="btn-admin-secondary" id="saveDraftBtn" data-requires-role="editor">Save Draft</button>
+          <button type="submit" class="btn-admin-primary" id="saveArticleSubmitBtn" data-requires-role="editor">Save &amp; Apply Status</button>
         </div>
       </form>
     </div>
   </div>
 
+  <!-- Media Library Picker Modal -->
+  <div class="modal-overlay" id="mediaPickerModal">
+    <div class="modal-premium modal-lg" role="dialog" aria-modal="true" aria-labelledby="mediaPickerTitle">
+      <div class="modal-header">
+        <h2 id="mediaPickerTitle">Select from Uploaded Media</h2>
+        <button type="button" class="modal-close" id="closeMediaPickerModal" aria-label="Close media picker"><span class="material-symbols-outlined">close</span></button>
+      </div>
+      <div class="modal-body-pad">
+        <div id="mediaPickerGrid" class="blog-media-picker-grid">Loading media...</div>
+      </div>
+    </div>
+  </div>
+
   <!-- Comments & Likes Moderation Modal -->
   <div class="modal-overlay" id="commentsModal">
-    <div class="modal-premium">
+    <div class="modal-premium" role="dialog" aria-modal="true" aria-labelledby="commentsModalTitle">
       <div class="modal-header">
         <h2 id="commentsModalTitle">Comments &amp; Likes</h2>
-        <button type="button" class="modal-close" id="closeCommentsModal"><span class="material-symbols-outlined">close</span></button>
+        <button type="button" class="modal-close" id="closeCommentsModal" aria-label="Close moderation"><span class="material-symbols-outlined">close</span></button>
       </div>
       <div class="modal-body-pad">
         <div class="resume-status-row">
@@ -168,6 +499,7 @@
   <script src="/assets/js/admin.js"></script>
   <script src="/assets/js/admin-shell.js"></script>
   <script src="/assets/js/chat-markdown.js"></script>
+  <script src="/assets/js/blog-renderer.js"></script>
   <script src="/assets/js/admin-blog.js"></script>
 </body>
 </html>

@@ -2342,15 +2342,24 @@ html[data-theme="dark"] {
 /* =========================================
    FORCE LOGO BACKGROUND REMOVAL (Messages Page)
    ========================================= */
-.sidebar-logo-link .logo-icon {
+.sidebar-logo-link .logo-icon:not(.geeooh-symbol) {
   background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
   box-shadow: none !important;
   color: var(--admin-accent, var(--accent-primary, #FF6B00)) !important;
 }
+.sidebar-logo-link .logo-icon.geeooh-symbol {
+  background-image: none !important;
+  background-color: currentColor !important;
+  box-shadow: none !important;
+  color: inherit !important;
+}
 .sidebar-logo-link .logo-icon:has(img) {
   color: transparent !important;
+  background: transparent !important;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
 }
 .sidebar-logo-link .logo-icon img {
   width: 100%;

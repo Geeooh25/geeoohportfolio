@@ -4,20 +4,83 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Private AI Copilot · GEEOOH Admin</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="/assets/images/geeooh-symbol.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Sora:wght@600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
   <script>
     (function () {
-      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme');
+      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme') || localStorage.getItem('portfolio_server_theme');
       if (theme !== 'dark' && theme !== 'light') {
         theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
       }
-      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || 'orange';
+      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || localStorage.getItem('portfolio_server_accent') || 'orange';
+      accent = String(accent).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '') || 'orange';
       if (accent === 'green') accent = 'emerald';
-      document.documentElement.setAttribute('data-theme', theme);
-      document.documentElement.setAttribute('data-accent', accent);
-      document.documentElement.classList.remove('dark-theme', 'light-theme');
-      document.documentElement.classList.add(theme + '-theme', 'accent-' + accent);
+      var root = document.documentElement;
+      root.setAttribute('data-theme', theme);
+      root.setAttribute('data-accent', accent);
+      root.style.colorScheme = theme;
+      root.classList.remove('dark-theme', 'light-theme');
+      root.classList.add(theme + '-theme', 'accent-' + accent);
+
+      var cachedThemes = [];
+      try {
+        var rawCache = localStorage.getItem('portfolio_themes_cache_v1');
+        if (rawCache) {
+          var parsed = JSON.parse(rawCache);
+          if (Array.isArray(parsed)) cachedThemes = parsed;
+        }
+      } catch (_) {}
+      try {
+        var rawSnap = localStorage.getItem('portfolio_active_theme_snapshot_v1');
+        if (rawSnap) {
+          var snap = JSON.parse(rawSnap);
+          if (snap && snap.slug && snap.tokens) {
+            var sSlug = String(snap.slug).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '');
+            if (!cachedThemes.some(function(x) { return x && String(x.slug || '').toLowerCase().trim() === sSlug; })) cachedThemes.push(snap);
+          }
+        }
+      } catch (_) {}
+
+      for (var j = 0; j < cachedThemes.length; j++) {
+        var t = cachedThemes[j];
+        if (!t || String(t.slug || '').toLowerCase().trim() !== accent || !t.tokens) continue;
+        var p = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.primary || '').trim()) ? String(t.tokens.primary).trim().toUpperCase() : '';
+        if (p) {
+          var sec = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.secondary || '').trim()) ? String(t.tokens.secondary).trim().toUpperCase() : p;
+          var hov = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.hover || '').trim()) ? String(t.tokens.hover).trim().toUpperCase() : p;
+          var n = parseInt(p.slice(1), 16);
+          var rgb = ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255);
+          var css = 'html[data-accent="' + accent + '"], body.accent-' + accent + ' { --accent-primary:' + p + ';--accent-secondary:' + sec + ';--accent-hover:' + hov + ';--accent-soft:rgba(' + rgb + ',0.14);--accent-border:rgba(' + rgb + ',0.34);--gradient-primary:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%);--shadow-glow:0 0 25px rgba(' + rgb + ',0.32);--admin-accent:' + p + ';--admin-accent-hover:' + hov + ';--admin-accent-light:' + sec + ';--admin-accent-soft:rgba(' + rgb + ',0.14);--admin-accent-glow:rgba(' + rgb + ',0.32);--chat-accent:' + p + ';--chat-accent-gradient:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%); }';
+          var dBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkBg || '').trim()) ? String(t.tokens.darkBg).trim().toUpperCase() : '';
+          var dSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkSurface || '').trim()) ? String(t.tokens.darkSurface).trim().toUpperCase() : '';
+          if (dBg || dSf) css += '\nhtml[data-theme="dark"][data-accent="' + accent + '"], body.dark-theme.accent-' + accent + ' {' + (dBg ? '--bg-primary:' + dBg + ';--admin-bg:' + dBg + ';' : '') + (dSf ? '--bg-secondary:' + dSf + ';--bg-card:' + dSf + ';--admin-card:' + dSf + ';--admin-surface:' + dSf + ';' : '') + '}';
+          var lBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightBg || '').trim()) ? String(t.tokens.lightBg).trim().toUpperCase() : '';
+          var lSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightSurface || '').trim()) ? String(t.tokens.lightSurface).trim().toUpperCase() : '';
+          if (lBg || lSf) css += '\nhtml[data-theme="light"][data-accent="' + accent + '"], body.light-theme.accent-' + accent + ' {' + (lBg ? '--bg-primary:' + lBg + ';--admin-bg:' + lBg + ';' : '') + (lSf ? '--bg-secondary:' + lSf + ';--bg-card:' + lSf + ';--admin-card:' + lSf + ';--admin-surface:' + lSf + ';' : '') + '}';
+          var st = document.createElement('style');
+          st.id = 'geeoohDynamicThemeCss';
+          st.textContent = css;
+          (document.head || root).appendChild(st);
+        }
+        break;
+      }
+
+      function syncBodyClass() {
+        if (!document.body) return false;
+        document.body.classList.remove('dark-theme', 'light-theme');
+        document.body.classList.add(theme + '-theme', 'accent-' + accent);
+        return true;
+      }
+      if (!syncBodyClass() && typeof MutationObserver !== 'undefined') {
+        var obs = new MutationObserver(function() {
+          if (syncBodyClass()) obs.disconnect();
+        });
+        obs.observe(root, { childList: true });
+      }
     })();
   </script>
   <link rel="stylesheet" href="/assets/css/theme.css" />
@@ -29,7 +92,7 @@
   <button class="menu-overlay-admin" id="menuOverlay" aria-hidden="true"></button>
 
   <aside class="admin-sidebar" id="sidebar">
-    <div class="sidebar-header"><a href="./dashboard.html" class="sidebar-logo-link"><span class="logo-icon">G</span><div class="logo-text-group"><span class="logo-text">GEEOOH</span><span class="logo-subtext">Admin</span></div></a></div>
+    <div class="sidebar-header"><a href="/pages/admin/dashboard" class="sidebar-logo-link"><span class="logo-icon geeooh-symbol" aria-hidden="true"></span><span class="logo-text">GEEOOH</span></a></div>
     <nav class="sidebar-nav"></nav>
     <div class="sidebar-footer">
       <div class="user-info"><div class="user-avatar" id="userAvatar">G</div><div class="user-details"><div class="user-name" id="userName">Ganiyu Usman</div><div class="user-role" id="userRole">Admin</div></div></div>
@@ -40,12 +103,12 @@
   <main class="admin-main">
     <header class="admin-topbar">
       <div class="topbar-greeting">
-        <h1 class="greeting-title">Private Admin AI Copilot</h1>
-        <p class="greeting-subtitle">Teach your AI real context, audit missing project details, and approve/reject staged CMS edits before anything goes live.</p>
+        <h1 class="greeting-title">AI Intelligence &amp; Control Centre</h1>
+        <p class="greeting-subtitle">Inspect your entire portfolio &amp; codebase, generate engineering prompts, manage Private vs Public AI rules, and approve staged CMS updates.</p>
       </div>
       <div class="top-bar-actions">
-        <button class="theme-toggle-admin" id="themeToggleDesk"><span class="material-symbols-outlined light-icon">light_mode</span><span class="material-symbols-outlined dark-icon">dark_mode</span></button>
-        <button type="button" class="btn-admin-secondary" id="clearHistoryBtn" data-requires-role="editor"><span class="material-symbols-outlined">delete_sweep</span><span>Clear Chat</span></button>
+        <button class="theme-toggle-admin" id="themeToggleDesk" title="Toggle theme" aria-label="Toggle theme"><span class="material-symbols-outlined light-icon">light_mode</span><span class="material-symbols-outlined dark-icon">dark_mode</span></button>
+        <button type="button" class="btn-admin-secondary" id="clearHistoryBtn"><span class="material-symbols-outlined">delete_sweep</span><span>Clear Chat</span></button>
       </div>
     </header>
 
@@ -53,26 +116,59 @@
       <div class="ai-col-stack">
         <section class="dashboard-card">
           <div class="ai-card-header-row">
-            <h2 class="ai-card-title">Persistent Instructions</h2>
-            <span class="admin-role-pill">Admin Only</span>
+            <h2 class="ai-card-title">AI Instructions &amp; Rules</h2>
+            <span class="admin-role-pill" id="aiConflictCountPill">0 conflicts</span>
           </div>
-          <p class="ai-card-sub">Rules saved here persist across sessions and never expose privately on the public site.</p>
+          <p class="ai-card-sub">Keep internal rules <strong>Private</strong>, publish guidance to the <strong>Public AI</strong>, or use <strong>Temporary</strong> chat-only rules.</p>
+
+          <div id="aiConflictBanner" class="ai-conflict-banner is-hidden" role="status"></div>
+
           <form id="aiRuleForm" class="ai-rule-form">
-            <input type="text" id="aiRuleTitle" class="ai-field-input" placeholder="Rule title (e.g. Fintech Stack Context)" />
-            <textarea id="aiRuleContent" class="ai-field-input" rows="2" placeholder="Add persistent instruction or verified context..." required></textarea>
-            <button type="submit" class="btn-admin-secondary ai-btn-center" data-requires-role="editor">Save Instruction</button>
+            <input type="text" id="aiRuleTitle" class="ai-field-input" placeholder="Rule title (e.g. Concise Visitor Tone)" />
+            <div class="ai-rule-scope-row">
+              <label for="aiRuleScope" class="ai-field-label-inline">Visibility Scope</label>
+              <select id="aiRuleScope" class="ai-field-input ai-scope-select" aria-label="Instruction scope">
+                <option value="private">Private Admin Only (Copilot)</option>
+                <option value="public">Public AI Instructions (Live Visitors)</option>
+                <option value="temporary">Temporary Chat Only (Session)</option>
+              </select>
+            </div>
+            <div id="aiPublicScopeNotice" class="ai-public-warning is-hidden">
+              <span class="material-symbols-outlined">public</span>
+              <span><strong>Public AI visibility:</strong> Active Public rules directly guide visitor replies on your portfolio. Never place secrets or private notes here.</span>
+            </div>
+            <textarea id="aiRuleContent" class="ai-field-input auto-expand-textarea" rows="3" placeholder="Add persistent instruction, tone rule, or verified knowledge..." required></textarea>
+            <div id="aiRuleRbacNotice" class="ai-card-sub is-hidden"></div>
+            <div class="ai-rule-submit-row">
+              <button type="submit" class="btn-admin-primary ai-btn-center" id="saveRuleBtn" data-requires-role="editor">Save Instruction</button>
+              <button type="button" id="testRulesBtn" class="btn-admin-secondary btn-admin-sm" title="Verify which rules reach the Public AI vs stay Private">Test Rules</button>
+            </div>
           </form>
-          <div id="aiInstructionsList" class="ai-scroll-list">
+
+          <div id="aiRuleTestPanel" class="ai-rule-test-panel is-hidden"></div>
+
+          <div class="ai-rule-filter-bar">
+            <input type="search" id="aiRuleSearch" class="ai-field-input ai-rule-search-input" placeholder="Search rules..." aria-label="Search rules" />
+            <div class="ai-scope-pills" id="aiScopeFilterBar" role="tablist" aria-label="Filter rules by scope">
+              <button type="button" class="ai-scope-pill active" data-scope="all">All</button>
+              <button type="button" class="ai-scope-pill" data-scope="private">Private</button>
+              <button type="button" class="ai-scope-pill" data-scope="public">Public</button>
+              <button type="button" class="ai-scope-pill" data-scope="temporary">Temp</button>
+            </div>
+          </div>
+
+          <div id="aiInstructionsList" class="ai-scroll-list ai-rules-list">
             <div class="activity-empty ai-empty-compact">Loading saved rules...</div>
           </div>
         </section>
 
         <section class="dashboard-card">
           <div class="ai-card-header-row">
-            <h2 class="ai-card-title">Incomplete Projects</h2>
+            <h2 class="ai-card-title">Website Health &amp; Gaps</h2>
             <span class="card-badge" id="aiGapBadge">0</span>
           </div>
-          <p class="ai-card-sub">Click a project to inspect missing fields with the AI Copilot.</p>
+          <p class="ai-card-sub">Live snapshot across sections plus incomplete project records.</p>
+          <div id="aiHealthGrid" class="ai-health-grid"></div>
           <div id="aiIncompleteList" class="ai-scroll-list">
             <div class="activity-empty ai-empty-compact">All projects complete.</div>
           </div>
@@ -83,47 +179,86 @@
         <section class="dashboard-card admin-ai-chat-card">
           <div class="chat-header admin-ai-widget-header">
             <div class="chat-header-info">
-              <div class="chat-avatar"><span class="chat-avatar-letter" aria-hidden="true">G</span></div>
+              <div class="chat-avatar"><span class="geeooh-symbol chat-avatar-symbol" aria-hidden="true"></span></div>
               <div class="chat-header-meta">
                 <div class="chat-title-row">
                   <h4>GEEOOH Copilot</h4>
-                  <span class="chat-ai-pill">Private AI</span>
+                  <span class="chat-ai-pill">Control Centre</span>
+                  <span class="ai-active-model-indicator" id="aiActiveModelIndicator" title="Currently active AI provider and model">Model: Loading...</span>
                 </div>
-                <span class="chat-status">CMS &amp; Project Architect</span>
+                <span class="chat-status">Full Site, Code &amp; CMS Intelligence</span>
               </div>
             </div>
-            <div class="ai-focus-toolbar">
+            <div class="ai-focus-toolbar" role="group" aria-label="Copilot mode and context controls">
               <div class="ai-focus-select-wrap">
-                <select id="aiFocusProject" class="ai-focus-select" aria-label="Target project context">
-                  <option value="">General Portfolio Context (All CMS Data)</option>
+                <select id="aiChatMode" class="ai-focus-select ai-mode-select" aria-label="Copilot working mode">
+                  <option value="auto">Mode: Auto Copilot</option>
+                  <option value="inspect">Mode: Inspect Site &amp; Code</option>
+                  <option value="prompt">Mode: Prompt Studio</option>
+                  <option value="plan">Mode: Plan &amp; Stage Edits</option>
                 </select>
               </div>
-              <button type="button" class="chat-header-btn admin-ai-audit-btn" id="auditFocusBtn" title="Audit missing project fields">
+              <div class="ai-focus-select-wrap">
+                <select id="aiFocusProject" class="ai-focus-select" aria-label="Target context">
+                  <option value="">General Website Context</option>
+                </select>
+              </div>
+              <div class="ai-focus-select-wrap">
+                <select id="aiQuickModelSelect" class="ai-focus-select ai-quick-model-select" aria-label="Switch AI model for this chat">
+                  <option value="">Model: Auto (Task Default)</option>
+                </select>
+              </div>
+              <button type="button" class="chat-header-btn admin-ai-audit-btn" id="auditFocusBtn" title="Inspect selected project or overall website">
                 <span class="material-symbols-outlined">fact_check</span>
-                <span>Audit</span>
+                <span>Inspect</span>
+              </button>
+              <button type="button" class="chat-header-btn admin-ai-audit-btn" id="openModelControlBtn" title="Jump to AI Model Control Centre">
+                <span class="material-symbols-outlined">tune</span>
+                <span>Models</span>
               </button>
             </div>
           </div>
 
+          <nav class="ai-starter-tabs-bar" id="aiStarterTabsBar" aria-label="Quick capability starters">
+            <button type="button" class="ai-tabs-scroll-btn is-prev is-hidden" id="aiTabsPrevBtn" aria-label="Scroll quick tasks left" title="Scroll left">
+              <span class="material-symbols-outlined">chevron_left</span>
+            </button>
+            <div class="ai-starter-chips" id="aiStarterChips" role="toolbar" aria-label="Copilot quick actions">
+              <button type="button" class="ai-starter-chip" aria-pressed="false" data-mode="auto" data-prompt="Give me a complete verified overview of my GEEOOH portfolio right now (About, Hero, Projects, Blogs, Skills, Themes, and AI Rules).">Site Overview</button>
+              <button type="button" class="ai-starter-chip" aria-pressed="false" data-mode="inspect" data-prompt="Inspect the About, Hero, and Discovery Ring configuration plus backend routes and list any gaps.">About &amp; Routes</button>
+              <button type="button" class="ai-starter-chip" aria-pressed="false" data-mode="inspect" data-prompt="Inspect codebase architecture, login/origin security, and recent activity logs.">Code &amp; Bugs Check</button>
+              <button type="button" class="ai-starter-chip" aria-pressed="false" data-mode="prompt" data-prompt="Generate a structured engineering prompt to audit and polish mobile responsiveness across my GEEOOH portfolio.">Generate Prompt</button>
+              <button type="button" class="ai-starter-chip" aria-pressed="false" data-mode="plan" data-prompt="Teach the Public AI: Always mention GEEOOH stands for Ganiyu Opeyemi Usman and invite freelance inquiries to connect in live chat.">Teach Public AI</button>
+            </div>
+            <button type="button" class="ai-tabs-scroll-btn is-next is-hidden" id="aiTabsNextBtn" aria-label="Scroll quick tasks right" title="Scroll right">
+              <span class="material-symbols-outlined">chevron_right</span>
+            </button>
+          </nav>
+
           <div class="admin-ai-feed chat-messages" id="aiChatFeed">
             <div class="chat-message admin admin-ai-bubble assistant">
               <div class="chat-sender-label">GEEOOH Copilot</div>
-              <div class="message-bubble"><div class="message-content">Hello Ganiyu! I have full context across your published and draft CMS records. Select a project to fill missing information, add persistent instructions, or ask me to stage a draft project, blog post, or bio update for your approval.</div></div>
+              <div class="message-bubble"><div class="message-content">Hello! Ask anything across the portfolio, codebase, strategy, or bugs — switch to <strong>Prompt Studio</strong> to craft structured prompts, or ask me to stage coordinated multi-step updates for review.</div></div>
             </div>
           </div>
 
           <form id="aiChatForm" class="ai-chat-composer chat-input-bar">
-            <div class="ai-rule-toggle-row">
+            <div class="ai-rule-toggle-row" id="aiRuleToggleRow">
               <label class="checkbox-label">
-                <input type="checkbox" id="aiSaveAsRule" /> <span>Save this prompt as a persistent instruction</span>
+                <input type="checkbox" id="aiSaveAsRule" /> <span>Also save prompt as rule</span>
               </label>
+              <select id="aiPromptRuleScope" class="ai-rule-scope-inline is-hidden" aria-label="Rule visibility scope">
+                <option value="private">Private Admin</option>
+                <option value="public">Public AI</option>
+                <option value="temporary">Temporary</option>
+              </select>
               <input type="text" id="aiPromptRuleTitle" class="ai-rule-title-inline is-hidden" placeholder="Optional rule title" />
             </div>
             <div class="ai-prompt-row chat-input-form">
               <div class="chat-input-wrapper">
-                <textarea id="aiPromptInput" class="ai-prompt-textarea" rows="1" placeholder="Ask about missing project details, update metrics, draft a blog post, or teach the AI..."></textarea>
+                <textarea id="aiPromptInput" class="ai-prompt-textarea auto-expand-textarea" rows="1" placeholder="Ask about the portfolio, investigate code/routes, generate a prompt, or stage coordinated updates..."></textarea>
               </div>
-              <button type="submit" class="chat-send-btn ai-send-btn" id="aiSendBtn" title="Send prompt" aria-label="Send prompt" data-requires-role="editor">
+              <button type="submit" class="chat-send-btn ai-send-btn" id="aiSendBtn" title="Send prompt" aria-label="Send prompt">
                 <span class="material-symbols-outlined">send</span>
               </button>
             </div>
@@ -131,19 +266,99 @@
         </section>
 
         <section class="dashboard-card">
-          <div class="ai-card-header-row">
+          <div class="ai-card-header-row ai-proposals-header-row">
             <div>
-              <h2 class="ai-card-title">Pending AI Proposals</h2>
-              <p class="ai-card-sub">AI edits never touch your database until you click Approve &amp; Apply.</p>
+              <h2 class="ai-card-title">Proposals &amp; Change Log</h2>
+              <p class="ai-card-sub">Nothing goes live until you click Approve &amp; Apply. Resolved proposals move cleanly into History.</p>
             </div>
-            <span class="card-badge" id="aiProposalsBadge">0</span>
+            <div class="ai-proposal-tabs" role="tablist" aria-label="Proposal views">
+              <button type="button" class="ai-prop-tab active" id="tabPendingProps" data-tab="pending">Pending <span class="card-badge" id="aiProposalsBadge">0</span></button>
+              <button type="button" class="ai-prop-tab" id="tabHistoryProps" data-tab="history">History <span class="card-badge" id="aiHistoryBadge">0</span></button>
+            </div>
           </div>
           <div id="aiProposalsList" class="modal-stack">
             <div class="activity-empty">No pending AI proposals.</div>
           </div>
+          <div id="aiProposalHistoryList" class="modal-stack is-hidden">
+            <div class="activity-empty">No resolved proposals yet.</div>
+          </div>
         </section>
       </div>
     </div>
+
+    <section class="dashboard-card ai-model-centre-card" id="aiModelControlSection" aria-labelledby="aiModelCentreHeading">
+      <div class="ai-card-header-row ai-mc-header-row">
+        <div>
+          <h2 class="ai-card-title" id="aiModelCentreHeading">AI Model Control Centre</h2>
+          <p class="ai-card-sub">Discover available Gemini &amp; Groq models dynamically, run live capability checks, assign compatible models across all 9 portfolio tasks, and monitor health &amp; usage.</p>
+        </div>
+        <div class="ai-mc-header-actions">
+          <button type="button" class="btn-admin-secondary btn-admin-sm" id="verifyAiCredsBtn" data-requires-role="admin">
+            <span class="material-symbols-outlined">verified_user</span>
+            <span>Verify Credentials</span>
+          </button>
+          <button type="button" class="btn-admin-primary btn-admin-sm" id="discoverAiModelsBtn" data-requires-role="admin">
+            <span class="material-symbols-outlined">sync</span>
+            <span>Discover Models</span>
+          </button>
+        </div>
+      </div>
+
+      <div id="aiCredsSummaryRow" class="ai-creds-summary-row">
+        <div class="activity-empty ai-empty-compact">Loading AI provider status...</div>
+      </div>
+
+      <div class="ai-mc-tabs" id="aiModelCentreTabs" role="tablist" aria-label="AI Model Control sections">
+        <button type="button" class="ai-prop-tab active" data-mc-tab="models" role="tab" aria-selected="true">Models &amp; Discovery <span class="card-badge" id="aiDiscoveredCountBadge">0</span></button>
+        <button type="button" class="ai-prop-tab" data-mc-tab="tasks" role="tab" aria-selected="false">Task Routing (9)</button>
+        <button type="button" class="ai-prop-tab" data-mc-tab="usage" role="tab" aria-selected="false">Usage &amp; Errors</button>
+        <button type="button" class="ai-prop-tab" data-mc-tab="security" role="tab" aria-selected="false">Security &amp; API</button>
+      </div>
+
+      <div class="ai-mc-panel" id="aiMcPanelModels" data-mc-panel="models">
+        <div class="ai-mc-toolbar">
+          <div class="ai-scope-pills" id="aiModelProviderFilter" role="group" aria-label="Filter models by provider">
+            <button type="button" class="ai-scope-pill active" data-provider="all">All</button>
+            <button type="button" class="ai-scope-pill" data-provider="gemini">Gemini</button>
+            <button type="button" class="ai-scope-pill" data-provider="groq">Groq</button>
+            <button type="button" class="ai-scope-pill" data-provider="usable">Copilot-Ready Only</button>
+          </div>
+          <input type="search" id="aiModelSearchInput" class="ai-field-input ai-mc-search" placeholder="Search model ID or capability..." aria-label="Search discovered models" />
+        </div>
+        <div id="aiModelsGrid" class="ai-models-grid">
+          <div class="activity-empty ai-empty-compact">Loading discovered models...</div>
+        </div>
+      </div>
+
+      <div class="ai-mc-panel is-hidden" id="aiMcPanelTasks" data-mc-panel="tasks">
+        <form id="aiModelRoutingForm" class="ai-routing-form">
+          <div id="aiGlobalRoutingFields" class="ai-global-routing-grid"></div>
+          <div class="ai-routing-section-head">
+            <h3>Task-Specific Assignments (9 Tasks)</h3>
+            <p class="ai-card-sub">Incompatible or deprecated models are rejected automatically before saving to protect system reliability.</p>
+          </div>
+          <div id="aiTaskRoutingList" class="ai-task-routing-list"></div>
+          <div class="ai-routing-save-bar">
+            <span id="aiRoutingConfigMeta" class="rule-card-meta"></span>
+            <button type="submit" class="btn-admin-primary" id="saveModelConfigBtn" data-requires-role="admin">
+              <span class="material-symbols-outlined">save</span>
+              <span>Save Model Configuration</span>
+            </button>
+          </div>
+        </form>
+      </div>
+
+      <div class="ai-mc-panel is-hidden" id="aiMcPanelUsage" data-mc-panel="usage">
+        <div id="aiUsageWarningsWrap" class="ai-conflict-banner is-hidden"></div>
+        <div id="aiUsageKpiGrid" class="ai-usage-kpis"></div>
+        <div id="aiRateLimitsWrap" class="ai-ratelimits-box"></div>
+        <div id="aiUsageTablesWrap" class="ai-usage-tables-wrap"></div>
+      </div>
+
+      <div class="ai-mc-panel is-hidden" id="aiMcPanelSecurity" data-mc-panel="security">
+        <div id="aiSecurityOverviewWrap" class="ai-security-panel-wrap"></div>
+      </div>
+    </section>
   </main>
 
   <div class="toast-container" id="toastContainer"></div>

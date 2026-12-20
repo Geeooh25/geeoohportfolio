@@ -145,23 +145,24 @@
     }
 
     const showFeatured = currentCategory === 'all' && !currentTag && !currentSearch;
-    const featured = showFeatured ? (loadedPosts.find((b) => b.featured) || loadedPosts[0]) : null;
+    const featured = showFeatured ? (loadedPosts.find((b) => Boolean(b.featured)) || null) : null;
     const rest = featured ? loadedPosts.filter((b) => b._id !== featured._id) : loadedPosts;
 
     if (featured) {
       const fSlug = featured.slug || featured._id || '';
-      const cover = featured.coverImage || `/og-image/blog/${encodeURIComponent(fSlug)}.svg`;
+      const fallbackSvg = `/og-image/blog/${encodeURIComponent(fSlug)}.svg`;
+      const cover = featured.coverImage || fallbackSvg;
       featSec.style.display = 'block';
       featSec.innerHTML = `
         <a href="/blog/${encodeURIComponent(fSlug)}" class="featured-card">
           <div class="featured-image">
-            <img src="${esc(cover)}" alt="${esc(featured.title)}" loading="lazy" />
+            <img src="${esc(cover)}" alt="${esc(featured.coverImageAlt || featured.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(fallbackSvg)}'" />
             <span class="featured-badge"><span class="material-symbols-outlined" style="font-size:14px;">auto_awesome</span> Featured</span>
           </div>
           <div class="featured-body">
             <span class="featured-category">${esc(featured.category || 'engineering')}</span>
             <h2 class="featured-title">${esc(featured.title)}</h2>
-            <p class="featured-excerpt">${esc(featured.excerpt || '')}</p>
+            <p class="featured-excerpt">${esc(featured.subtitle || featured.excerpt || '')}</p>
             <div class="featured-meta">
               <span>${fmtDate(featured.publishedAt || featured.createdAt)}</span>
               <span>· ${Number(featured.readTime || 2)} min read</span>
@@ -179,16 +180,17 @@
     grid.innerHTML = rest
       .map((b) => {
         const bSlug = b.slug || b._id || '';
-        const cover = b.coverImage || `/og-image/blog/${encodeURIComponent(bSlug)}.svg`;
+        const fallbackSvg = `/og-image/blog/${encodeURIComponent(bSlug)}.svg`;
+        const cover = b.coverImage || fallbackSvg;
         return `
           <a href="/blog/${encodeURIComponent(bSlug)}" class="blog-card">
             <div class="blog-card-image">
-              <img src="${esc(cover)}" alt="${esc(b.title)}" loading="lazy" />
+              <img src="${esc(cover)}" alt="${esc(b.coverImageAlt || b.title)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${esc(fallbackSvg)}'" />
               <span class="blog-card-category">${esc(b.category || 'article')}</span>
             </div>
             <div class="blog-card-body">
               <h3 class="blog-card-title">${esc(b.title)}</h3>
-              <p class="blog-card-excerpt">${esc(b.excerpt || '')}</p>
+              <p class="blog-card-excerpt">${esc(b.excerpt || b.subtitle || '')}</p>
               <div class="blog-card-meta">
                 <span>${fmtDate(b.publishedAt || b.createdAt)} · ${Number(b.readTime || 2)}m</span>
                 <span>❤ ${Number(b.likes || 0)} · 👁 ${Number(b.views || 0)}</span>

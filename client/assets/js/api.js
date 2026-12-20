@@ -74,15 +74,17 @@ class PortfolioAPI {
   // Generic fetch with retry
   async fetchAPI(endpoint, options = {}, retryCount = 0) {
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), API_CONFIG.TIMEOUT);
+    const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : API_CONFIG.TIMEOUT;
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    const { timeoutMs: _tm, noRetry, ...fetchOpts } = options;
 
     try {
       const response = await fetch(`${API_CONFIG.BASE_URL}${endpoint}`, {
         credentials: 'include',
-        ...options,
+        ...fetchOpts,
         headers: {
           ...this.getHeaders(),
-          ...options.headers
+          ...fetchOpts.headers
         },
         signal: controller.signal
       });
@@ -91,14 +93,18 @@ class PortfolioAPI {
 
       const data = await this.parseResponseJson(response);
 
-      // Handle 401 - Preserve explicit server message for auth endpoints (e.g. bad credentials)
+      // Handle 401 - Preserve explicit server message for auth endpoints (e.g. bad credentials / 2FA code)
       if (response.status === 401) {
         this.user = null;
         const ep = String(endpoint || '');
         const isAuthAttempt =
-          ep.startsWith('/auth/login') || ep.startsWith('/auth/bootstrap') || ep.startsWith('/auth/register');
+          ep.startsWith('/auth/login') ||
+          ep.startsWith('/auth/bootstrap') ||
+          ep.startsWith('/auth/register') ||
+          ep.startsWith('/auth/2fa/') ||
+          ep.startsWith('/auth/reset-password');
         const err = new Error(
-          data.message || (isAuthAttempt ? 'Invalid admin email or password.' : 'Session expired. Please sign in again.')
+          data.message || (isAuthAttempt ? 'Invalid credentials or verification code.' : 'Session expired. Please sign in again.')
         );
         err.status = 401;
         err.data = data;
@@ -109,6 +115,19 @@ class PortfolioAPI {
         const err = new Error(data.message || `Request failed (HTTP ${response.status})`);
         err.status = response.status;
         err.data = data;
+        const backendCaptured = response.headers.get('x-monitoring-captured') === '1';
+        if (response.status >= 500 && !backendCaptured && typeof window !== 'undefined' && window.GeeoohClientMonitor && !String(endpoint || '').includes('/public/monitoring/')) {
+          window.GeeoohClientMonitor.reportError({
+            category: 'api',
+            severity: 'error',
+            module: 'client-api',
+            errorType: `Http${response.status}`,
+            message: err.message,
+            route: `${fetchOpts.method || 'GET'} ${endpoint}`,
+            statusCode: response.status,
+            requestId: response.headers.get('x-request-id') || ''
+          });
+        }
         throw err;
       }
 
@@ -116,9 +135,26 @@ class PortfolioAPI {
     } catch (error) {
       clearTimeout(timeoutId);
 
-      // Retry logic for network/timeout errors
-      if (error.name === 'AbortError' && retryCount < API_CONFIG.RETRY_ATTEMPTS) {
+      // Retry logic for network/timeout errors (disabled when noRetry is set)
+      if (!noRetry && error.name === 'AbortError' && retryCount < API_CONFIG.RETRY_ATTEMPTS) {
         return this.fetchAPI(endpoint, options, retryCount + 1);
+      }
+
+      if (
+        typeof window !== 'undefined' &&
+        window.GeeoohClientMonitor &&
+        !String(endpoint || '').includes('/public/monitoring/') &&
+        (!error.status || error.status >= 500)
+      ) {
+        window.GeeoohClientMonitor.reportError({
+          category: 'api',
+          severity: error.name === 'AbortError' ? 'warning' : 'error',
+          module: 'client-api',
+          errorType: error.name || 'NetworkError',
+          message: error.message || `API failure on ${endpoint}`,
+          route: `${fetchOpts.method || 'GET'} ${endpoint}`,
+          statusCode: error.status || 0
+        });
       }
 
       throw error;
@@ -131,6 +167,7 @@ class PortfolioAPI {
       const response = await fetch(`${API_CONFIG.BASE_URL}/auth/me`, {
         method: 'GET',
         credentials: 'include',
+        cache: 'no-store',
         headers: { 'X-Requested-With': 'XMLHttpRequest' }
       });
       const data = await this.parseResponseJson(response);
@@ -145,28 +182,129 @@ class PortfolioAPI {
     }
   }
 
-  async bootstrapAdmin(email, password, name) {
+  async bootstrapAdmin(email, password, name, rememberMe = true, returnTo = '') {
     const data = await this.fetchAPI('/auth/bootstrap', {
       method: 'POST',
-      body: JSON.stringify({ email, password, name })
+      noRetry: true,
+      body: JSON.stringify({ email, password, name, rememberMe: Boolean(rememberMe), returnTo })
     });
-    if (data.success) {
+    if (data.success && data.authenticated) {
       this.user = data.user || null;
     }
     return data;
   }
 
-  async login(email, password, rememberMe = false) {
+  async login(email, password, rememberMe = false, returnTo = '') {
     const data = await this.fetchAPI('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password, rememberMe: Boolean(rememberMe) })
+      noRetry: true,
+      body: JSON.stringify({ email, password, rememberMe: Boolean(rememberMe), returnTo })
     });
 
-    if (data.success) {
+    if (data.success && data.authenticated) {
       this.user = data.user || null;
     }
 
     return data;
+  }
+
+  async verifyTwoFactor({ code, useRecoveryCode = false, trustDevice = false, returnTo = '' }) {
+    const data = await this.fetchAPI('/auth/2fa/verify', {
+      method: 'POST',
+      noRetry: true,
+      body: JSON.stringify({ code, useRecoveryCode: Boolean(useRecoveryCode), trustDevice: Boolean(trustDevice), returnTo })
+    });
+    if (data.success && data.authenticated) {
+      this.user = data.user || null;
+    }
+    return data;
+  }
+
+  async getTwoFactorSetup(reconfigure = false) {
+    return this.fetchAPI('/auth/2fa/setup', {
+      method: 'POST',
+      noRetry: true,
+      body: JSON.stringify({ reconfigure: Boolean(reconfigure) })
+    });
+  }
+
+  async verifyTwoFactorSetup({ code, trustDevice = false, returnTo = '' }) {
+    const data = await this.fetchAPI('/auth/2fa/verify-setup', {
+      method: 'POST',
+      noRetry: true,
+      body: JSON.stringify({ code, trustDevice: Boolean(trustDevice), returnTo })
+    });
+    if (data.success && data.authenticated && data.user) {
+      this.user = data.user;
+    }
+    return data;
+  }
+
+  async disableTwoFactor({ password, code, confirmReenroll = false }) {
+    return this.fetchAPI('/auth/2fa/disable', {
+      method: 'POST',
+      noRetry: true,
+      body: JSON.stringify({ password, code, confirmReenroll: Boolean(confirmReenroll) })
+    });
+  }
+
+  async regenerateRecoveryCodes({ password, code }) {
+    return this.fetchAPI('/auth/2fa/recovery-codes/regenerate', {
+      method: 'POST',
+      noRetry: true,
+      body: JSON.stringify({ password, code })
+    });
+  }
+
+  async getAuthSessions() {
+    return this.fetchAPI('/auth/sessions', { cache: 'no-store' });
+  }
+
+  async revokeAuthSession(sid) {
+    return this.fetchAPI(`/auth/sessions/${encodeURIComponent(sid)}`, { method: 'DELETE' });
+  }
+
+  async revokeOtherAuthSessions() {
+    return this.fetchAPI('/auth/sessions', { method: 'DELETE' });
+  }
+
+  async revokeTrustedDevice(tid) {
+    return this.fetchAPI(`/auth/trusted-devices/${encodeURIComponent(tid)}`, { method: 'DELETE' });
+  }
+
+  async getAuthPolicy() {
+    return this.fetchAPI('/auth/policy', { cache: 'no-store' });
+  }
+
+  async updateAuthPolicy(policy) {
+    return this.fetchAPI('/auth/policy', {
+      method: 'PUT',
+      body: JSON.stringify(policy || {})
+    });
+  }
+
+  async forgotPassword(email) {
+    return this.fetchAPI('/auth/forgot-password', {
+      method: 'POST',
+      noRetry: true,
+      timeoutMs: 25000,
+      body: JSON.stringify({ email })
+    });
+  }
+
+  async validateResetToken(token) {
+    return this.fetchAPI(`/auth/reset-password/validate?token=${encodeURIComponent(token)}`, {
+      cache: 'no-store',
+      noRetry: true
+    });
+  }
+
+  async resetPassword({ token, password, confirmPassword }) {
+    return this.fetchAPI('/auth/reset-password', {
+      method: 'POST',
+      noRetry: true,
+      body: JSON.stringify({ token, password, confirmPassword })
+    });
   }
 
   async register(formData) {
@@ -190,7 +328,7 @@ class PortfolioAPI {
       localStorage.removeItem('auth_user');
     }
     if (typeof window !== 'undefined') {
-      window.location.href = '/pages/admin/login.html';
+      window.location.href = '/pages/admin/login';
     }
   }
 
@@ -204,27 +342,35 @@ class PortfolioAPI {
 
   // Public API endpoints
   async getPublicProjects() {
-    return this.fetchAPI('/public/projects');
+    return this.fetchAPI('/public/projects', { cache: 'no-store' });
   }
 
   async getPublicProject(slug) {
-    return this.fetchAPI(`/public/projects/${slug}`);
+    return this.fetchAPI(`/public/projects/${encodeURIComponent(slug)}`, { cache: 'no-store' });
   }
 
   async getFeaturedProjects() {
-    return this.fetchAPI('/public/projects/featured');
+    return this.fetchAPI('/public/projects/featured', { cache: 'no-store' });
   }
 
-  async getPublicBlogs(page = 1, limit = 10) {
-    return this.fetchAPI(`/public/blogs?page=${page}&limit=${limit}`);
+  async getPublicBlogs(page = 1, limit = 10, options = {}) {
+    const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (options && typeof options.featured === 'boolean') {
+      params.set('featured', options.featured ? 'true' : 'false');
+    }
+    return this.fetchAPI(`/public/blogs?${params.toString()}`, { cache: 'no-store' });
+  }
+
+  async getFeaturedBlogs(limit = 3) {
+    return this.fetchAPI(`/public/blogs/featured?limit=${encodeURIComponent(String(limit))}`, { cache: 'no-store' });
   }
 
   async getPublicBlog(slug) {
-    return this.fetchAPI(`/public/blogs/${encodeURIComponent(slug)}`);
+    return this.fetchAPI(`/public/blogs/${encodeURIComponent(slug)}`, { cache: 'no-store' });
   }
 
   async getBlogLikeStatus(slug) {
-    return this.fetchAPI(`/public/blogs/${encodeURIComponent(slug)}/like`);
+    return this.fetchAPI(`/public/blogs/${encodeURIComponent(slug)}/like`, { cache: 'no-store' });
   }
 
   async toggleBlogLike(slug, action = 'toggle') {
@@ -242,19 +388,19 @@ class PortfolioAPI {
   }
 
   async getSkills() {
-    return this.fetchAPI('/public/skills');
+    return this.fetchAPI('/public/skills', { cache: 'no-store' });
   }
 
   async getExperiences() {
-    return this.fetchAPI('/public/experiences');
+    return this.fetchAPI('/public/experiences', { cache: 'no-store' });
   }
 
   async getTestimonials() {
-    return this.fetchAPI('/public/testimonials');
+    return this.fetchAPI('/public/testimonials', { cache: 'no-store' });
   }
 
   async getSettings() {
-    return this.fetchAPI('/public/settings');
+    return this.fetchAPI('/public/settings', { cache: 'no-store' });
   }
 
   async sendContactMessage(formData) {
@@ -288,17 +434,17 @@ class PortfolioAPI {
   }
 
   async getAdminActivity(limit = 30) {
-    return this.fetchAPI(`/admin/activity?limit=${limit}`);
+    return this.fetchAPI(`/admin/activity?limit=${limit}`, { cache: 'no-store' });
   }
 
   // Projects CRUD & GitHub Import
   async getProjects(params = {}) {
     const queryString = new URLSearchParams(params).toString();
-    return this.fetchAPI(`/projects${queryString ? '?' + queryString : ''}`);
+    return this.fetchAPI(`/projects${queryString ? '?' + queryString : ''}`, { cache: 'no-store' });
   }
 
   async getProject(id) {
-    return this.fetchAPI(`/projects/${encodeURIComponent(id)}`);
+    return this.fetchAPI(`/projects/${encodeURIComponent(id)}`, { cache: 'no-store' });
   }
 
   async createProject(projectData) {
@@ -338,11 +484,11 @@ class PortfolioAPI {
   // Blog CRUD & Moderation
   async getBlogs(params = {}) {
     const queryString = new URLSearchParams(params).toString();
-    return this.fetchAPI(`/blogs${queryString ? '?' + queryString : ''}`);
+    return this.fetchAPI(`/blogs${queryString ? '?' + queryString : ''}`, { cache: 'no-store' });
   }
 
   async getBlog(id) {
-    return this.fetchAPI(`/blogs/${encodeURIComponent(id)}`);
+    return this.fetchAPI(`/blogs/${encodeURIComponent(id)}`, { cache: 'no-store' });
   }
 
   async createBlog(blogData) {
@@ -356,6 +502,15 @@ class PortfolioAPI {
     return this.fetchAPI(`/blogs/${encodeURIComponent(id)}`, {
       method: 'PUT',
       body: JSON.stringify(blogData)
+    });
+  }
+
+  async updateBlogStatus(id, status, publishedAt) {
+    const body = { status };
+    if (publishedAt !== undefined) body.publishedAt = publishedAt;
+    return this.fetchAPI(`/blogs/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify(body)
     });
   }
 
@@ -388,21 +543,24 @@ class PortfolioAPI {
   }
 
   // Skills CRUD
-  async getAdminSkills() { return this.fetchAPI('/admin/skills'); }
+  async getAdminSkills() { return this.fetchAPI('/admin/skills', { cache: 'no-store' }); }
   async createSkill(data) { return this.fetchAPI('/admin/skills', { method: 'POST', body: JSON.stringify(data) }); }
   async updateSkill(id, data) { return this.fetchAPI(`/admin/skills/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }); }
+  async reorderSkills(orderedIds) { return this.fetchAPI('/admin/skills/reorder', { method: 'PATCH', body: JSON.stringify({ orderedIds }) }); }
   async deleteSkill(id) { return this.fetchAPI(`/admin/skills/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
 
   // Experiences CRUD
-  async getAdminExperiences() { return this.fetchAPI('/admin/experiences'); }
+  async getAdminExperiences() { return this.fetchAPI('/admin/experiences', { cache: 'no-store' }); }
   async createExperience(data) { return this.fetchAPI('/admin/experiences', { method: 'POST', body: JSON.stringify(data) }); }
   async updateExperience(id, data) { return this.fetchAPI(`/admin/experiences/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }); }
+  async reorderExperiences(orderedIds) { return this.fetchAPI('/admin/experiences/reorder', { method: 'PATCH', body: JSON.stringify({ orderedIds }) }); }
   async deleteExperience(id) { return this.fetchAPI(`/admin/experiences/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
 
   // Testimonials CRUD
-  async getAdminTestimonials() { return this.fetchAPI('/admin/testimonials'); }
+  async getAdminTestimonials() { return this.fetchAPI('/admin/testimonials', { cache: 'no-store' }); }
   async createTestimonial(data) { return this.fetchAPI('/admin/testimonials', { method: 'POST', body: JSON.stringify(data) }); }
   async updateTestimonial(id, data) { return this.fetchAPI(`/admin/testimonials/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }); }
+  async reorderTestimonials(orderedIds) { return this.fetchAPI('/admin/testimonials/reorder', { method: 'PATCH', body: JSON.stringify({ orderedIds }) }); }
   async deleteTestimonial(id) { return this.fetchAPI(`/admin/testimonials/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
 
   // Newsletter Admin
@@ -416,26 +574,77 @@ class PortfolioAPI {
   async deleteNewsletterSubscriber(id) {
     return this.fetchAPI(`/admin/newsletter/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
+  async getMyNewsletterStatus() {
+    return this.fetchAPI('/admin/newsletter/my-status', { cache: 'no-store' });
+  }
+  async getNewsletterCampaigns() {
+    return this.fetchAPI('/admin/newsletter/campaigns', { cache: 'no-store' });
+  }
+  async createNewsletterCampaign(data) {
+    return this.fetchAPI('/admin/newsletter/campaigns', { method: 'POST', body: JSON.stringify(data || {}) });
+  }
+  async updateNewsletterCampaign(id, data) {
+    return this.fetchAPI(`/admin/newsletter/campaigns/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data || {}) });
+  }
+  async deleteNewsletterCampaign(id) {
+    return this.fetchAPI(`/admin/newsletter/campaigns/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+  async previewNewsletterCampaign(payload = {}) {
+    return this.fetchAPI('/admin/newsletter/campaigns/preview', { method: 'POST', body: JSON.stringify(payload || {}), noRetry: true });
+  }
+  async sendTestNewsletterCampaign(payload = {}) {
+    return this.fetchAPI('/admin/newsletter/campaigns/test', { method: 'POST', body: JSON.stringify(payload || {}), timeoutMs: 25000, noRetry: true });
+  }
+  async sendNewsletterCampaign(id) {
+    return this.fetchAPI(`/admin/newsletter/campaigns/${encodeURIComponent(id)}/send`, { method: 'POST', timeoutMs: 60000, noRetry: true });
+  }
+  async subscribeNewsletter(payload = {}) {
+    return this.fetchAPI('/public/newsletter/subscribe', { method: 'POST', body: JSON.stringify(payload || {}), noRetry: true });
+  }
+  async unsubscribeNewsletter(payload = {}) {
+    return this.fetchAPI('/public/newsletter/unsubscribe', { method: 'POST', body: JSON.stringify(payload || {}), noRetry: true });
+  }
 
   // Users / RBAC Admin
-  async getAdminUsers() { return this.fetchAPI('/admin/users'); }
+  async getAdminUsers() { return this.fetchAPI('/admin/users', { cache: 'no-store' }); }
   async createAdminUser(data) { return this.fetchAPI('/admin/users', { method: 'POST', body: JSON.stringify(data) }); }
+  async inviteAdminUser(id) { return this.fetchAPI(`/admin/users/${encodeURIComponent(id)}/invite`, { method: 'POST', timeoutMs: 25000, noRetry: true }); }
+  async revokeAdminUserInvite(id) { return this.fetchAPI(`/admin/users/${encodeURIComponent(id)}/invite`, { method: 'DELETE', noRetry: true }); }
   async updateAdminUser(id, data) { return this.fetchAPI(`/admin/users/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }); }
+  async extendAdminUser(id, data = {}) { return this.fetchAPI(`/admin/users/${encodeURIComponent(id)}/extend`, { method: 'POST', body: JSON.stringify(data), noRetry: true }); }
+  async revokeAdminUser(id, reason = '') { return this.fetchAPI(`/admin/users/${encodeURIComponent(id)}/revoke`, { method: 'POST', body: JSON.stringify({ reason }), noRetry: true }); }
   async deleteAdminUser(id) { return this.fetchAPI(`/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
 
   // Private Admin AI Copilot
   async getAdminAiState() { return this.fetchAPI('/admin/ai/state'); }
-  async sendAdminAiMessage(payload) { return this.fetchAPI('/admin/ai/chat', { method: 'POST', body: JSON.stringify(payload) }); }
+  async sendAdminAiMessage(payload) { return this.fetchAPI('/admin/ai/chat', { method: 'POST', body: JSON.stringify(payload), timeoutMs: 30000, noRetry: true }); }
   async clearAdminAiHistory() { return this.fetchAPI('/admin/ai/history', { method: 'DELETE' }); }
   async createAdminAiInstruction(payload) { return this.fetchAPI('/admin/ai/instructions', { method: 'POST', body: JSON.stringify(payload) }); }
   async updateAdminAiInstruction(id, payload) { return this.fetchAPI(`/admin/ai/instructions/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(payload) }); }
   async deleteAdminAiInstruction(id) { return this.fetchAPI(`/admin/ai/instructions/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+  async testAdminAiInstruction(payload = {}) { return this.fetchAPI('/admin/ai/instructions/test', { method: 'POST', body: JSON.stringify(payload), timeoutMs: 30000, noRetry: true }); }
   async approveAdminAiProposal(id) { return this.fetchAPI(`/admin/ai/proposals/${encodeURIComponent(id)}/approve`, { method: 'POST' }); }
-  async rejectAdminAiProposal(id) { return this.fetchAPI(`/admin/ai/proposals/${encodeURIComponent(id)}/reject`, { method: 'POST' }); }
+  async rejectAdminAiProposal(id, reason = '') { return this.fetchAPI(`/admin/ai/proposals/${encodeURIComponent(id)}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }); }
+  async cancelAdminAiProposal(id, reason = '') { return this.fetchAPI(`/admin/ai/proposals/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: JSON.stringify({ reason }) }); }
+  async approveAdminAiBatch(batchId) { return this.fetchAPI(`/admin/ai/proposals/batch/${encodeURIComponent(batchId)}/approve`, { method: 'POST' }); }
+  async rejectAdminAiBatch(batchId, reason = '') { return this.fetchAPI(`/admin/ai/proposals/batch/${encodeURIComponent(batchId)}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }); }
+
+  // AI Model Control Centre
+  async getAdminAiModelsOverview() { return this.fetchAPI('/admin/ai/models/overview', { timeoutMs: 20000 }); }
+  async discoverAdminAiModels(provider = 'all') { return this.fetchAPI('/admin/ai/models/discover', { method: 'POST', body: JSON.stringify({ provider }), timeoutMs: 25000, noRetry: true }); }
+  async testAdminAiModel(payload) { return this.fetchAPI('/admin/ai/models/test', { method: 'POST', body: JSON.stringify(payload || {}), timeoutMs: 35000, noRetry: true }); }
+  async updateAdminAiModelsConfig(payload) { return this.fetchAPI('/admin/ai/models/config', { method: 'PUT', body: JSON.stringify(payload || {}), noRetry: true }); }
+  async verifyAdminAiCredentials() { return this.fetchAPI('/admin/ai/models/verify-credentials', { method: 'POST', timeoutMs: 20000, noRetry: true }); }
 
   // Media Library & Uploads
   async getAdminMedia() { return this.fetchAPI('/admin/media'); }
-  async deleteAdminMedia(id) { return this.fetchAPI(`/admin/media/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
+  async deleteAdminMedia(id, force = false) {
+    const qs = force ? '?force=1' : '';
+    return this.fetchAPI(`/admin/media/${encodeURIComponent(id)}${qs}`, { method: 'DELETE' });
+  }
+  async deleteResume() {
+    return this.fetchAPI('/admin/resume', { method: 'DELETE' });
+  }
 
   // Messages
   async getMessages(params = {}) {
@@ -481,11 +690,11 @@ class PortfolioAPI {
 
   // Themes & Settings
   async getPublicThemes() {
-    return this.fetchAPI('/public/themes');
+    return this.fetchAPI('/public/themes', { cache: 'no-store' });
   }
 
   async getAdminThemes() {
-    return this.fetchAPI('/admin/themes');
+    return this.fetchAPI('/admin/themes', { cache: 'no-store' });
   }
 
   async createAdminTheme(data) {
@@ -524,7 +733,7 @@ class PortfolioAPI {
 
   // Settings
   async getAdminSettings() {
-    return this.fetchAPI('/admin/settings');
+    return this.fetchAPI('/admin/settings', { cache: 'no-store' });
   }
 
   async updateSettings(settingsData) {
@@ -540,6 +749,122 @@ class PortfolioAPI {
       body: JSON.stringify({ section })
     });
   }
+
+  async previewMaintenancePage(draftPayload = {}) {
+    return this.fetchAPI('/admin/maintenance/preview', {
+      method: 'POST',
+      body: JSON.stringify(draftPayload),
+      noRetry: true
+    });
+  }
+
+  async previewEmailBranding(payload = {}) {
+    return this.fetchAPI('/admin/email-branding/preview', {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+      noRetry: true
+    });
+  }
+
+  async sendTestEmailBranding(payload = {}) {
+    return this.fetchAPI('/admin/email-branding/test', {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+      timeoutMs: 25000,
+      noRetry: true
+    });
+  }
+
+  // System & Monitoring
+  async getMonitoringOverview() {
+    return this.fetchAPI('/admin/monitoring/overview', { cache: 'no-store' });
+  }
+
+  async getMonitoringErrors(params = {}) {
+    const clean = {};
+    Object.keys(params || {}).forEach((k) => {
+      if (params[k] !== undefined && params[k] !== null && params[k] !== '') {
+        clean[k] = String(params[k]);
+      }
+    });
+    const qs = new URLSearchParams(clean).toString();
+    return this.fetchAPI(`/admin/monitoring/errors${qs ? '?' + qs : ''}`, { cache: 'no-store' });
+  }
+
+  async getMonitoringError(id) {
+    return this.fetchAPI(`/admin/monitoring/errors/${encodeURIComponent(id)}`, { cache: 'no-store' });
+  }
+
+  async updateMonitoringErrorStatus(id, status) {
+    return this.fetchAPI(`/admin/monitoring/errors/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+      noRetry: true
+    });
+  }
+
+  async addMonitoringErrorNote(id, note) {
+    return this.fetchAPI(`/admin/monitoring/errors/${encodeURIComponent(id)}/notes`, {
+      method: 'POST',
+      body: JSON.stringify({ note }),
+      noRetry: true
+    });
+  }
+
+  async investigateMonitoringError(id) {
+    return this.fetchAPI(`/admin/monitoring/errors/${encodeURIComponent(id)}/investigate`, {
+      method: 'POST',
+      timeoutMs: 30000,
+      noRetry: true
+    });
+  }
+
+  async runMonitoringCleanup() {
+    return this.fetchAPI('/admin/monitoring/cleanup', { method: 'POST', noRetry: true });
+  }
+
+  async getMonitoringEvents(params = {}) {
+    const clean = {};
+    Object.keys(params || {}).forEach((k) => {
+      if (params[k] !== undefined && params[k] !== null && params[k] !== '') {
+        clean[k] = String(params[k]);
+      }
+    });
+    const qs = new URLSearchParams(clean).toString();
+    return this.fetchAPI(`/admin/monitoring/events${qs ? '?' + qs : ''}`, { cache: 'no-store' });
+  }
+
+  async getMonitoringHealth() {
+    return this.fetchAPI('/admin/monitoring/health', { cache: 'no-store' });
+  }
+
+  async runMonitoringHealthCheck() {
+    return this.fetchAPI('/admin/monitoring/health/check', { method: 'POST', timeoutMs: 18000, noRetry: true });
+  }
+
+  async getMonitoringPerformance() {
+    return this.fetchAPI('/admin/monitoring/performance', { cache: 'no-store' });
+  }
+
+  async getMonitoringNotifications() {
+    return this.fetchAPI('/admin/monitoring/notifications', { cache: 'no-store' });
+  }
+
+  async updateMonitoringNotifications(config) {
+    return this.fetchAPI('/admin/monitoring/notifications', {
+      method: 'PUT',
+      body: JSON.stringify(config),
+      noRetry: true
+    });
+  }
+
+  async testMonitoringNotifications(channel = 'all') {
+    return this.fetchAPI('/admin/monitoring/notifications/test', {
+      method: 'POST',
+      body: JSON.stringify({ channel }),
+      noRetry: true
+    });
+  }
 }
 
 // Create global API instance
@@ -548,4 +873,133 @@ if (typeof window !== 'undefined') {
   window.api = api;
   window.API_CONFIG = API_CONFIG;
   window.PortfolioAPI = PortfolioAPI;
+
+  // Lightweight privacy-safe frontend error & Web Vitals reporter
+  if (!window.GeeoohClientMonitor) {
+    window.GeeoohClientMonitor = (function () {
+      const recentHashes = new Map();
+      let fcpMs = null;
+
+      try {
+        if (typeof PerformanceObserver === 'function') {
+          const po = new PerformanceObserver((list) => {
+            for (const entry of list.getEntries()) {
+              if (entry.name === 'first-contentful-paint') {
+                fcpMs = Math.round(entry.startTime);
+              }
+            }
+          });
+          po.observe({ type: 'paint', buffered: true });
+        }
+      } catch (_) {}
+
+      function postSafe(path, bodyObj) {
+        try {
+          const url = `${API_CONFIG.BASE_URL}${path}`;
+          const payload = JSON.stringify(bodyObj);
+          if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+            const blob = new Blob([payload], { type: 'application/json' });
+            if (navigator.sendBeacon(url, blob)) return;
+          }
+          fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            body: payload,
+            keepalive: true,
+            credentials: 'same-origin'
+          }).catch(() => {});
+        } catch (_) {}
+      }
+
+      function reportError(info = {}) {
+        try {
+          const msg = String(info.message || 'Unknown client error').slice(0, 600);
+          const type = String(info.errorType || 'ClientError').slice(0, 80);
+          const route = String(info.route || (window.location.pathname + window.location.search)).slice(0, 200);
+          const dedupeKey = `${type}|${msg.slice(0, 140)}|${route}`;
+          const now = Date.now();
+          const last = recentHashes.get(dedupeKey) || 0;
+          if (now - last < 8000) return;
+          recentHashes.set(dedupeKey, now);
+          if (recentHashes.size > 60) {
+            const firstKey = recentHashes.keys().next().value;
+            recentHashes.delete(firstKey);
+          }
+
+          postSafe('/public/monitoring/client-error', {
+            category: info.category || 'frontend',
+            severity: info.severity || 'error',
+            module: info.module || 'browser',
+            errorType: type,
+            message: msg,
+            stackTrace: String(info.stackTrace || info.stack || '').slice(0, 2400),
+            route,
+            pagePath: (window.location.pathname || '/').slice(0, 140),
+            statusCode: Number(info.statusCode || 0) || 0,
+            requestId: String(info.requestId || ''),
+            context: info.context || {}
+          });
+        } catch (_) {}
+      }
+
+      function sendVitals() {
+        try {
+          const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+          if (!nav) return;
+          const loadEventMs = Math.round(nav.loadEventEnd > 0 ? nav.loadEventEnd : nav.domComplete);
+          const ttfbMs = Math.round(nav.responseStart || 0);
+          const domContentLoadedMs = Math.round(nav.domContentLoadedEventEnd || nav.domInteractive || 0);
+          if (loadEventMs <= 0 && ttfbMs <= 0) return;
+          postSafe('/public/monitoring/vitals', {
+            path: (window.location.pathname || '/').slice(0, 140),
+            ttfbMs: Math.max(0, ttfbMs),
+            domContentLoadedMs: Math.max(0, domContentLoadedMs),
+            loadEventMs: Math.max(0, loadEventMs),
+            fcpMs: fcpMs !== null ? Math.max(0, fcpMs) : null
+          });
+        } catch (_) {}
+      }
+
+      window.addEventListener('error', (event) => {
+        if (event && event.target && event.target !== window && (event.target.tagName === 'IMG' || event.target.tagName === 'SCRIPT' || event.target.tagName === 'LINK')) {
+          return;
+        }
+        const err = event?.error;
+        reportError({
+          category: 'frontend',
+          severity: 'error',
+          module: 'window-error',
+          errorType: err?.name || 'UncaughtError',
+          message: err?.message || event?.message || 'Uncaught script error',
+          stackTrace: err?.stack || `${event?.filename || ''}:${event?.lineno || 0}:${event?.colno || 0}`,
+          context: { lineno: event?.lineno || 0, colno: event?.colno || 0 }
+        });
+      });
+
+      window.addEventListener('unhandledrejection', (event) => {
+        const reason = event?.reason;
+        const msg = reason?.message || (typeof reason === 'string' ? reason : 'Unhandled promise rejection');
+        const stack = String(reason?.stack || '');
+        if (stack.includes('/@vite/client') && /WebSocket closed without opened/i.test(String(msg))) {
+          return;
+        }
+        reportError({
+          category: 'frontend',
+          severity: 'error',
+          module: 'promise-rejection',
+          errorType: reason?.name || 'UnhandledPromiseRejection',
+          message: msg,
+          stackTrace: stack
+        });
+      });
+
+      if (document.readyState === 'complete') {
+        setTimeout(sendVitals, 200);
+      } else {
+        window.addEventListener('load', () => setTimeout(sendVitals, 250), { once: true });
+      }
+
+      return { reportError, sendVitals };
+    })();
+  }
 }

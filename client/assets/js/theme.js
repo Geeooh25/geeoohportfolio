@@ -4,6 +4,7 @@
 
   var BUILTIN_ACCENTS = ['orange', 'blue', 'purple', 'emerald', 'green', 'rose', 'cyan'];
   var CACHE_KEY = 'portfolio_themes_cache_v1';
+  var SNAPSHOT_KEY = 'portfolio_active_theme_snapshot_v1';
   var dynamicThemes = [];
 
   function safeHex(val) {
@@ -26,19 +27,48 @@
   }
 
   function getCachedThemes() {
+    var list = [];
     try {
       var raw = localStorage.getItem(CACHE_KEY);
-      if (!raw) return [];
-      var parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed : [];
-    } catch (_) {
-      return [];
-    }
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) list = parsed;
+      }
+    } catch (_) {}
+    try {
+      var snapRaw = localStorage.getItem(SNAPSHOT_KEY);
+      if (snapRaw) {
+        var snap = JSON.parse(snapRaw);
+        if (snap && snap.slug && snap.tokens) {
+          var sSlug = safeSlug(snap.slug);
+          var hasSnap = list.some(function(item) { return item && safeSlug(item.slug) === sSlug; });
+          if (!hasSnap) list.push(snap);
+        }
+      }
+    } catch (_) {}
+    return list;
   }
 
   function setCachedThemes(list) {
     try {
       localStorage.setItem(CACHE_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+    } catch (_) {}
+  }
+
+  function saveActiveThemeSnapshot(slug, list) {
+    var clean = safeSlug(slug);
+    var source = Array.isArray(list) && list.length ? list : dynamicThemes;
+    var matched = (source || []).find(function(t) { return t && safeSlug(t.slug) === clean; });
+    try {
+      if (matched && matched.tokens) {
+        localStorage.setItem(SNAPSHOT_KEY, JSON.stringify({
+          slug: clean,
+          name: matched.name || clean,
+          tokens: matched.tokens
+        }));
+      } else if (BUILTIN_ACCENTS.includes(clean)) {
+        localStorage.removeItem(SNAPSHOT_KEY);
+      }
     } catch (_) {}
   }
 
@@ -146,22 +176,61 @@
     });
   }
 
+  var themeSwitchTimer = null;
+
+  function hasExplicitStoredTheme() {
+    try {
+      var s = localStorage.getItem('portfolio_theme') ||
+              localStorage.getItem('geeooh_theme') ||
+              localStorage.getItem('admin_theme');
+      return s === 'dark' || s === 'light';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function hasExplicitStoredAccent() {
+    try {
+      var s = localStorage.getItem('portfolio_accent') ||
+              localStorage.getItem('geeooh_accent') ||
+              localStorage.getItem('admin_accent');
+      return Boolean(s && getValidAccentSlugs().includes(safeSlug(s)));
+    } catch (_) {
+      return false;
+    }
+  }
+
   function readStoredTheme() {
-    var stored = localStorage.getItem('portfolio_theme') ||
-                 localStorage.getItem('geeooh_theme') ||
-                 localStorage.getItem('admin_theme');
-    if (stored === 'dark' || stored === 'light') return stored;
-    return (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+    try {
+      var stored = localStorage.getItem('portfolio_theme') ||
+                   localStorage.getItem('geeooh_theme') ||
+                   localStorage.getItem('admin_theme');
+      if (stored === 'dark' || stored === 'light') return stored;
+    } catch (_) {}
+    try {
+      var srv = localStorage.getItem('portfolio_server_theme');
+      if (srv === 'dark' || srv === 'light') return srv;
+    } catch (_) {}
+    return 'dark';
   }
 
   function readStoredAccent() {
-    var stored = localStorage.getItem('portfolio_accent') ||
-                 localStorage.getItem('geeooh_accent') ||
-                 localStorage.getItem('admin_accent') ||
-                 'orange';
+    var stored = '';
+    try {
+      stored = localStorage.getItem('portfolio_accent') ||
+               localStorage.getItem('geeooh_accent') ||
+               localStorage.getItem('admin_accent') ||
+               localStorage.getItem('portfolio_server_accent') ||
+               'orange';
+    } catch (_) {
+      stored = 'orange';
+    }
+    var clean = safeSlug(stored) || 'orange';
+    if (clean === 'green') return 'emerald';
     var valid = getValidAccentSlugs();
-    if (!valid.includes(stored)) return 'orange';
-    return stored === 'green' ? 'emerald' : stored;
+    if (valid.includes(clean)) return clean;
+    // If registry cache hasn't hydrated yet, preserve valid-looking custom slug instead of flashing orange
+    return (!dynamicThemes.length && clean) ? clean : 'orange';
   }
 
   // Inject cached custom CSS early to prevent accent flash
@@ -170,22 +239,33 @@
   var savedTheme = readStoredTheme();
   var savedAccent = readStoredAccent();
 
-  function applyTheme(theme, animate, clickX, clickY) {
+  function syncThemeToggleAria(normalizedTheme) {
+    var isDark = normalizedTheme === 'dark';
+    document.querySelectorAll('#themeToggle, #themeToggleDesk, #themeToggleMobile, .theme-toggle, .theme-toggle-admin').forEach(function(btn) {
+      btn.setAttribute('aria-pressed', String(isDark));
+      btn.setAttribute('aria-label', isDark ? 'Switch to light mode' : 'Switch to dark mode');
+    });
+  }
+
+  function applyTheme(theme, animate, _clickX, _clickY, isUserAction) {
     var normalizedTheme = theme === 'light' ? 'light' : 'dark';
     var isDark = normalizedTheme === 'dark';
+    var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    if (animate && document.body) {
-      var overlay = document.createElement('div');
-      overlay.className = 'theme-transition-overlay';
-      overlay.style.setProperty('--x', (clickX || (window.innerWidth / 2)) + 'px');
-      overlay.style.setProperty('--y', (clickY || (window.innerHeight / 2)) + 'px');
-      document.body.appendChild(overlay);
-      setTimeout(function() {
-        if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
-      }, 550);
+    if (animate && !reducedMotion && document.documentElement) {
+      if (themeSwitchTimer) {
+        clearTimeout(themeSwitchTimer);
+        themeSwitchTimer = null;
+      }
+      document.documentElement.classList.add('theme-switching');
+      themeSwitchTimer = setTimeout(function() {
+        document.documentElement.classList.remove('theme-switching');
+        themeSwitchTimer = null;
+      }, 280);
     }
 
     document.documentElement.setAttribute('data-theme', normalizedTheme);
+    document.documentElement.style.colorScheme = normalizedTheme;
     document.documentElement.classList.remove('dark-theme', 'light-theme');
     document.documentElement.classList.add(isDark ? 'dark-theme' : 'light-theme');
 
@@ -195,18 +275,30 @@
       document.body.classList.add('theme-ready');
     }
 
-    localStorage.setItem('portfolio_theme', normalizedTheme);
-    localStorage.setItem('geeooh_theme', normalizedTheme);
-    localStorage.setItem('admin_theme', normalizedTheme);
+    try {
+      localStorage.setItem('portfolio_theme', normalizedTheme);
+      localStorage.setItem('geeooh_theme', normalizedTheme);
+      localStorage.setItem('admin_theme', normalizedTheme);
+      if (isUserAction) {
+        localStorage.setItem('portfolio_theme_user_set', '1');
+      }
+    } catch (_) {}
 
+    syncThemeToggleAria(normalizedTheme);
     window.dispatchEvent(new CustomEvent('theme-change', { detail: { theme: normalizedTheme } }));
   }
 
   function applyAccent(accent, isUserAction) {
+    if (!dynamicThemes.length) {
+      dynamicThemes = getCachedThemes();
+      if (dynamicThemes.length) injectDynamicThemeCss(dynamicThemes);
+    }
     var valid = getValidAccentSlugs();
     var clean = safeSlug(accent);
-    if (!valid.includes(clean)) clean = 'orange';
+    if (!clean) clean = 'orange';
+    if (!valid.includes(clean) && dynamicThemes.length) clean = 'orange';
     var normalized = clean === 'green' ? 'emerald' : clean;
+    if (!valid.includes(normalized)) valid.push(normalized);
 
     document.documentElement.setAttribute('data-accent', normalized);
     valid.forEach(function(a) {
@@ -222,12 +314,15 @@
       document.body.classList.add('theme-ready');
     }
 
-    localStorage.setItem('portfolio_accent', normalized);
-    localStorage.setItem('geeooh_accent', normalized);
-    localStorage.setItem('admin_accent', normalized);
-    if (isUserAction) {
-      localStorage.setItem('portfolio_accent_user_set', '1');
-    }
+    try {
+      localStorage.setItem('portfolio_accent', normalized);
+      localStorage.setItem('geeooh_accent', normalized);
+      localStorage.setItem('admin_accent', normalized);
+      if (isUserAction) {
+        localStorage.setItem('portfolio_accent_user_set', '1');
+      }
+    } catch (_) {}
+    saveActiveThemeSnapshot(normalized, dynamicThemes);
 
     var swatches = document.querySelectorAll('.accent-swatch');
     swatches.forEach(function(s) {
@@ -257,23 +352,43 @@
     var userOverrode = localStorage.getItem('portfolio_accent_user_set') === '1';
 
     if (serverAccent && valid.includes(serverAccent)) {
-      if (!userOverrode || (lastServerAccent !== serverAccent)) {
+      var serverAccentChanged = Boolean(lastServerAccent && lastServerAccent !== serverAccent);
+      if ((!userOverrode && !hasExplicitStoredAccent()) || serverAccentChanged) {
         if (readStoredAccent() !== serverAccent) {
           applyAccent(serverAccent, false);
+        } else {
+          saveActiveThemeSnapshot(serverAccent, dynamicThemes);
         }
-        if (userOverrode && lastServerAccent !== serverAccent) {
+        if (serverAccentChanged) {
           localStorage.removeItem('portfolio_accent_user_set');
         }
+      } else {
+        saveActiveThemeSnapshot(readStoredAccent(), dynamicThemes);
       }
       localStorage.setItem('portfolio_server_accent', serverAccent);
+    } else {
+      saveActiveThemeSnapshot(readStoredAccent(), dynamicThemes);
     }
 
-    if ((defaultThemeMode === 'dark' || defaultThemeMode === 'light') &&
-        !localStorage.getItem('portfolio_theme') &&
-        !localStorage.getItem('geeooh_theme') &&
-        !localStorage.getItem('admin_theme')) {
-      applyTheme(defaultThemeMode, false);
+    if (defaultThemeMode === 'dark' || defaultThemeMode === 'light') {
+      var lastServerTheme = localStorage.getItem('portfolio_server_theme');
+      var userOverrodeTheme = localStorage.getItem('portfolio_theme_user_set') === '1';
+      var serverThemeChanged = Boolean(lastServerTheme && lastServerTheme !== defaultThemeMode);
+      if ((!userOverrodeTheme && !hasExplicitStoredTheme()) || serverThemeChanged) {
+        if (readStoredTheme() !== defaultThemeMode) {
+          applyTheme(defaultThemeMode, false, null, null, false);
+        }
+        if (serverThemeChanged) {
+          localStorage.removeItem('portfolio_theme_user_set');
+        }
+      }
+      localStorage.setItem('portfolio_server_theme', defaultThemeMode);
     }
+  }
+
+  function isSafePublicUrl(url) {
+    var s = String(url || '').trim();
+    return Boolean(s && (/^\/(?!\/)/.test(s) || /^https?:\/\//i.test(s)));
   }
 
   function applyPublicChrome(settings) {
@@ -288,31 +403,76 @@
         el.textContent = settings.siteTagline;
       });
     }
+    if (settings.footerSection) {
+      if (settings.footerSection.tagline) {
+        document.querySelectorAll('.footer-tagline').forEach(function(el) {
+          el.textContent = settings.footerSection.tagline;
+        });
+      }
+      if (settings.footerSection.copyrightText) {
+        document.querySelectorAll('.footer-bottom p:first-child').forEach(function(el) {
+          el.textContent = settings.footerSection.copyrightText;
+        });
+      }
+    }
+    var customLogo = String(settings.logoUrl || '').trim();
+    document.querySelectorAll('.logo-icon-link, .logo-link').forEach(function(link) {
+      var svgMark = link.querySelector('.logo-mark');
+      var imgEl = link.querySelector('.logo-custom-img');
+      if (isSafePublicUrl(customLogo)) {
+        if (!imgEl) {
+          imgEl = document.createElement('img');
+          imgEl.className = 'logo-custom-img';
+          imgEl.style.cssText = 'width:38px;height:38px;border-radius:10px;object-fit:cover;display:block;';
+          link.appendChild(imgEl);
+        }
+        imgEl.src = customLogo;
+        imgEl.alt = (settings.siteName || 'GEEOOH') + ' logo';
+        if (svgMark) svgMark.style.display = 'none';
+      } else {
+        if (imgEl) imgEl.remove();
+        if (svgMark) svgMark.style.display = '';
+      }
+    });
     var fav = String(settings.faviconUrl || '').trim();
-    if (fav && (/^\//.test(fav) || /^https?:\/\//i.test(fav))) {
-      var iconLink = document.querySelector('link[rel="icon"]');
-      if (iconLink) iconLink.setAttribute('href', fav);
+    if (isSafePublicUrl(fav)) {
+      document.querySelectorAll('link[rel="icon"]').forEach(function(iconLink) {
+        iconLink.removeAttribute('type');
+        iconLink.removeAttribute('sizes');
+        iconLink.setAttribute('href', fav);
+      });
     }
     var socials = settings.socialLinks || settings.contactInfo || {};
     if (socials.github) {
-      document.querySelectorAll('a[href*="github.com"]').forEach(function(a) {
+      document.querySelectorAll('a[href*="github.com"], a[data-social="github"]').forEach(function(a) {
         if (!a.href.includes('tab=repositories') && !a.closest('#projectGallery')) a.href = socials.github;
       });
     }
     if (socials.linkedin) {
-      document.querySelectorAll('a[href*="linkedin.com"]').forEach(function(a) { a.href = socials.linkedin; });
+      document.querySelectorAll('a[href*="linkedin.com"], a[data-social="linkedin"]').forEach(function(a) { a.href = socials.linkedin; });
     }
     if (socials.twitter) {
-      document.querySelectorAll('a[href*="twitter.com"], a[href*="x.com"]').forEach(function(a) { a.href = socials.twitter; });
+      document.querySelectorAll('a[href*="twitter.com"], a[href*="x.com"], a[data-social="x"]').forEach(function(a) { a.href = socials.twitter; });
+    }
+    if (window.GeeoohSocial && typeof window.GeeoohSocial.hydrate === 'function') {
+      window.GeeoohSocial.hydrate(document);
     }
     var maintEnabled = Boolean((settings.maintenance && settings.maintenance.enabled) || settings.maintenanceMode);
-    var maintMsg = (settings.maintenance && settings.maintenance.message) || settings.maintenanceMessage || '';
+    var maintMsg = (settings.maintenance && settings.maintenance.message) || settings.maintenanceMessage || 'Maintenance mode is active for public visitors.';
     var existingBanner = document.getElementById('maintenanceBanner');
-    if (maintEnabled && maintMsg && document.body) {
+    if (maintEnabled && document.body) {
       var banner = existingBanner || document.createElement('div');
       banner.id = 'maintenanceBanner';
-      banner.style.cssText = 'background:var(--accent-soft);border-bottom:1px solid var(--accent-border);color:var(--text-primary);text-align:center;padding:8px 16px;font-size:0.85rem;font-weight:600;position:relative;z-index:120;';
-      banner.textContent = maintMsg;
+      banner.style.cssText = 'background:var(--accent-soft);border-bottom:1px solid var(--accent-border);color:var(--text-primary);padding:8px 16px;font-size:0.85rem;font-weight:600;position:relative;z-index:120;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap;';
+      banner.textContent = '';
+      var msgSpan = document.createElement('span');
+      msgSpan.textContent = 'Preview Mode (503 active publicly): ' + maintMsg;
+      var exitLink = document.createElement('a');
+      exitLink.href = '?preview=0';
+      exitLink.textContent = 'Exit Preview';
+      exitLink.style.cssText = 'color:var(--accent-primary);text-decoration:underline;font-weight:700;';
+      banner.appendChild(msgSpan);
+      banner.appendChild(exitLink);
       if (!existingBanner) document.body.prepend(banner);
     } else if (existingBanner) {
       existingBanner.remove();
@@ -377,7 +537,9 @@
     }
   });
 
-  window.setTheme = applyTheme;
+  window.setTheme = function(theme, animate, clickX, clickY, isUser) {
+    applyTheme(theme, animate, clickX, clickY, isUser === true);
+  };
   window.setAccent = function(accent, isUser) { applyAccent(accent, isUser !== false); };
   window.geeoohApplyPublicChrome = applyPublicChrome;
   window.applyCustomThemeRegistry = function(themes, defaultAccent, defaultMode) {
@@ -403,7 +565,7 @@
         var current = document.documentElement.getAttribute('data-theme') || (document.body.classList.contains('dark-theme') ? 'dark' : 'light');
         var next = current === 'dark' ? 'light' : 'dark';
         var rect = btn.getBoundingClientRect();
-        applyTheme(next, true, rect.left + rect.width / 2, rect.top + rect.height / 2);
+        applyTheme(next, true, rect.left + rect.width / 2, rect.top + rect.height / 2, true);
       });
     });
 
@@ -438,8 +600,8 @@
 
     function buildCommands() {
       var list = [
-        { id: 'theme-dark', name: 'Switch to Dark Mode', desc: 'Deep high-contrast dark aesthetic', icon: '🌙', action: function() { applyTheme('dark', true); } },
-        { id: 'theme-light', name: 'Switch to Light Mode', desc: 'Clean, crisp high-contrast light aesthetic', icon: '☀️', action: function() { applyTheme('light', true); } }
+        { id: 'theme-dark', name: 'Switch to Dark Mode', desc: 'Deep high-contrast dark aesthetic', icon: '🌙', action: function() { applyTheme('dark', true, null, null, true); } },
+        { id: 'theme-light', name: 'Switch to Light Mode', desc: 'Clean, crisp high-contrast light aesthetic', icon: '☀️', action: function() { applyTheme('light', true, null, null, true); } }
       ];
 
       if (dynamicThemes.length) {
@@ -463,16 +625,22 @@
         );
       }
 
-      return list.concat([
+      var tmSection = document.getElementById('testimonials');
+      var hasVisibleTestimonials = (!tmSection && window.__geeoohHasTestimonials !== false) || (tmSection && !tmSection.hidden);
+      var navList = [
         { id: 'nav-home', name: 'Go to Home', desc: 'Hero section & The Unknown ring', icon: '🏠', action: function() { goHomeAnchor('#home'); } },
         { id: 'nav-projects', name: 'Browse All Projects', desc: 'Full interactive projects catalog', icon: '💼', action: function() { window.location.href = '/projects.html'; } },
         { id: 'nav-blog', name: 'Read Engineering Blog', desc: 'Articles, notes, likes & discussions', icon: '📝', action: function() { window.location.href = '/blog.html'; } },
         { id: 'nav-skills', name: 'Go to Skills', desc: 'Tech stack & interactive skill cloud', icon: '⚡', action: function() { goHomeAnchor('#skills'); } },
-        { id: 'nav-exp', name: 'Go to Experience', desc: 'Timeline & measurable impact', icon: '🏆', action: function() { goHomeAnchor('#experience'); } },
-        { id: 'nav-testimonials', name: 'Go to Testimonials', desc: 'Client reviews & recommendations', icon: '💬', action: function() { goHomeAnchor('#testimonials'); } },
+        { id: 'nav-exp', name: 'Go to Experience', desc: 'Timeline & measurable impact', icon: '🏆', action: function() { goHomeAnchor('#experience'); } }
+      ];
+      if (hasVisibleTestimonials) {
+        navList.push({ id: 'nav-testimonials', name: 'Go to Testimonials', desc: 'Client reviews & recommendations', icon: '💬', action: function() { goHomeAnchor('#testimonials'); } });
+      }
+      navList.push(
         { id: 'nav-contact', name: 'Go to Contact', desc: 'Get in touch & direct inquiry', icon: '✉️', action: function() { goHomeAnchor('#contact'); } },
         { id: 'nav-newsletter', name: 'Stay in the Loop', desc: 'Subscribe to blog & project updates', icon: '📬', action: function() { goHomeAnchor('#newsletter'); } },
-        { id: 'replay-powerup', name: 'Replay Power-Up Intro', desc: 'Re-experience the GEEOOH entrance sequence', icon: '⚡', action: function() {
+        { id: 'replay-powerup', name: 'Replay Intro', desc: 'Re-experience the GEEOOH entrance sequence', icon: '⚡', action: function() {
           if (window.GeeoohPowerUp && typeof window.GeeoohPowerUp.replay === 'function') {
             window.GeeoohPowerUp.replay();
           } else {
@@ -486,7 +654,8 @@
           var chatToggle = document.getElementById('chatToggle');
           if (chatToggle) chatToggle.click();
         }}
-      ]);
+      );
+      return list.concat(navList);
     }
 
     var activeCmdIndex = 0;
@@ -605,8 +774,9 @@
         } else if (e.key === 'Enter') {
           e.preventDefault();
           if (filteredCommands[activeCmdIndex]) {
-            filteredCommands[activeCmdIndex].action();
+            var enterAction = filteredCommands[activeCmdIndex].action;
             closeCommandPalette();
+            enterAction();
           }
         }
       });
@@ -626,8 +796,9 @@
         if (item) {
           var idx = parseInt(item.getAttribute('data-idx'), 10);
           if (filteredCommands[idx]) {
-            filteredCommands[idx].action();
+            var clickAction = filteredCommands[idx].action;
             closeCommandPalette();
+            clickAction();
           }
         }
       });

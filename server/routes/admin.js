@@ -12,7 +12,11 @@ const hashPasswordScrypt =
         return `scrypt:${salt}:${derived}`;
       };
 const cmsStore = require('../services/cmsStoreService');
+const projectSyncService = require('../services/projectSyncService');
+const cmsCollectionSyncService = require('../services/cmsCollectionSyncService');
+const blogSyncService = require('../services/blogSyncService');
 const adminAiService = require('../services/adminAiService');
+const aiModelService = require('../services/aiModelService');
 const { getFullKnowledgeOverview, saveAdminKnowledge } = require('../services/personalKnowledge');
 const {
   getGitHubSnapshot,
@@ -20,6 +24,8 @@ const {
   updateRepoAdminOverride
 } = require('../services/githubService');
 const { getConfig, updateConfig, getUsageSummary } = require('../services/runtimeConfigService');
+const emailService = require('../services/emailService');
+const securityStore = require('../services/authSecurityStore');
 
 function isMongoReady() {
   try {
@@ -54,12 +60,12 @@ async function getMergedAdminCollection(jsonItems, modelPath, normalizer, keyFn)
 // ===== ADMIN DASHBOARD STATS & ACTIVITY =====
 router.get('/stats', requireRole('admin', 'editor', 'viewer'), async (_req, res) => {
   try {
-    let projects = cmsStore.listProjects({ includeDrafts: true });
-    let blogStats = cmsStore.getBlogStats();
+    let projects = await projectSyncService.listAdminProjects();
+    let blogStats = await blogSyncService.getBlogStats();
     const subscribers = cmsStore.listSubscribers({});
-    let skills = cmsStore.listSkills({ includeHidden: true });
-    let experiences = cmsStore.listExperiences({ includeHidden: true });
-    let testimonials = cmsStore.listTestimonials({ includeHidden: true });
+    let skills = await cmsCollectionSyncService.listAdminSkills();
+    let experiences = await cmsCollectionSyncService.listAdminExperiences();
+    let testimonials = await cmsCollectionSyncService.listAdminTestimonials();
     const themes = cmsStore.listThemes({ includeInactive: true });
 
     let visibleConversations = 0;
@@ -67,23 +73,6 @@ router.get('/stats', requireRole('admin', 'editor', 'viewer'), async (_req, res)
     let mongoReadOk = false;
 
     if (isMongoReady()) {
-      const [mProjects, mBlogs, mSkills, mExperiences, mTestimonials] = await Promise.all([
-        getMergedAdminCollection(projects, '../models/Project', cmsStore.normalizeStoredProject, (p) => String(p.slug || p._id)),
-        getMergedAdminCollection(cmsStore.listBlogs({ includeDrafts: true, page: 1, limit: 500 }).blogs || [], '../models/Blog', cmsStore.normalizeStoredBlog, (b) => String(b.slug || b._id)),
-        getMergedAdminCollection(skills, '../models/Skill', cmsStore.normalizeStoredSkill, (s) => String(s.name || s._id).toLowerCase()),
-        getMergedAdminCollection(experiences, '../models/Experience', cmsStore.normalizeStoredExperience, (e) => `${String(e.type || 'work').toLowerCase()}::${String(e.title || '').toLowerCase()}::${String(e.organization || '').toLowerCase()}`),
-        getMergedAdminCollection(testimonials, '../models/Testimonial', cmsStore.normalizeStoredTestimonial, (t) => `${String(t.name || '').toLowerCase()}::${String(t.company || t._id || '').toLowerCase()}`)
-      ]);
-      projects = mProjects;
-      skills = mSkills;
-      experiences = mExperiences;
-      testimonials = mTestimonials;
-      blogStats = {
-        total: mBlogs.length,
-        published: mBlogs.filter(cmsStore.isBlogPublished).length,
-        totalLikes: mBlogs.reduce((sum, b) => sum + Number(b.likes || 0), 0),
-        totalViews: mBlogs.reduce((sum, b) => sum + Number(b.views || 0), 0)
-      };
 
       try {
         const Conversation = require('../models/Conversation');
@@ -157,7 +146,15 @@ router.get('/stats', requireRole('admin', 'editor', 'viewer'), async (_req, res)
   }
 });
 
+const {
+  setNoStoreHeaders,
+  renderMaintenanceHtml,
+  buildMaintenancePreviewSettings
+} = require('../middleware/maintenance');
+const { getPublicMaintenanceView } = require('../utils/maintenanceUtils');
+
 router.get('/activity', requireRole('admin', 'editor', 'viewer'), (req, res) => {
+  setNoStoreHeaders(res);
   const logs = cmsStore.listActivityLogs(Number(req.query.limit || 50));
   res.json({ success: true, activity: logs });
 });
@@ -167,8 +164,17 @@ router.get('/knowledge', requireRole('admin', 'editor', 'viewer'), (_req, res) =
   res.json({ success: true, ...getFullKnowledgeOverview() });
 });
 
-router.put('/knowledge', requireRole('admin', 'editor'), (req, res) => {
+const knowledgeService = require('../services/knowledgeService');
+router.put('/knowledge', requireRole('admin'), (req, res) => {
+  setNoStoreHeaders(res);
   const saved = saveAdminKnowledge(req.body || {});
+  try { knowledgeService.invalidateKnowledgeCache(); } catch (_) {}
+  cmsStore.recordActivity({
+    actor: req.user,
+    action: 'update',
+    resourceType: 'ai_knowledge',
+    summary: 'Updated Personal Knowledge Base'
+  });
   res.json({ success: true, adminKnowledge: saved });
 });
 
@@ -194,7 +200,8 @@ router.patch('/github/repos/:name', requireRole('admin', 'editor'), (req, res) =
   res.json({ success: true, repo: updated });
 });
 
-router.post('/projects/import-github', requireRole('admin', 'editor'), (req, res) => {
+router.post('/projects/import-github', requireRole('admin', 'editor'), async (req, res) => {
+  setNoStoreHeaders(res);
   const repoName = String(req.body?.repoName || '').trim();
   const snap = getGitHubSnapshot();
   const repo = (snap.repos || []).find((r) => r.name === repoName);
@@ -205,7 +212,7 @@ router.post('/projects/import-github', requireRole('admin', 'editor'), (req, res
     const techs = Array.from(
       new Set([repo.primaryLanguage, ...(repo.frameworks || []), ...(repo.topics || [])].filter((x) => x && x !== 'Unknown'))
     );
-    const created = cmsStore.createProject(
+    const created = await projectSyncService.createProject(
       {
         title: repo.name.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
         slug: repo.name,
@@ -221,142 +228,196 @@ router.post('/projects/import-github', requireRole('admin', 'editor'), (req, res
     );
     res.status(201).json({ success: true, project: created });
   } catch (err) {
-    res.status(400).json({ success: false, message: err?.message || 'Could not import repository.' });
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Could not import repository.' });
   }
 });
 
 // ===== SKILLS CRUD =====
 router.get('/skills', requireRole('admin', 'editor', 'viewer'), async (_req, res) => {
-  const skills = await getMergedAdminCollection(
-    cmsStore.listSkills({ includeHidden: true }),
-    '../models/Skill',
-    cmsStore.normalizeStoredSkill,
-    (s) => String(s.name || s._id).toLowerCase()
-  );
-  skills.sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || b.level - a.level);
+  const skills = await cmsCollectionSyncService.listAdminSkills();
   res.json({ success: true, skills });
 });
 
-router.post('/skills', requireRole('admin', 'editor'), (req, res) => {
+router.patch('/skills/reorder', requireRole('admin', 'editor'), async (req, res) => {
   try {
-    res.status(201).json({ success: true, skill: cmsStore.createSkill(req.body || {}, req.user) });
+    const skills = await cmsCollectionSyncService.reorderSkills(req.body?.orderedIds || [], req.user);
+    res.json({ success: true, skills });
   } catch (err) {
-    res.status(400).json({ success: false, message: err?.message });
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Failed to reorder skills.' });
   }
 });
 
-router.put('/skills/:id', requireRole('admin', 'editor'), (req, res) => {
-  const skill = cmsStore.updateSkill(req.params.id, req.body || {}, req.user);
-  if (!skill) return res.status(404).json({ success: false, message: 'Skill not found.' });
-  res.json({ success: true, skill });
+router.post('/skills', requireRole('admin', 'editor'), async (req, res) => {
+  try {
+    const skill = await cmsCollectionSyncService.createSkill(req.body || {}, req.user);
+    res.status(201).json({ success: true, skill });
+  } catch (err) {
+    res.status(err?.status || 400).json({ success: false, message: err?.message });
+  }
+});
+
+router.put('/skills/:id', requireRole('admin', 'editor'), async (req, res) => {
+  try {
+    const skill = await cmsCollectionSyncService.updateSkill(req.params.id, req.body || {}, req.user);
+    if (!skill) return res.status(404).json({ success: false, message: 'Skill not found.' });
+    res.json({ success: true, skill });
+  } catch (err) {
+    res.status(err?.status || 400).json({ success: false, message: err?.message });
+  }
 });
 
 router.delete('/skills/:id', requireRole('admin'), async (req, res) => {
-  const removed = cmsStore.deleteSkill(req.params.id, req.user);
-  if (isMongoReady() && removed) {
-    try {
-      const Skill = require('../models/Skill');
-      if (Skill) await Skill.deleteMany({ $or: [{ _id: req.params.id }, ...(removed.name ? [{ name: removed.name }] : [])] }).catch(() => {});
-    } catch (_) {}
+  try {
+    const removed = await cmsCollectionSyncService.deleteSkill(req.params.id, req.user);
+    if (!removed) return res.status(404).json({ success: false, message: 'Skill not found.' });
+    res.json({ success: true, removed });
+  } catch (err) {
+    res.status(err?.status || 500).json({ success: false, message: err?.message || 'Failed to delete skill.' });
   }
-  if (!removed) return res.status(404).json({ success: false, message: 'Skill not found.' });
-  res.json({ success: true, removed });
 });
 
 // ===== EXPERIENCES CRUD =====
 router.get('/experiences', requireRole('admin', 'editor', 'viewer'), async (_req, res) => {
-  const experiences = await getMergedAdminCollection(
-    cmsStore.listExperiences({ includeHidden: true }),
-    '../models/Experience',
-    cmsStore.normalizeStoredExperience,
-    (e) => `${String(e.type || 'work').toLowerCase()}::${String(e.title || '').toLowerCase()}::${String(e.organization || '').toLowerCase()}`
-  );
-  experiences.sort(
-    (a, b) => (a.order ?? 999) - (b.order ?? 999) || new Date(b.startDate || 0).getTime() - new Date(a.startDate || 0).getTime()
-  );
+  const experiences = await cmsCollectionSyncService.listAdminExperiences();
   res.json({ success: true, experiences });
 });
 
-router.post('/experiences', requireRole('admin', 'editor'), (req, res) => {
+router.patch('/experiences/reorder', requireRole('admin', 'editor'), async (req, res) => {
   try {
-    res.status(201).json({ success: true, experience: cmsStore.createExperience(req.body || {}, req.user) });
+    const experiences = await cmsCollectionSyncService.reorderExperiences(req.body?.orderedIds || [], req.user);
+    res.json({ success: true, experiences });
   } catch (err) {
-    res.status(400).json({ success: false, message: err?.message });
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Failed to reorder experiences.' });
   }
 });
 
-router.put('/experiences/:id', requireRole('admin', 'editor'), (req, res) => {
-  const experience = cmsStore.updateExperience(req.params.id, req.body || {}, req.user);
-  if (!experience) return res.status(404).json({ success: false, message: 'Experience entry not found.' });
-  res.json({ success: true, experience });
+router.post('/experiences', requireRole('admin', 'editor'), async (req, res) => {
+  try {
+    const experience = await cmsCollectionSyncService.createExperience(req.body || {}, req.user);
+    res.status(201).json({ success: true, experience });
+  } catch (err) {
+    res.status(err?.status || 400).json({ success: false, message: err?.message });
+  }
+});
+
+router.put('/experiences/:id', requireRole('admin', 'editor'), async (req, res) => {
+  try {
+    const experience = await cmsCollectionSyncService.updateExperience(req.params.id, req.body || {}, req.user);
+    if (!experience) return res.status(404).json({ success: false, message: 'Experience entry not found.' });
+    res.json({ success: true, experience });
+  } catch (err) {
+    res.status(err?.status || 400).json({ success: false, message: err?.message });
+  }
 });
 
 router.delete('/experiences/:id', requireRole('admin'), async (req, res) => {
-  const removed = cmsStore.deleteExperience(req.params.id, req.user);
-  if (isMongoReady() && removed) {
-    try {
-      const Experience = require('../models/Experience');
-      if (Experience) await Experience.deleteMany({ title: removed.title, organization: removed.organization }).catch(() => {});
-    } catch (_) {}
+  try {
+    const removed = await cmsCollectionSyncService.deleteExperience(req.params.id, req.user);
+    if (!removed) return res.status(404).json({ success: false, message: 'Experience entry not found.' });
+    res.json({ success: true, removed });
+  } catch (err) {
+    res.status(err?.status || 500).json({ success: false, message: err?.message || 'Failed to delete experience.' });
   }
-  if (!removed) return res.status(404).json({ success: false, message: 'Experience entry not found.' });
-  res.json({ success: true, removed });
 });
 
 // ===== TESTIMONIALS CRUD =====
 router.get('/testimonials', requireRole('admin', 'editor', 'viewer'), async (_req, res) => {
-  const testimonials = await getMergedAdminCollection(
-    cmsStore.listTestimonials({ includeHidden: true }),
-    '../models/Testimonial',
-    cmsStore.normalizeStoredTestimonial,
-    (t) => `${String(t.name || '').toLowerCase()}::${String(t.company || t._id || '').toLowerCase()}`
-  );
-  testimonials.sort(
-    (a, b) => (a.order ?? 999) - (b.order ?? 999) || new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
-  );
+  const testimonials = await cmsCollectionSyncService.listAdminTestimonials();
   res.json({ success: true, testimonials });
 });
 
-router.post('/testimonials', requireRole('admin', 'editor'), (req, res) => {
+router.patch('/testimonials/reorder', requireRole('admin', 'editor'), async (req, res) => {
   try {
-    res.status(201).json({ success: true, testimonial: cmsStore.createTestimonial(req.body || {}, req.user) });
+    const testimonials = await cmsCollectionSyncService.reorderTestimonials(req.body?.orderedIds || [], req.user);
+    res.json({ success: true, testimonials });
   } catch (err) {
-    res.status(400).json({ success: false, message: err?.message });
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Failed to reorder testimonials.' });
   }
 });
 
-router.put('/testimonials/:id', requireRole('admin', 'editor'), (req, res) => {
-  const testimonial = cmsStore.updateTestimonial(req.params.id, req.body || {}, req.user);
-  if (!testimonial) return res.status(404).json({ success: false, message: 'Testimonial not found.' });
-  res.json({ success: true, testimonial });
+router.post('/testimonials', requireRole('admin', 'editor'), async (req, res) => {
+  try {
+    const testimonial = await cmsCollectionSyncService.createTestimonial(req.body || {}, req.user);
+    res.status(201).json({ success: true, testimonial });
+  } catch (err) {
+    res.status(err?.status || 400).json({ success: false, message: err?.message });
+  }
+});
+
+router.put('/testimonials/:id', requireRole('admin', 'editor'), async (req, res) => {
+  try {
+    const testimonial = await cmsCollectionSyncService.updateTestimonial(req.params.id, req.body || {}, req.user);
+    if (!testimonial) return res.status(404).json({ success: false, message: 'Testimonial not found.' });
+    res.json({ success: true, testimonial });
+  } catch (err) {
+    res.status(err?.status || 400).json({ success: false, message: err?.message });
+  }
 });
 
 router.delete('/testimonials/:id', requireRole('admin'), async (req, res) => {
-  const removed = cmsStore.deleteTestimonial(req.params.id, req.user);
-  if (isMongoReady() && removed) {
-    try {
-      const Testimonial = require('../models/Testimonial');
-      if (Testimonial) await Testimonial.deleteMany({ name: removed.name, quote: removed.quote }).catch(() => {});
-    } catch (_) {}
+  try {
+    const removed = await cmsCollectionSyncService.deleteTestimonial(req.params.id, req.user);
+    if (!removed) return res.status(404).json({ success: false, message: 'Testimonial not found.' });
+    res.json({ success: true, removed });
+  } catch (err) {
+    res.status(err?.status || 500).json({ success: false, message: err?.message || 'Failed to delete testimonial.' });
   }
-  if (!removed) return res.status(404).json({ success: false, message: 'Testimonial not found.' });
-  res.json({ success: true, removed });
 });
 
 // ===== SETTINGS & THEME STUDIO =====
 router.get('/settings', requireRole('admin', 'editor', 'viewer'), (_req, res) => {
+  setNoStoreHeaders(res);
+  const maintenanceSchedulerService = require('../services/maintenanceSchedulerService');
+  maintenanceSchedulerService.evaluateAndApplyMaintenanceExpiry({ source: 'admin_settings_get' });
   res.json({ success: true, settings: cmsStore.getSettings({ isAdmin: true }) });
 });
 
 router.put('/settings', requireRole('admin'), (req, res) => {
-  const settings = cmsStore.updateSettings(req.body || {}, req.user);
-  res.json({ success: true, settings });
+  setNoStoreHeaders(res);
+  try {
+    const maintenanceSchedulerService = require('../services/maintenanceSchedulerService');
+    const settings = cmsStore.updateSettings(req.body || {}, req.user);
+    maintenanceSchedulerService.rescheduleMaintenanceAutoReopen({ source: 'admin_settings_put' });
+    try { require('../services/brandAssetService').prewarmBrandAssets(); } catch (_) {}
+    const outcome = settings.__maintenanceOutcome || {};
+    res.json({
+      success: true,
+      settings,
+      ...(outcome.immediateAutoReopen
+        ? {
+            autoReopenedImmediately: true,
+            maintenanceNotice: 'Scheduled return time has already passed with automatic reopening enabled, so Maintenance Mode was reopened automatically by System Scheduler.'
+          }
+        : {})
+    });
+  } catch (err) {
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Could not update settings.' });
+  }
+});
+
+router.post('/maintenance/preview', requireRole('admin', 'editor', 'viewer'), (req, res) => {
+  setNoStoreHeaders(res);
+  try {
+    const draftSettings = buildMaintenancePreviewSettings(req.body || {});
+    const html = renderMaintenanceHtml(draftSettings, {
+      previewMode: true,
+      siteOrigin: adminAuthService.getTrustedSiteOrigin(req)
+    });
+    const meta = getPublicMaintenanceView(draftSettings);
+    res.json({ success: true, html, meta });
+  } catch (err) {
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Could not render maintenance preview.' });
+  }
 });
 
 router.post('/settings/reset', requireRole('admin'), (req, res) => {
+  setNoStoreHeaders(res);
   try {
+    const maintenanceSchedulerService = require('../services/maintenanceSchedulerService');
     const section = String(req.body?.section || 'all');
     const settings = cmsStore.resetSettings(section, req.user);
+    maintenanceSchedulerService.rescheduleMaintenanceAutoReopen({ source: 'admin_settings_reset' });
+    try { require('../services/brandAssetService').prewarmBrandAssets(); } catch (_) {}
     res.json({ success: true, settings, section });
   } catch (err) {
     res.status(400).json({ success: false, message: err?.message || 'Could not reset settings.' });
@@ -364,6 +425,7 @@ router.post('/settings/reset', requireRole('admin'), (req, res) => {
 });
 
 router.get('/themes', requireRole('admin', 'editor', 'viewer'), (_req, res) => {
+  setNoStoreHeaders(res);
   const settings = cmsStore.getSettings({ isAdmin: true });
   res.json({
     success: true,
@@ -376,6 +438,7 @@ router.get('/themes', requireRole('admin', 'editor', 'viewer'), (_req, res) => {
 router.post('/themes', requireRole('admin'), (req, res) => {
   try {
     const theme = cmsStore.createTheme(req.body || {}, req.user);
+    try { require('../services/brandAssetService').prewarmBrandAssets(); } catch (_) {}
     res.status(201).json({ success: true, theme });
   } catch (err) {
     res.status(400).json({ success: false, message: err?.message || 'Could not create theme.' });
@@ -386,6 +449,7 @@ router.put('/themes/:id', requireRole('admin'), (req, res) => {
   try {
     const theme = cmsStore.updateTheme(req.params.id, req.body || {}, req.user);
     if (!theme) return res.status(404).json({ success: false, message: 'Theme not found.' });
+    try { require('../services/brandAssetService').prewarmBrandAssets(); } catch (_) {}
     res.json({ success: true, theme });
   } catch (err) {
     res.status(400).json({ success: false, message: err?.message || 'Could not update theme.' });
@@ -401,6 +465,7 @@ router.patch('/themes/:id/activate', requireRole('admin'), (req, res) => {
 router.post('/themes/reset', requireRole('admin'), (req, res) => {
   try {
     const result = cmsStore.resetThemeToDefault('all', req.user);
+    try { require('../services/brandAssetService').prewarmBrandAssets(); } catch (_) {}
     res.json({ success: true, ...result });
   } catch (err) {
     res.status(400).json({ success: false, message: err?.message || 'Could not reset themes.' });
@@ -411,6 +476,7 @@ router.post('/themes/:id/reset', requireRole('admin'), (req, res) => {
   try {
     const result = cmsStore.resetThemeToDefault(req.params.id, req.user);
     if (!result) return res.status(404).json({ success: false, message: 'Theme preset not found.' });
+    try { require('../services/brandAssetService').prewarmBrandAssets(); } catch (_) {}
     res.json({ success: true, ...result });
   } catch (err) {
     res.status(400).json({ success: false, message: err?.message || 'Could not reset theme preset.' });
@@ -429,30 +495,290 @@ router.delete('/themes/:id', requireRole('admin'), (req, res) => {
 
 // ===== MEDIA LIBRARY =====
 router.get('/media', requireRole('admin', 'editor', 'viewer'), (_req, res) => {
+  setNoStoreHeaders(res);
   res.json({ success: true, ...cmsStore.listMediaAssets() });
 });
 
 router.delete('/media/:id', requireRole('admin'), (req, res) => {
-  const removed = cmsStore.deleteMediaAsset(req.params.id, req.user);
-  if (!removed) return res.status(404).json({ success: false, message: 'Media asset not found.' });
-  res.json({ success: true, removed });
+  setNoStoreHeaders(res);
+  const force = req.query.force === '1' || req.query.force === 'true';
+  const result = cmsStore.deleteMediaAsset(req.params.id, req.user, { force });
+  if (!result.ok) {
+    return res.status(result.status || 404).json({
+      success: false,
+      code: result.code,
+      references: result.references || [],
+      message: result.message || 'Media asset not found.'
+    });
+  }
+  res.json({ success: true, removed: result.removed });
+});
+
+router.delete('/resume', requireRole('admin', 'editor'), (req, res) => {
+  setNoStoreHeaders(res);
+  const out = cmsStore.deleteUploadedResume(req.user);
+  res.json({ success: true, ...out });
+});
+
+// ===== EMAIL BRANDING PREVIEW & TEST =====
+router.post('/email-branding/preview', requireRole('admin', 'editor', 'viewer'), (req, res) => {
+  setNoStoreHeaders(res);
+  try {
+    const scenario = String(req.body?.scenario || 'reset').trim().toLowerCase();
+    const brandingOverride = req.body?.brandingOverride && typeof req.body.brandingOverride === 'object' ? req.body.brandingOverride : null;
+    const campaign = req.body?.campaign && typeof req.body.campaign === 'object' ? req.body.campaign : null;
+    const rendered = emailService.renderEmailPreview({
+      scenario,
+      brandingOverride,
+      campaign,
+      siteOrigin: adminAuthService.getTrustedSiteOrigin(req),
+      assetOrigin: adminAuthService.getTrustedBackendOrigin(req)
+    });
+    res.json({ success: true, ...rendered });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err?.message || 'Unable to render email preview.' });
+  }
+});
+
+router.post('/email-branding/test', requireRole('admin'), async (req, res) => {
+  setNoStoreHeaders(res);
+  const to = String(req.body?.to || req.user?.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    return res.status(400).json({ success: false, message: 'Enter a valid recipient email address for the test email.' });
+  }
+  const scenario = String(req.body?.scenario || 'reset').trim().toLowerCase();
+  const brandingOverride = req.body?.brandingOverride && typeof req.body.brandingOverride === 'object' ? req.body.brandingOverride : null;
+  if (!emailService.isSmtpConfigured()) {
+    return res.status(503).json({
+      success: false,
+      code: 'SMTP_NOT_CONFIGURED',
+      message: 'SMTP email delivery is not configured on the server (SMTP_USER / SMTP_PASS missing).',
+      hint: 'Set SMTP_USER and SMTP_PASS in the server environment to send live test emails.'
+    });
+  }
+  const mailRes = await emailService.sendTestBrandingEmail({
+    to,
+    scenario,
+    brandingOverride,
+    siteOrigin: adminAuthService.getTrustedSiteOrigin(req)
+  });
+  if (!mailRes.ok) {
+    return res.status(502).json({
+      success: false,
+      code: mailRes.category === 'auth' ? 'SMTP_AUTH_FAILED' : 'SMTP_DELIVERY_FAILED',
+      message: mailRes.error || 'SMTP test delivery failed.',
+      hint: mailRes.hint || ''
+    });
+  }
+  cmsStore.recordActivity({
+    actor: req.user,
+    action: 'email_test',
+    resourceType: 'email_branding',
+    summary: `Sent ${scenario} branded test email to ${to}`
+  });
+  return res.json({
+    success: true,
+    recipient: to,
+    providerMessageId: mailRes.providerMessageId,
+    message: `Test email accepted by SMTP server and sent to ${to}.`
+  });
 });
 
 // ===== NEWSLETTER ADMIN =====
 router.get('/newsletter', requireRole('admin', 'editor', 'viewer'), (req, res) => {
+  setNoStoreHeaders(res);
   const { status, search } = req.query || {};
+  const allSubscribers = cmsStore.listSubscribers({});
   const subscribers = cmsStore.listSubscribers({
     status: typeof status === 'string' ? status : undefined,
     search: typeof search === 'string' ? search : undefined
   });
+  const campaigns = cmsStore.listNewsletterCampaigns();
   res.json({
     success: true,
     subscribers,
     summary: {
-      total: subscribers.length,
-      active: subscribers.filter((s) => s.status === 'active').length,
-      unsubscribed: subscribers.filter((s) => s.status === 'unsubscribed').length
+      total: allSubscribers.length,
+      active: allSubscribers.filter((s) => s.status === 'active').length,
+      unsubscribed: allSubscribers.filter((s) => s.status === 'unsubscribed').length,
+      pending: allSubscribers.filter((s) => s.status === 'pending').length,
+      campaignsCount: campaigns.length
     }
+  });
+});
+
+router.get('/newsletter/my-status', requireRole('admin', 'editor', 'viewer'), (req, res) => {
+  setNoStoreHeaders(res);
+  const statusInfo = cmsStore.getSubscriberStatusByEmail(req.user?.email || '');
+  res.json({
+    success: true,
+    ...statusInfo,
+    name: req.user?.name || statusInfo.name || ''
+  });
+});
+
+router.get('/newsletter/campaigns', requireRole('admin', 'editor', 'viewer'), (_req, res) => {
+  setNoStoreHeaders(res);
+  res.json({ success: true, campaigns: cmsStore.listNewsletterCampaigns() });
+});
+
+router.post('/newsletter/campaigns', requireRole('admin', 'editor'), (req, res) => {
+  setNoStoreHeaders(res);
+  const body = req.body || {};
+  if (!String(body.subject || '').trim() && !String(body.heading || '').trim()) {
+    return res.status(400).json({ success: false, message: 'Campaign subject or headline is required.' });
+  }
+  const campaign = cmsStore.createNewsletterCampaign(body, req.user);
+  res.status(201).json({ success: true, campaign });
+});
+
+router.put('/newsletter/campaigns/:id', requireRole('admin', 'editor'), (req, res) => {
+  setNoStoreHeaders(res);
+  const updated = cmsStore.updateNewsletterCampaign(req.params.id, req.body || {}, req.user);
+  if (!updated) return res.status(404).json({ success: false, message: 'Newsletter campaign not found.' });
+  res.json({ success: true, campaign: updated });
+});
+
+router.delete('/newsletter/campaigns/:id', requireRole('admin'), (req, res) => {
+  setNoStoreHeaders(res);
+  const removed = cmsStore.deleteNewsletterCampaign(req.params.id, req.user);
+  if (!removed) return res.status(404).json({ success: false, message: 'Newsletter campaign not found.' });
+  res.json({ success: true, removed });
+});
+
+router.post('/newsletter/campaigns/preview', requireRole('admin', 'editor', 'viewer'), (req, res) => {
+  setNoStoreHeaders(res);
+  try {
+    const campaign = req.body && typeof req.body === 'object' ? req.body : {};
+    const rendered = emailService.renderEmailPreview({
+      scenario: 'newsletter',
+      campaign,
+      siteOrigin: adminAuthService.getTrustedSiteOrigin(req),
+      assetOrigin: adminAuthService.getTrustedBackendOrigin(req)
+    });
+    res.json({ success: true, ...rendered });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err?.message || 'Unable to preview campaign.' });
+  }
+});
+
+router.post('/newsletter/campaigns/test', requireRole('admin', 'editor'), async (req, res) => {
+  setNoStoreHeaders(res);
+  const body = req.body || {};
+  const to = String(body.to || req.user?.email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    return res.status(400).json({ success: false, message: 'Valid recipient email is required for test email.' });
+  }
+  const subject = String(body.subject || body.heading || 'GEEOOH Newsletter Update').trim();
+  const origin = adminAuthService.getTrustedSiteOrigin(req);
+  if (!emailService.isSmtpConfigured()) {
+    return res.status(503).json({
+      success: false,
+      code: 'SMTP_NOT_CONFIGURED',
+      message: 'SMTP is not configured on the server, so test emails cannot be sent yet.',
+      hint: 'Configure SMTP_USER and SMTP_PASS on the server.'
+    });
+  }
+  const mailRes = await emailService.sendNewsletterCampaignEmail({
+    to,
+    name: req.user?.name || 'Admin',
+    subject,
+    previewText: body.previewText || '',
+    eyebrow: body.eyebrow || 'STAY IN THE LOOP',
+    heading: body.heading || subject,
+    intro: body.intro || '',
+    body: body.body || '',
+    ctaLabel: body.ctaLabel || '',
+    ctaUrl: body.ctaUrl || '',
+    footerNote: body.footerNote || '',
+    unsubscribeUrl: `${origin.replace(/\/$/, '')}/api/v1/public/newsletter/unsubscribe?token=preview`,
+    siteOrigin: origin,
+    isTest: true
+  });
+  if (!mailRes.ok) {
+    return res.status(502).json({
+      success: false,
+      code: mailRes.category === 'auth' ? 'SMTP_AUTH_FAILED' : 'SMTP_DELIVERY_FAILED',
+      message: mailRes.error || 'Failed to deliver campaign test email.',
+      hint: mailRes.hint || ''
+    });
+  }
+  return res.json({
+    success: true,
+    recipient: to,
+    providerMessageId: mailRes.providerMessageId,
+    message: `Test campaign delivered to ${to} (subscribers and campaign counters untouched).`
+  });
+});
+
+router.post('/newsletter/campaigns/:id/send', requireRole('admin'), async (req, res) => {
+  setNoStoreHeaders(res);
+  const campaign = cmsStore.getNewsletterCampaign(req.params.id);
+  if (!campaign) return res.status(404).json({ success: false, message: 'Newsletter campaign not found.' });
+  if (!String(campaign.subject || '').trim() || (!String(campaign.intro || '').trim() && !String(campaign.body || '').trim())) {
+    return res.status(400).json({ success: false, message: 'Campaign must have a subject and body content before sending.' });
+  }
+  if (!emailService.isSmtpConfigured()) {
+    return res.status(503).json({
+      success: false,
+      code: 'SMTP_NOT_CONFIGURED',
+      message: 'Cannot broadcast campaign because SMTP email delivery is not configured on the server.',
+      hint: 'Configure SMTP_USER and SMTP_PASS on the server.'
+    });
+  }
+  const recipients = cmsStore.getActiveSubscribersForBroadcast();
+  if (!recipients.length) {
+    return res.status(400).json({ success: false, message: 'There are no active subscribers to send this campaign to.' });
+  }
+
+  const origin = adminAuthService.getTrustedSiteOrigin(req).replace(/\/$/, '');
+  const results = [];
+  let sentCount = 0;
+  let failedCount = 0;
+
+  for (const sub of recipients) {
+    const unsubUrl = `${origin}/api/v1/public/newsletter/unsubscribe?token=${encodeURIComponent(sub.unsubscribeToken)}`;
+    const r = await emailService
+      .sendNewsletterCampaignEmail({
+        to: sub.email,
+        name: sub.name || '',
+        subject: campaign.subject,
+        previewText: campaign.previewText,
+        eyebrow: campaign.eyebrow || 'STAY IN THE LOOP',
+        heading: campaign.heading || campaign.subject,
+        intro: campaign.intro,
+        body: campaign.body,
+        ctaLabel: campaign.ctaLabel,
+        ctaUrl: campaign.ctaUrl,
+        footerNote: campaign.footerNote,
+        unsubscribeUrl: unsubUrl,
+        siteOrigin: origin,
+        isTest: false
+      })
+      .catch((err) => ({ ok: false, error: err?.message || 'Send error' }));
+    if (r?.ok) {
+      sentCount++;
+      results.push({ email: sub.email, ok: true });
+    } else {
+      failedCount++;
+      results.push({ email: sub.email, ok: false, error: String(r?.error || 'Failed').slice(0, 140) });
+    }
+  }
+
+  const updated = cmsStore.recordNewsletterCampaignDelivery(
+    campaign._id,
+    { sentCount, failedCount, recipientTotal: recipients.length, results },
+    req.user
+  );
+  return res.status(sentCount > 0 ? 200 : 502).json({
+    success: sentCount > 0,
+    campaign: updated,
+    sentCount,
+    failedCount,
+    recipientTotal: recipients.length,
+    message: sentCount > 0
+      ? `Campaign delivered to ${sentCount} of ${recipients.length} active subscriber${recipients.length === 1 ? '' : 's'}${failedCount ? ` (${failedCount} failed)` : ''}.`
+      : `Campaign delivery failed for all ${recipients.length} subscriber(s).`
   });
 });
 
@@ -487,32 +813,195 @@ router.delete('/newsletter/:id', requireRole('admin'), (req, res) => {
   res.json({ success: true, removed });
 });
 
-// ===== RBAC USERS =====
-router.get('/users', requireRole('admin'), (_req, res) => {
-  res.json({ success: true, users: cmsStore.listUsers() });
+// ===== RBAC USERS, TEMPORARY ACCESS & TEAM INVITATIONS =====
+function rejectIfTemporaryAccount(req, res) {
+  if (req.user?.isTemporary) {
+    res.status(403).json({
+      success: false,
+      message: 'Temporary accounts cannot manage team members.'
+    });
+    return true;
+  }
+  return false;
+}
+
+router.get('/users', requireRole('admin'), (req, res) => {
+  setNoStoreHeaders(res);
+  if (rejectIfTemporaryAccount(req, res)) return;
+  const isOwner = Boolean(req.user?.isOwner);
+  res.json({
+    success: true,
+    canManageTemporaryAccounts: isOwner,
+    users: cmsStore.listUsers(),
+    deletedHistory: isOwner ? cmsStore.listDeletedUsersHistory(50) : []
+  });
 });
 
-router.post('/users', requireRole('admin'), (req, res) => {
-  const { email, name, role, password, active } = req.body || {};
-  if (!password || String(password).length < 8) {
+async function dispatchTeamInviteEmail({ req, targetUser, inviter }) {
+  if (!emailService.isSmtpConfigured()) {
+    return {
+      ok: false,
+      skipped: true,
+      statusCode: 503,
+      inviteStatus: 'not_configured',
+      error: 'SMTP email delivery is not configured on the server.',
+      hint: 'Configure SMTP_USER and SMTP_PASS on the server to send team invitations.'
+    };
+  }
+  const account = adminAuthService.findAccountByEmail(targetUser.email);
+  const origin = adminAuthService.getTrustedSiteOrigin(req);
+  const issued = securityStore.createResetToken({
+    email: targetUser.email,
+    accountGeneration: account?.passwordGeneration || '',
+    requestedIp: adminAuthService.getClientIp(req),
+    ttlMinutes: 1440,
+    purpose: 'invite',
+    invitedBy: inviter?.email || inviter?.name || 'Portfolio Owner'
+  });
+  const inviteUrl = `${origin.replace(/\/$/, '')}/pages/admin/login?mode=reset&token=${encodeURIComponent(issued.rawToken)}`;
+  const mailRes = await emailService.sendAdminInviteEmail({
+    to: targetUser.email,
+    name: targetUser.name,
+    role: targetUser.role,
+    invitedBy: inviter?.name || inviter?.email || 'Portfolio Owner',
+    inviteUrl,
+    expiresHours: 24,
+    isTemporary: Boolean(targetUser.isTemporary),
+    accessExpiresAt: targetUser.expiresAt || '',
+    durationLabel: targetUser.durationPreset && targetUser.durationPreset !== 'custom' ? targetUser.durationPreset : '',
+    siteOrigin: origin
+  });
+  if (!mailRes.ok) {
+    securityStore.consumeResetToken(issued.id, 'delivery_failed');
+    return {
+      ok: false,
+      statusCode: 502,
+      inviteStatus: 'failed',
+      error: mailRes.error || 'Failed to deliver invitation email.',
+      hint: mailRes.hint || ''
+    };
+  }
+  cmsStore.recordActivity({
+    actor: inviter,
+    action: 'invite',
+    resourceType: 'user',
+    resourceId: targetUser._id,
+    summary: `Sent 24h team invitation email to ${targetUser.email} (${targetUser.isTemporary ? 'temporary ' : ''}${targetUser.role})`
+  });
+  return { ok: true, inviteStatus: 'sent', expiresHours: 24 };
+}
+
+router.post('/users', requireRole('admin'), async (req, res) => {
+  setNoStoreHeaders(res);
+  if (rejectIfTemporaryAccount(req, res)) return;
+  const { email, name, role, password, active, sendInvite, accountType, isTemporary, durationPreset, expiresAt } = req.body || {};
+  const wantsInvite = Boolean(sendInvite);
+  const cleanPass = String(password || '');
+  if (!wantsInvite && cleanPass.length < 8) {
+    return res.status(400).json({ success: false, message: 'Password must be at least 8 characters unless Send Invitation Email is selected.' });
+  }
+  if (cleanPass && cleanPass.length < 8) {
     return res.status(400).json({ success: false, message: 'Password must be at least 8 characters.' });
   }
   try {
+    const initialSecret = cleanPass || crypto.randomBytes(24).toString('hex');
     const user = cmsStore.upsertUser(
-      { email, name, role, passwordHash: hashPasswordScrypt(password), active },
+      {
+        email,
+        name,
+        role,
+        passwordHash: hashPasswordScrypt(initialSecret),
+        active,
+        accountType,
+        isTemporary,
+        durationPreset,
+        expiresAt
+      },
       req.user
     );
-    res.status(201).json({ success: true, user });
+    if (wantsInvite && user.active !== false) {
+      const inviteRes = await dispatchTeamInviteEmail({ req, targetUser: user, inviter: req.user });
+      return res.status(201).json({
+        success: true,
+        user,
+        inviteEmailSent: Boolean(inviteRes.ok),
+        inviteStatus: inviteRes.inviteStatus,
+        inviteError: inviteRes.error,
+        inviteHint: inviteRes.hint
+      });
+    }
+    res.status(201).json({ success: true, user, inviteEmailSent: false });
   } catch (err) {
-    res.status(400).json({ success: false, message: err?.message });
+    res.status(err?.status || 400).json({ success: false, message: err?.message });
   }
 });
 
-router.put('/users/:id', requireRole('admin'), (req, res) => {
+router.post('/users/:id/invite', requireRole('admin'), async (req, res) => {
+  setNoStoreHeaders(res);
+  if (rejectIfTemporaryAccount(req, res)) return;
   const users = cmsStore.listUsers();
   const target = users.find((u) => u._id === req.params.id);
   if (!target) return res.status(404).json({ success: false, message: 'User not found.' });
-  const { name, role, password, active } = req.body || {};
+  if (target.isTemporary && !req.user?.isOwner) {
+    return res.status(403).json({ success: false, message: 'Only the Portfolio Owner can invite or manage temporary accounts.' });
+  }
+  if (target.active === false || target.accessStatus === 'revoked' || target.accessStatus === 'expired') {
+    return res.status(400).json({ success: false, message: 'Activate or extend the user account before sending an invitation email.' });
+  }
+  const inviteRes = await dispatchTeamInviteEmail({ req, targetUser: target, inviter: req.user });
+  if (!inviteRes.ok) {
+    return res.status(inviteRes.statusCode || 502).json({
+      success: false,
+      inviteEmailSent: false,
+      inviteStatus: inviteRes.inviteStatus,
+      message: inviteRes.error || 'Unable to send invitation email.',
+      hint: inviteRes.hint || ''
+    });
+  }
+  return res.json({
+    success: true,
+    inviteEmailSent: true,
+    inviteStatus: 'sent',
+    expiresHours: inviteRes.expiresHours,
+    message: `Invitation link (valid 24 hours) sent to ${target.email}.`
+  });
+});
+
+router.delete('/users/:id/invite', requireRole('admin'), (req, res) => {
+  setNoStoreHeaders(res);
+  if (rejectIfTemporaryAccount(req, res)) return;
+  const users = cmsStore.listUsers();
+  const target = users.find((u) => u._id === req.params.id);
+  if (!target) return res.status(404).json({ success: false, message: 'User not found.' });
+  if (target.isTemporary && !req.user?.isOwner) {
+    return res.status(403).json({ success: false, message: 'Only the Portfolio Owner can manage invitations for temporary accounts.' });
+  }
+  const rev = securityStore.revokeUserInviteTokens(target.email, req.user);
+  if (!rev.revokedCount) {
+    return res.status(400).json({ success: false, message: 'No active pending invitation found for this team member.' });
+  }
+  cmsStore.recordActivity({
+    actor: req.user,
+    action: 'invite_revoked',
+    resourceType: 'user',
+    resourceId: target._id,
+    summary: `Revoked pending team invitation for ${target.email}`
+  });
+  return res.json({
+    success: true,
+    inviteStatus: 'revoked',
+    revokedCount: rev.revokedCount,
+    message: `Pending invitation revoked for ${target.email}.`
+  });
+});
+
+router.put('/users/:id', requireRole('admin'), (req, res) => {
+  setNoStoreHeaders(res);
+  if (rejectIfTemporaryAccount(req, res)) return;
+  const users = cmsStore.listUsers();
+  const target = users.find((u) => u._id === req.params.id);
+  if (!target) return res.status(404).json({ success: false, message: 'User not found.' });
+  const { name, role, password, active, accountType, isTemporary, durationPreset, expiresAt } = req.body || {};
   try {
     const user = cmsStore.upsertUser(
       {
@@ -520,110 +1009,280 @@ router.put('/users/:id', requireRole('admin'), (req, res) => {
         name,
         role: role || target.role,
         passwordHash: password && String(password).length >= 8 ? hashPasswordScrypt(password) : undefined,
-        active: active !== undefined ? active : target.active
+        active: active !== undefined ? active : target.active,
+        accountType,
+        isTemporary,
+        durationPreset,
+        expiresAt
       },
       req.user
     );
+    if (!user.active || user.accessStatus === 'revoked' || user.accessStatus === 'expired') {
+      adminAuthService.enforceUserSocketAccess(
+        user.email,
+        user.accessStatus === 'revoked' ? 'revoked' : 'expired'
+      );
+    }
     res.json({ success: true, user });
   } catch (err) {
-    res.status(400).json({ success: false, message: err?.message });
+    res.status(err?.status || 400).json({ success: false, message: err?.message });
+  }
+});
+
+router.post('/users/:id/extend', adminAuthService.requireOwner, (req, res) => {
+  setNoStoreHeaders(res);
+  try {
+    const user = cmsStore.extendUserAccess(req.params.id, req.body || {}, req.user);
+    return res.json({
+      success: true,
+      user,
+      message: `Temporary access for ${user.email} extended until ${user.expiresAt}.`
+    });
+  } catch (err) {
+    return res.status(err?.status || 400).json({ success: false, message: err?.message });
+  }
+});
+
+router.post('/users/:id/revoke', adminAuthService.requireOwner, (req, res) => {
+  setNoStoreHeaders(res);
+  try {
+    const user = cmsStore.revokeUserAccess(req.params.id, { reason: req.body?.reason || '' }, req.user);
+    adminAuthService.enforceUserSocketAccess(
+      user.email,
+      'revoked',
+      'Your temporary workspace access has been revoked by the Portfolio Owner.'
+    );
+    return res.json({
+      success: true,
+      user,
+      message: `Temporary access revoked immediately for ${user.email}.`
+    });
+  } catch (err) {
+    return res.status(err?.status || 400).json({ success: false, message: err?.message });
   }
 });
 
 router.delete('/users/:id', requireRole('admin'), (req, res) => {
-  const removed = cmsStore.deleteUser(req.params.id, req.user);
-  if (!removed) return res.status(404).json({ success: false, message: 'User not found.' });
-  res.json({ success: true, removed });
+  setNoStoreHeaders(res);
+  if (rejectIfTemporaryAccount(req, res)) return;
+  try {
+    const removed = cmsStore.deleteUser(req.params.id, req.user);
+    if (!removed) return res.status(404).json({ success: false, message: 'User not found.' });
+    adminAuthService.enforceUserSocketAccess(
+      removed.email,
+      'revoked',
+      'Your team account has been permanently removed by an administrator.'
+    );
+    res.json({ success: true, removed });
+  } catch (err) {
+    res.status(err?.status || 400).json({ success: false, message: err?.message });
+  }
 });
 
 // ===== ADMIN AI COPILOT ROUTES =====
-router.get('/ai/state', requireRole('admin', 'editor'), (_req, res) => {
+router.get('/ai/state', requireRole('admin', 'editor', 'viewer'), async (req, res) => {
+  setNoStoreHeaders(res);
   try {
-    res.json({ success: true, ...adminAiService.getAdminAiState() });
+    res.json({ success: true, ...(await adminAiService.getAdminAiState(req.user)) });
   } catch (err) {
     console.warn('[admin routes] /ai/state fallback:', err?.message);
     res.status(200).json({
       success: true,
       persistentInstructions: [],
+      temporaryInstructions: [],
       messages: [],
       pendingProposals: [],
+      proposalHistory: [],
       incompleteProjects: [],
+      conflicts: [],
       warning: err?.message || 'Admin AI state loaded with degraded defaults.'
     });
   }
 });
 
-router.post('/ai/chat', requireRole('admin', 'editor'), async (req, res) => {
+router.post('/ai/chat', requireRole('admin', 'editor', 'viewer'), async (req, res) => {
+  setNoStoreHeaders(res);
   try {
     const out = await adminAiService.sendAdminAiMessage(
       {
         prompt: req.body?.prompt,
         focusProjectId: req.body?.focusProjectId,
+        mode: req.body?.mode,
         saveAsInstruction: Boolean(req.body?.saveAsInstruction),
-        instructionTitle: req.body?.instructionTitle
+        instructionTitle: req.body?.instructionTitle,
+        instructionScope: req.body?.instructionScope,
+        modelOverride: req.body?.modelOverride || null
       },
       req.user
     );
     res.json({ success: true, ...out });
   } catch (err) {
-    res.status(400).json({ success: false, message: err?.message || 'Admin AI request failed.' });
+    if (err?.isAiProviderFailure) {
+      return res.status(err.httpStatus || 502).json({
+        success: false,
+        aiFailed: true,
+        retryable: err.retryable !== false,
+        errorCategory: err.errorCategory || 'provider_error',
+        message: err.message || 'AI provider failed to generate a response.',
+        attempts: err.attempts || []
+      });
+    }
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Admin AI request failed.' });
   }
 });
 
-router.delete('/ai/history', requireRole('admin', 'editor'), (req, res) => {
+router.delete('/ai/history', requireRole('admin', 'editor', 'viewer'), (req, res) => {
+  setNoStoreHeaders(res);
   try {
     res.json({ success: true, ...adminAiService.clearAdminChatHistory(req.user) });
   } catch (err) {
-    res.status(400).json({ success: false, message: err?.message || 'Could not clear history.' });
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Could not clear history.' });
   }
 });
 
 router.post('/ai/instructions', requireRole('admin', 'editor'), (req, res) => {
+  setNoStoreHeaders(res);
   try {
-    const instruction = adminAiService.addPersistentInstruction(req.body || {}, req.user);
-    res.status(201).json({ success: true, instruction });
+    const out = adminAiService.addPersistentInstruction(req.body || {}, req.user);
+    res.status(201).json({ success: true, instruction: out.instruction, conflicts: out.conflicts || [] });
   } catch (err) {
-    res.status(400).json({ success: false, message: err?.message });
+    res.status(err?.status || 400).json({ success: false, message: err?.message });
   }
 });
 
 router.put('/ai/instructions/:id', requireRole('admin', 'editor'), (req, res) => {
+  setNoStoreHeaders(res);
   try {
-    const instruction = adminAiService.updatePersistentInstruction(req.params.id, req.body || {}, req.user);
-    if (!instruction) return res.status(404).json({ success: false, message: 'Instruction not found.' });
-    res.json({ success: true, instruction });
+    const out = adminAiService.updatePersistentInstruction(req.params.id, req.body || {}, req.user);
+    if (!out) return res.status(404).json({ success: false, message: 'Instruction not found.' });
+    res.json({ success: true, instruction: out.instruction, conflicts: out.conflicts || [] });
   } catch (err) {
-    res.status(400).json({ success: false, message: err?.message || 'Could not update instruction.' });
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Could not update instruction.' });
   }
 });
 
 router.delete('/ai/instructions/:id', requireRole('admin', 'editor'), (req, res) => {
+  setNoStoreHeaders(res);
   try {
     const removed = adminAiService.deletePersistentInstruction(req.params.id, req.user);
     if (!removed) return res.status(404).json({ success: false, message: 'Instruction not found.' });
     res.json({ success: true, removed });
   } catch (err) {
-    res.status(400).json({ success: false, message: err?.message || 'Could not delete instruction.' });
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Could not delete instruction.' });
   }
 });
 
-router.post('/ai/proposals/:id/approve', requireRole('admin', 'editor'), (req, res) => {
+router.post('/ai/instructions/test', requireRole('admin', 'editor', 'viewer'), async (req, res) => {
+  setNoStoreHeaders(res);
   try {
-    const result = adminAiService.approveProposal(req.params.id, req.user);
+    const preview = await adminAiService.testInstructionImpact(req.body || {}, req.user);
+    res.json({ success: true, preview });
+  } catch (err) {
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Rule preview failed.' });
+  }
+});
+
+router.post('/ai/proposals/batch/:batchId/approve', requireRole('admin', 'editor'), async (req, res) => {
+  setNoStoreHeaders(res);
+  try {
+    const result = await adminAiService.approveBatch(req.params.batchId, req.user);
+    if (!result.ok && result.appliedCount === 0) {
+      return res.status(result.status || 400).json({ success: false, message: result.message || 'Batch approval failed.', ...result });
+    }
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Could not approve batch.' });
+  }
+});
+
+router.post('/ai/proposals/batch/:batchId/reject', requireRole('admin', 'editor'), (req, res) => {
+  setNoStoreHeaders(res);
+  try {
+    const result = adminAiService.rejectBatch(req.params.batchId, req.user, req.body?.reason || '');
     if (!result.ok) return res.status(result.status || 400).json({ success: false, message: result.message });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Could not reject batch.' });
+  }
+});
+
+router.post('/ai/proposals/:id/approve', requireRole('admin', 'editor'), async (req, res) => {
+  setNoStoreHeaders(res);
+  try {
+    const result = await adminAiService.approveProposal(req.params.id, req.user);
+    if (!result.ok) return res.status(result.status || 400).json({ success: false, message: result.message, proposal: result.proposal });
     res.json({ success: true, proposal: result.proposal, result: result.result });
   } catch (err) {
-    res.status(400).json({ success: false, message: err?.message || 'Could not approve proposal.' });
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Could not approve proposal.' });
   }
 });
 
 router.post('/ai/proposals/:id/reject', requireRole('admin', 'editor'), (req, res) => {
+  setNoStoreHeaders(res);
   try {
-    const result = adminAiService.rejectProposal(req.params.id, req.user);
+    const result = adminAiService.rejectProposal(req.params.id, req.user, req.body?.reason || '');
     if (!result.ok) return res.status(result.status || 400).json({ success: false, message: result.message });
     res.json({ success: true, proposal: result.proposal });
   } catch (err) {
-    res.status(400).json({ success: false, message: err?.message || 'Could not reject proposal.' });
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Could not reject proposal.' });
+  }
+});
+
+router.post('/ai/proposals/:id/cancel', requireRole('admin', 'editor'), (req, res) => {
+  setNoStoreHeaders(res);
+  try {
+    const result = adminAiService.cancelProposal(req.params.id, req.user, req.body?.reason || '');
+    if (!result.ok) return res.status(result.status || 400).json({ success: false, message: result.message });
+    res.json({ success: true, proposal: result.proposal });
+  } catch (err) {
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Could not cancel proposal.' });
+  }
+});
+
+// ===== AI MODEL CONTROL CENTRE ROUTES =====
+router.get('/ai/models/overview', requireRole('admin', 'editor', 'viewer'), async (_req, res) => {
+  try {
+    const overview = await aiModelService.getControlCentreOverview();
+    res.json({ success: true, ...overview });
+  } catch (err) {
+    res.status(err?.status || 500).json({ success: false, message: err?.message || 'Could not load AI Model Control overview.' });
+  }
+});
+
+router.post('/ai/models/discover', requireRole('admin'), async (req, res) => {
+  try {
+    const provider = ['all', 'gemini', 'groq'].includes(req.body?.provider) ? req.body.provider : 'all';
+    const out = await aiModelService.discoverProviderModels(provider, req.user);
+    res.json({ success: true, ...out });
+  } catch (err) {
+    res.status(err?.status || 500).json({ success: false, message: err?.message || 'Model discovery failed.' });
+  }
+});
+
+router.post('/ai/models/test', requireRole('admin'), async (req, res) => {
+  try {
+    const result = await aiModelService.testSingleModel(req.body || {}, req.user);
+    res.json({ success: true, testResult: result });
+  } catch (err) {
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Model test failed.' });
+  }
+});
+
+router.put('/ai/models/config', requireRole('admin'), (req, res) => {
+  try {
+    const config = aiModelService.validateAndSaveModelConfig(req.body || {}, req.user);
+    res.json({ success: true, config });
+  } catch (err) {
+    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Could not save AI Model Control configuration.' });
+  }
+});
+
+router.post('/ai/models/verify-credentials', requireRole('admin'), async (req, res) => {
+  try {
+    const report = await aiModelService.verifyProviderCredentials(req.user);
+    res.json({ success: true, report });
+  } catch (err) {
+    res.status(err?.status || 500).json({ success: false, message: err?.message || 'Credential verification failed.' });
   }
 });
 

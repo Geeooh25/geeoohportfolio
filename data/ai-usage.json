@@ -1,118 +1,353 @@
 {
-  "dateKey": "2026-12-05",
+  "dateKey": "2026-12-17",
   "daily": {
-    "textRequests": 17,
+    "textRequests": 14,
     "sttRequests": 0,
-    "ttsRequests": 2
+    "ttsRequests": 0,
+    "inputTokens": 72936,
+    "outputTokens": 6272,
+    "totalTokens": 79208,
+    "errors": 0
   },
   "totals": {
-    "textRequests": 41,
+    "textRequests": 91,
     "sttRequests": 1,
-    "ttsRequests": 14,
+    "ttsRequests": 19,
+    "handoverRequests": 0,
+    "inputTokens": 121801,
+    "outputTokens": 11239,
+    "totalTokens": 133040,
+    "errors": 86,
     "imageGenRequests": 0,
-    "imageEditRequests": 0,
-    "handoverRequests": 0
+    "imageEditRequests": 0
   },
   "recentErrors": [
     {
       "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T11:06:09.547Z"
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
+      "at": "2026-12-16T21:47:59.822Z"
+    },
+    {
+      "area": "gemini:gemini-3.6-flash",
+      "message": "network_error: Unable to make request: TypeError: fetch failed",
+      "at": "2026-12-16T16:39:19.414Z"
+    },
+    {
+      "area": "gemini:gemini-3.5-flash",
+      "message": "network_error: Unable to make request: TypeError: fetch failed",
+      "at": "2026-12-16T16:39:12.076Z"
+    },
+    {
+      "area": "gemini:gemini-3.5-flash-lite",
+      "message": "network_error: fetch failed",
+      "at": "2026-12-16T16:39:05.247Z"
+    },
+    {
+      "area": "groq:openai/gpt-oss-20b",
+      "message": "network_error: fetch failed",
+      "at": "2026-12-16T16:39:05.191Z"
+    },
+    {
+      "area": "groq:allam-2-7b",
+      "message": "network_error: fetch failed",
+      "at": "2026-12-16T16:39:05.134Z"
+    },
+    {
+      "area": "groq:openai/gpt-oss-120b",
+      "message": "network_error: fetch failed",
+      "at": "2026-12-16T16:39:05.066Z"
+    },
+    {
+      "area": "gemini:gemini-4-hydrogen",
+      "message": "network_error: Unable to make request: TypeError: fetch failed",
+      "at": "2026-12-16T16:39:05.011Z"
+    },
+    {
+      "area": "gemini:gemini-3.1-flash-lite",
+      "message": "network_error: Unable to make request: TypeError: fetch failed",
+      "at": "2026-12-16T16:38:58.438Z"
+    },
+    {
+      "area": "gemini:gemini-3.6-flash",
+      "message": "network_error: Unable to make request: TypeError: fetch failed",
+      "at": "2026-12-16T16:38:45.919Z"
+    },
+    {
+      "area": "gemini:gemini-3.5-flash",
+      "message": "network_error: Unable to make request: TypeError: fetch failed",
+      "at": "2026-12-16T16:38:39.507Z"
+    },
+    {
+      "area": "gemini:gemini-3.5-flash-lite",
+      "message": "network_error: fetch failed",
+      "at": "2026-12-16T16:38:32.666Z"
+    },
+    {
+      "area": "groq:openai/gpt-oss-20b",
+      "message": "network_error: fetch failed",
+      "at": "2026-12-16T16:38:32.569Z"
+    },
+    {
+      "area": "groq:allam-2-7b",
+      "message": "network_error: fetch failed",
+      "at": "2026-12-16T16:38:32.366Z"
+    },
+    {
+      "area": "groq:openai/gpt-oss-120b",
+      "message": "network_error: fetch failed",
+      "at": "2026-12-16T16:38:32.228Z"
+    },
+    {
+      "area": "gemini:gemini-4-hydrogen",
+      "message": "network_error: Unable to make request: TypeError: fetch failed",
+      "at": "2026-12-16T16:38:32.034Z"
+    },
+    {
+      "area": "gemini:gemini-3.1-flash-lite",
+      "message": "network_error: Unable to make request: TypeError: fetch failed",
+      "at": "2026-12-16T16:38:25.899Z"
     },
     {
       "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T11:05:05.519Z"
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
+      "at": "2026-12-15T13:51:23.358Z"
     },
     {
       "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T11:04:01.717Z"
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
+      "at": "2026-12-15T13:50:14.940Z"
     },
     {
       "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T08:26:35.921Z"
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
+      "at": "2026-12-14T21:30:46.347Z"
+    },
+    {
+      "area": "groq_text",
+      "message": "fetch failed",
+      "at": "2026-12-13T19:52:54.336Z"
     },
     {
       "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T08:26:04.507Z"
+      "message": "fetch failed",
+      "at": "2026-12-13T19:52:54.195Z"
     },
     {
       "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T08:25:17.294Z"
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
+      "at": "2026-12-13T19:10:42.892Z"
+    },
+    {
+      "area": "groq_text",
+      "message": "fetch failed",
+      "at": "2026-12-13T19:09:15.577Z"
     },
     {
       "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T08:24:18.220Z"
+      "message": "fetch failed",
+      "at": "2026-12-13T19:09:15.523Z"
     },
     {
       "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T07:59:56.713Z"
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
+      "at": "2026-12-12T11:39:44.229Z"
     },
     {
       "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T07:59:11.676Z"
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
+      "at": "2026-12-12T11:37:49.128Z"
     },
     {
       "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T07:58:31.658Z"
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
+      "at": "2026-12-11T14:12:14.633Z"
+    },
+    {
+      "area": "groq_text",
+      "message": "fetch failed",
+      "at": "2026-12-09T17:44:16.090Z"
     },
     {
       "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T07:58:08.791Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T07:57:34.273Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T07:56:52.750Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T07:56:33.439Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T07:56:12.335Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T07:55:56.817Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-05T06:53:07.801Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-04T15:50:20.980Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 404,\\n    \\\"message\\\": \\\"This model models/gemini-2.0-flash is no longer available. Please update your code to use models/gemini-3.8-flash for the latest features and improvements. We recommend you to use t",
-      "at": "2026-12-04T15:48:39.064Z"
-    },
-    {
-      "area": "voice_tts",
-      "message": "EPERM: operation not permitted, rename 'C:\\Users\\hp\\OneDrive\\Documents\\PROJECT HOLDER\\geeooh-portfolio\\data\\ai-usage.json.tmp' -> 'C:\\Users\\hp\\OneDrive\\Documents\\PROJECT HOLDER\\geeooh-portfolio\\data\\ai-usage.json'",
-      "at": "2026-11-28T14:36:35.513Z"
+      "message": "fetch failed",
+      "at": "2026-12-09T17:44:16.043Z"
     }
-  ]
+  ],
+  "monthKey": "2026-12",
+  "monthly": {
+    "textRequests": 45,
+    "sttRequests": 0,
+    "ttsRequests": 5,
+    "inputTokens": 121801,
+    "outputTokens": 11239,
+    "totalTokens": 133040,
+    "errors": 86
+  },
+  "byModel": {
+    "gemini:gemini-3.5-flash-lite": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "requests": 6,
+      "errors": 16,
+      "inputTokens": 13987,
+      "outputTokens": 1131,
+      "totalTokens": 15118,
+      "avgLatencyMs": 3940,
+      "lastLatencyMs": 1727,
+      "lastApiMethod": "auto",
+      "lastUsedAt": "2026-12-08T08:48:40.926Z",
+      "lastErrorCategory": "bad_request"
+    },
+    "gemini:gemini-3.1-flash-lite": {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "requests": 23,
+      "errors": 25,
+      "inputTokens": 98390,
+      "outputTokens": 9072,
+      "totalTokens": 107462,
+      "avgLatencyMs": 3252,
+      "lastLatencyMs": 3158,
+      "lastApiMethod": "interactions",
+      "lastUsedAt": "2026-12-17T21:06:18.212Z",
+      "lastErrorCategory": null
+    },
+    "groq:openai/gpt-oss-120b": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "requests": 16,
+      "errors": 2,
+      "inputTokens": 9424,
+      "outputTokens": 1036,
+      "totalTokens": 10460,
+      "avgLatencyMs": 2714,
+      "lastLatencyMs": 2063,
+      "lastApiMethod": "chat_completions",
+      "lastUsedAt": "2026-12-16T21:48:07.193Z",
+      "lastErrorCategory": null
+    },
+    "gemini:gemini-3.5-flash": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash",
+      "requests": 0,
+      "errors": 16,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "avgLatencyMs": 0,
+      "lastLatencyMs": null,
+      "lastApiMethod": "auto",
+      "lastUsedAt": null,
+      "lastErrorCategory": "bad_request"
+    },
+    "gemini:gemini-3.6-flash": {
+      "provider": "gemini",
+      "model": "gemini-3.6-flash",
+      "requests": 0,
+      "errors": 16,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "avgLatencyMs": 0,
+      "lastLatencyMs": null,
+      "lastApiMethod": "auto",
+      "lastUsedAt": null,
+      "lastErrorCategory": "bad_request"
+    },
+    "gemini:gemini-4-hydrogen": {
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "requests": 0,
+      "errors": 7,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "avgLatencyMs": 0,
+      "lastLatencyMs": null,
+      "lastApiMethod": "auto",
+      "lastUsedAt": null,
+      "lastErrorCategory": "bad_request"
+    },
+    "groq:allam-2-7b": {
+      "provider": "groq",
+      "model": "allam-2-7b",
+      "requests": 0,
+      "errors": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "avgLatencyMs": 0,
+      "lastLatencyMs": null,
+      "lastApiMethod": "auto",
+      "lastUsedAt": null,
+      "lastErrorCategory": "network_error"
+    },
+    "groq:openai/gpt-oss-20b": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "requests": 0,
+      "errors": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "avgLatencyMs": 0,
+      "lastLatencyMs": null,
+      "lastApiMethod": "auto",
+      "lastUsedAt": null,
+      "lastErrorCategory": "network_error"
+    }
+  },
+  "byTask": {
+    "casual_chat": {
+      "requests": 8,
+      "errors": 17,
+      "totalTokens": 21881,
+      "lastModel": "gemini:gemini-3.1-flash-lite"
+    },
+    "website_inspection": {
+      "requests": 9,
+      "errors": 1,
+      "totalTokens": 53483,
+      "lastModel": "gemini:gemini-3.1-flash-lite"
+    },
+    "code_analysis": {
+      "requests": 1,
+      "errors": 0,
+      "totalTokens": 2855,
+      "lastModel": "gemini:gemini-3.5-flash-lite"
+    },
+    "prompt_generation": {
+      "requests": 4,
+      "errors": 0,
+      "totalTokens": 11932,
+      "lastModel": "gemini:gemini-3.1-flash-lite"
+    },
+    "complex_reasoning": {
+      "requests": 4,
+      "errors": 1,
+      "totalTokens": 11570,
+      "lastModel": "gemini:gemini-3.1-flash-lite"
+    },
+    "structured_cms_updates": {
+      "requests": 6,
+      "errors": 0,
+      "totalTokens": 31319,
+      "lastModel": "gemini:gemini-3.1-flash-lite"
+    },
+    "public_ai": {
+      "requests": 13,
+      "errors": 67,
+      "totalTokens": 0,
+      "lastModel": "groq:openai/gpt-oss-120b"
+    }
+  },
+  "latestRateLimits": {
+    "groq": {
+      "remainingRequests": 999,
+      "limitRequests": 1000,
+      "remainingTokens": 6467,
+      "limitTokens": 8000,
+      "capturedAt": "2026-12-09T09:59:42.593Z"
+    }
+  }
 }

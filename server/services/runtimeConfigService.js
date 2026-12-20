@@ -29,17 +29,38 @@ const DEFAULT_CONFIG = {
 
 const DEFAULT_USAGE = {
   dateKey: new Date().toISOString().slice(0, 10),
+  monthKey: new Date().toISOString().slice(0, 7),
   daily: {
     textRequests: 0,
     sttRequests: 0,
-    ttsRequests: 0
+    ttsRequests: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    totalTokens: 0,
+    errors: 0
+  },
+  monthly: {
+    textRequests: 0,
+    sttRequests: 0,
+    ttsRequests: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    totalTokens: 0,
+    errors: 0
   },
   totals: {
     textRequests: 0,
     sttRequests: 0,
     ttsRequests: 0,
-    handoverRequests: 0
+    handoverRequests: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    totalTokens: 0,
+    errors: 0
   },
+  byModel: {},
+  byTask: {},
+  latestRateLimits: {},
   recentErrors: []
 };
 
@@ -148,10 +169,22 @@ function updateConfig(patch = {}) {
 function loadUsage() {
   const usage = readJsonSafe(USAGE_FILE, DEFAULT_USAGE);
   const today = new Date().toISOString().slice(0, 10);
+  const month = today.slice(0, 7);
   if (usage.dateKey !== today) {
     usage.dateKey = today;
     usage.daily = { ...DEFAULT_USAGE.daily };
   }
+  if (!usage.monthKey || usage.monthKey !== month) {
+    usage.monthKey = month;
+    usage.monthly = { ...DEFAULT_USAGE.monthly };
+  }
+  usage.daily = { ...DEFAULT_USAGE.daily, ...(usage.daily || {}) };
+  usage.monthly = { ...DEFAULT_USAGE.monthly, ...(usage.monthly || {}) };
+  usage.totals = { ...DEFAULT_USAGE.totals, ...(usage.totals || {}) };
+  usage.byModel = usage.byModel && typeof usage.byModel === 'object' ? usage.byModel : {};
+  usage.byTask = usage.byTask && typeof usage.byTask === 'object' ? usage.byTask : {};
+  usage.latestRateLimits = usage.latestRateLimits && typeof usage.latestRateLimits === 'object' ? usage.latestRateLimits : {};
+  usage.recentErrors = Array.isArray(usage.recentErrors) ? usage.recentErrors : [];
   return usage;
 }
 
@@ -167,8 +200,100 @@ function recordUsage(kind) {
   if (!field) return usage;
   if (field !== 'handoverRequests') {
     usage.daily[field] = (usage.daily[field] || 0) + 1;
+    usage.monthly[field] = (usage.monthly[field] || 0) + 1;
   }
   usage.totals[field] = (usage.totals[field] || 0) + 1;
+  writeJsonSafe(USAGE_FILE, usage);
+  return usage;
+}
+
+function recordModelMetrics({
+  provider = 'gemini',
+  model = '',
+  taskKey = 'general',
+  apiMethod = 'generateContent',
+  ok = true,
+  latencyMs = 0,
+  inputTokens = 0,
+  outputTokens = 0,
+  totalTokens = 0,
+  errorCategory = null,
+  rateLimits = null
+} = {}) {
+  const usage = loadUsage();
+  const inTok = Math.max(0, Number(inputTokens) || 0);
+  const outTok = Math.max(0, Number(outputTokens) || 0);
+  const totTok = Math.max(inTok + outTok, Number(totalTokens) || 0);
+  const key = `${provider}:${model}`;
+
+  if (ok) {
+    usage.daily.textRequests += 1;
+    usage.monthly.textRequests += 1;
+    usage.totals.textRequests += 1;
+    usage.daily.inputTokens += inTok;
+    usage.daily.outputTokens += outTok;
+    usage.daily.totalTokens += totTok;
+    usage.monthly.inputTokens += inTok;
+    usage.monthly.outputTokens += outTok;
+    usage.monthly.totalTokens += totTok;
+    usage.totals.inputTokens += inTok;
+    usage.totals.outputTokens += outTok;
+    usage.totals.totalTokens += totTok;
+  } else {
+    usage.daily.errors += 1;
+    usage.monthly.errors += 1;
+    usage.totals.errors += 1;
+  }
+
+  const prevM = usage.byModel[key] || {
+    provider,
+    model,
+    requests: 0,
+    errors: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    totalTokens: 0,
+    avgLatencyMs: 0,
+    lastLatencyMs: null,
+    lastApiMethod: apiMethod,
+    lastUsedAt: null,
+    lastErrorCategory: null
+  };
+  const nextReqCount = prevM.requests + (ok ? 1 : 0);
+  const cleanLat = Number(latencyMs) > 0 ? Math.round(Number(latencyMs)) : prevM.lastLatencyMs;
+  const nextAvgLat =
+    ok && Number(latencyMs) > 0
+      ? Math.round(((prevM.avgLatencyMs || 0) * prevM.requests + Number(latencyMs)) / Math.max(1, nextReqCount))
+      : prevM.avgLatencyMs;
+
+  usage.byModel[key] = {
+    ...prevM,
+    requests: nextReqCount,
+    errors: prevM.errors + (ok ? 0 : 1),
+    inputTokens: prevM.inputTokens + (ok ? inTok : 0),
+    outputTokens: prevM.outputTokens + (ok ? outTok : 0),
+    totalTokens: prevM.totalTokens + (ok ? totTok : 0),
+    avgLatencyMs: nextAvgLat,
+    lastLatencyMs: cleanLat,
+    lastApiMethod: apiMethod || prevM.lastApiMethod,
+    lastUsedAt: ok ? new Date().toISOString() : prevM.lastUsedAt,
+    lastErrorCategory: ok ? null : errorCategory || prevM.lastErrorCategory
+  };
+
+  if (taskKey) {
+    const prevT = usage.byTask[taskKey] || { requests: 0, errors: 0, totalTokens: 0, lastModel: null };
+    usage.byTask[taskKey] = {
+      requests: prevT.requests + (ok ? 1 : 0),
+      errors: prevT.errors + (ok ? 0 : 1),
+      totalTokens: prevT.totalTokens + (ok ? totTok : 0),
+      lastModel: ok ? `${provider}:${model}` : prevT.lastModel
+    };
+  }
+
+  if (rateLimits && typeof rateLimits === 'object') {
+    usage.latestRateLimits[provider] = rateLimits;
+  }
+
   writeJsonSafe(USAGE_FILE, usage);
   return usage;
 }
@@ -181,9 +306,9 @@ function recordError(area, message) {
     .replace(/ghp_[0-9A-Za-z_-]{15,}/g, '[REDACTED_TOKEN]')
     .slice(0, 260);
   usage.recentErrors = [
-    { area: String(area || 'system').slice(0, 40), message: safeMsg, at: new Date().toISOString() },
+    { area: String(area || 'system').slice(0, 60), message: safeMsg, at: new Date().toISOString() },
     ...(Array.isArray(usage.recentErrors) ? usage.recentErrors : [])
-  ].slice(0, 20);
+  ].slice(0, 30);
   writeJsonSafe(USAGE_FILE, usage);
 }
 
@@ -220,7 +345,9 @@ module.exports = {
   getConfig,
   getPublicConfig,
   updateConfig,
+  loadUsage,
   recordUsage,
+  recordModelMetrics,
   recordError,
   checkRateLimit,
   getUsageSummary

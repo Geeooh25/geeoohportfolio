@@ -6,8 +6,13 @@ const path = require('path');
 const router = express.Router();
 
 const cmsStore = require('../services/cmsStoreService');
+const projectSyncService = require('../services/projectSyncService');
+const blogSyncService = require('../services/blogSyncService');
+const { setNoStoreHeaders } = require('../middleware/maintenance');
 const runtimeConfigService = require('../services/runtimeConfigService');
+const adminAuthService = require('../services/adminAuthService');
 const emailService = require('../services/emailService');
+const emailTemplateService = require('../services/emailTemplateService');
 const { validateMessage } = require('../middleware/validate');
 const {
   bootstrapGuestSession,
@@ -80,108 +85,28 @@ function getOrCreateVisitorHash(req, res) {
 }
 
 // ===== PROJECTS =====
-function normalizeExternalProjectDoc(raw) {
-  if (!raw || typeof raw !== 'object') return null;
-  const doc = typeof raw.toObject === 'function' ? raw.toObject() : raw;
-  const idStr = doc._id ? String(doc._id) : '';
-  const slug = String(doc.slug || cmsStore.slugify(doc.title || doc.name || idStr || 'project'));
-  const rawStatus = typeof doc.status === 'string' ? doc.status.trim().toLowerCase() : '';
-  const status = ['draft', 'published', 'archived'].includes(rawStatus)
-    ? rawStatus
-    : (doc.published === false ? 'draft' : 'published');
-  const images = Array.isArray(doc.images)
-    ? doc.images
-        .map((img, i) => {
-          if (typeof img === 'string' && img.trim()) return { url: img.trim(), alt: doc.title || '', caption: '', isHero: i === 0 };
-          if (img && img.url) return { url: img.url, alt: img.alt || doc.title || '', caption: img.caption || '', isHero: Boolean(img.isHero ?? i === 0) };
-          return null;
-        })
-        .filter(Boolean)
-    : [];
-  if (!images.length && (doc.coverImage || doc.image || doc.heroImage)) {
-    images.push({ url: doc.coverImage || doc.image || doc.heroImage, alt: doc.title || '', caption: '', isHero: true });
-  }
-  return {
-    ...doc,
-    _id: idStr || ('proj_' + slug),
-    slug,
-    category: String(doc.category || 'fullstack').toLowerCase(),
-    technologies: Array.isArray(doc.technologies) ? doc.technologies : [],
-    images,
-    stats: {
-      stars: Number(doc.stats?.stars || 0),
-      forks: Number(doc.stats?.forks || 0),
-      views: Number(doc.stats?.views || 0)
-    },
-    links: {
-      live: doc.links?.live || doc.liveUrl || '#',
-      github: doc.links?.github || doc.githubUrl || '',
-      demo: doc.links?.demo || doc.demoUrl || ''
-    },
-    status,
-    featured: Boolean(doc.featured),
-    order: typeof doc.order === 'number' ? doc.order : 999
-  };
-}
-
-async function getMergedPublicProjects({ category, featured } = {}) {
-  const jsonProjects = cmsStore.listProjects({ includeDrafts: false, category, featured });
-  if (!isMongoReady()) return jsonProjects;
-
-  try {
-    const Project = require('../models/Project');
-    if (!Project || typeof Project.find !== 'function') return jsonProjects;
-    const mongoDocs = await Project.find({}).lean();
-    if (!Array.isArray(mongoDocs) || mongoDocs.length === 0) return jsonProjects;
-
-    const mergedBySlug = new Map();
-    for (const p of jsonProjects) {
-      mergedBySlug.set(String(p.slug || p._id), p);
-    }
-    for (const raw of mongoDocs) {
-      const norm = normalizeExternalProjectDoc(raw);
-      if (!norm || norm.status !== 'published') continue;
-      if (category && category !== 'all' && norm.category !== category.toLowerCase()) continue;
-      if (typeof featured === 'boolean' && Boolean(norm.featured) !== featured) continue;
-      mergedBySlug.set(String(norm.slug || norm._id), norm);
-    }
-    return Array.from(mergedBySlug.values()).sort(
-      (a, b) => (a.order ?? 999) - (b.order ?? 999) || new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
-    );
-  } catch (err) {
-    console.warn('[public/projects] Mongo lookup fallback to JSON:', err.message);
-    return jsonProjects;
-  }
+function getMergedPublicProjects(opts = {}) {
+  return projectSyncService.listPublicProjects(opts);
 }
 
 router.get('/projects', async (req, res) => {
+  setNoStoreHeaders(res);
   const category = typeof req.query.category === 'string' ? req.query.category : undefined;
-  const featured = req.query.featured === 'true' ? true : undefined;
+  const featured = req.query.featured === 'true' ? true : (req.query.featured === 'false' ? false : undefined);
   const projects = await getMergedPublicProjects({ category, featured });
   res.json({ success: true, projects });
 });
 
 router.get('/projects/featured', async (_req, res) => {
+  setNoStoreHeaders(res);
   const projects = await getMergedPublicProjects({ featured: true });
   res.json({ success: true, projects });
 });
 
 router.get('/projects/:slug', async (req, res) => {
+  setNoStoreHeaders(res);
   const target = String(req.params.slug || '');
-  let project = cmsStore.getProjectBySlugOrId(target, { includeDrafts: false, incrementViews: true });
-  if (!project && isMongoReady()) {
-    try {
-      const Project = require('../models/Project');
-      if (Project && typeof Project.findOne === 'function') {
-        const query = /^[a-f0-9]{24}$/i.test(target) ? { $or: [{ slug: target }, { _id: target }] } : { slug: target };
-        const found = await Project.findOne(query).lean();
-        const norm = normalizeExternalProjectDoc(found);
-        if (norm && norm.status === 'published') {
-          project = norm;
-        }
-      }
-    } catch (_) {}
-  }
+  const project = await projectSyncService.getPublicProject(target, { incrementViews: true });
   if (!project) {
     return res.status(404).json({ success: false, message: 'Project not found.' });
   }
@@ -191,90 +116,20 @@ router.get('/projects/:slug', async (req, res) => {
 });
 
 // ===== BLOGS =====
-async function getMergedPublicBlogs({ category, tag, search, page = 1, limit = 20, visitorHash = '' } = {}) {
-  if (!isMongoReady()) {
-    return cmsStore.listBlogs({ includeDrafts: false, category, tag, search, page, limit, visitorHash });
-  }
-  const baseData = cmsStore.listBlogs({ includeDrafts: false, page: 1, limit: 500, visitorHash });
-  let items = baseData.blogs.slice();
-  try {
-    const Blog = require('../models/Blog');
-    if (Blog && typeof Blog.find === 'function') {
-      const mongoDocs = await Blog.find({}).lean();
-      if (Array.isArray(mongoDocs) && mongoDocs.length > 0) {
-        const bySlug = new Map();
-        for (const b of items) {
-          bySlug.set(String(b.slug || b._id), b);
-        }
-        mongoDocs.forEach((raw, idx) => {
-          const norm = cmsStore.normalizeStoredBlog(raw, idx);
-          if (!norm || !cmsStore.isBlogPublished(norm)) return;
-          const comments = Array.isArray(norm.comments) ? norm.comments : [];
-          bySlug.set(String(norm.slug || norm._id), {
-            ...norm,
-            liked: false,
-            commentsCount: comments.filter((c) => c && c.approved !== false).length
-          });
-        });
-        items = Array.from(bySlug.values());
-      }
-    }
-  } catch (err) {
-    console.warn('[public/blogs] Mongo lookup fallback to JSON:', err.message);
-  }
-
-  if (category && category !== 'all') {
-    const cLow = String(category).toLowerCase();
-    items = items.filter((b) => String(b.category || '').toLowerCase() === cLow);
-  }
-  if (tag) {
-    const tLow = String(tag).toLowerCase();
-    items = items.filter((b) => (Array.isArray(b.tags) ? b.tags : []).some((x) => String(x).toLowerCase() === tLow));
-  }
-  if (search) {
-    const q = String(search).toLowerCase().trim();
-    items = items.filter(
-      (b) =>
-        (b.title || '').toLowerCase().includes(q) ||
-        (b.excerpt || '').toLowerCase().includes(q) ||
-        (b.category || '').toLowerCase().includes(q) ||
-        (Array.isArray(b.tags) ? b.tags : []).some((x) => String(x).toLowerCase().includes(q))
-    );
-  }
-  items.sort((a, b) => new Date(b.publishedAt || b.createdAt || 0).getTime() - new Date(a.publishedAt || a.createdAt || 0).getTime());
-
-  const total = items.length;
-  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 20));
-  const safePage = Math.max(1, Number(page) || 1);
-  const start = (safePage - 1) * safeLimit;
-  return {
-    blogs: items.slice(start, start + safeLimit),
-    total,
-    page: safePage,
-    pages: Math.max(1, Math.ceil(total / safeLimit))
-  };
-}
-
-async function findMongoBlogBySlugOrId(target) {
-  if (!isMongoReady()) return null;
-  try {
-    const Blog = require('../models/Blog');
-    if (!Blog || typeof Blog.findOne !== 'function') return null;
-    const query = /^[a-f0-9]{24}$/i.test(target) ? { $or: [{ slug: target }, { _id: target }] } : { slug: target };
-    const found = await Blog.findOne(query);
-    return found || null;
-  } catch (_) {
-    return null;
-  }
+function getMergedPublicBlogs(opts = {}) {
+  return blogSyncService.listPublicBlogs(opts);
 }
 
 router.get('/blogs', async (req, res) => {
+  setNoStoreHeaders(res);
   const visitorHash = getOrCreateVisitorHash(req, res);
-  const { category, tag, search, page, limit } = req.query || {};
+  const { category, tag, search, featured, page, limit } = req.query || {};
+  const featuredFilter = featured === 'true' ? true : (featured === 'false' ? false : undefined);
   const data = await getMergedPublicBlogs({
     category: typeof category === 'string' ? category : undefined,
     tag: typeof tag === 'string' ? tag : undefined,
     search: typeof search === 'string' ? search : undefined,
+    featured: featuredFilter,
     page: Number(page || 1),
     limit: Number(limit || 20),
     visitorHash
@@ -282,31 +137,31 @@ router.get('/blogs', async (req, res) => {
   res.json({ success: true, ...data });
 });
 
+router.get('/blogs/featured', async (req, res) => {
+  setNoStoreHeaders(res);
+  const visitorHash = getOrCreateVisitorHash(req, res);
+  const limit = Math.max(1, Math.min(20, Number(req.query?.limit || 3) || 3));
+  const data = await getMergedPublicBlogs({
+    featured: true,
+    page: 1,
+    limit,
+    visitorHash
+  });
+  res.json({ success: true, ...data });
+});
+
 router.get('/blogs/:slug', async (req, res) => {
+  setNoStoreHeaders(res);
   const visitorHash = getOrCreateVisitorHash(req, res);
   const target = String(req.params.slug || '');
-  let blog = cmsStore.getBlogBySlugOrId(target, { includeDrafts: false, incrementViews: true, visitorHash });
-  if (!blog && isMongoReady()) {
-    const mongoDoc = await findMongoBlogBySlugOrId(target);
-    if (mongoDoc) {
-      const norm = cmsStore.normalizeStoredBlog(mongoDoc);
-      if (norm && cmsStore.isBlogPublished(norm)) {
-        try {
-          mongoDoc.views = Number(mongoDoc.views || 0) + 1;
-          await mongoDoc.save();
-          norm.views = mongoDoc.views;
-        } catch (_) {}
-        blog = {
-          ...norm,
-          liked: false,
-          commentsCount: (norm.comments || []).filter((c) => c && c.approved !== false).length
-        };
-      }
-    }
-  }
+  const blog = await blogSyncService.getPublicBlog(target, { incrementViews: true, visitorHash });
   if (!blog) {
     return res.status(404).json({ success: false, message: 'Blog post not found.' });
   }
+  const [relations, relatedData] = await Promise.all([
+    blogSyncService.resolveBlogRelations(blog, { visitorHash }),
+    getMergedPublicBlogs({ limit: 6, visitorHash })
+  ]);
   const publicBlog = {
     ...blog,
     comments: (blog.comments || [])
@@ -316,22 +171,25 @@ router.get('/blogs/:slug', async (req, res) => {
         name: c.name,
         content: c.content,
         createdAt: c.createdAt
-      }))
+      })),
+    relatedProjectsData: relations.relatedProjectsData,
+    relatedArticlesData: relations.relatedArticlesData
   };
-  const relatedData = await getMergedPublicBlogs({ limit: 6, visitorHash });
   const related = (relatedData.blogs || []).filter((b) => String(b._id) !== String(blog._id) && b.slug !== blog.slug).slice(0, 3);
-  res.json({ success: true, blog: publicBlog, related });
+  res.json({
+    success: true,
+    blog: publicBlog,
+    related,
+    relatedProjectsData: relations.relatedProjectsData,
+    relatedArticlesData: relations.relatedArticlesData
+  });
 });
 
 router.get('/blogs/:slug/like', async (req, res) => {
+  setNoStoreHeaders(res);
   const visitorHash = getOrCreateVisitorHash(req, res);
   const target = String(req.params.slug || '');
-  let blog = cmsStore.getBlogBySlugOrId(target, { includeDrafts: false, incrementViews: false, visitorHash });
-  if (!blog && isMongoReady()) {
-    const mongoDoc = await findMongoBlogBySlugOrId(target);
-    const norm = mongoDoc ? cmsStore.normalizeStoredBlog(mongoDoc) : null;
-    if (norm && cmsStore.isBlogPublished(norm)) blog = norm;
-  }
+  const blog = await blogSyncService.getPublicBlog(target, { incrementViews: false, visitorHash });
   if (!blog) {
     return res.status(404).json({ success: false, message: 'Blog post not found.' });
   }
@@ -342,17 +200,7 @@ router.post('/blogs/:slug/like', async (req, res) => {
   const visitorHash = getOrCreateVisitorHash(req, res);
   const desired = ['like', 'unlike', 'toggle'].includes(req.body?.action) ? req.body.action : 'toggle';
   const target = String(req.params.slug || '');
-  let result = cmsStore.toggleBlogLike(target, visitorHash, desired);
-  if (!result && isMongoReady()) {
-    const mongoDoc = await findMongoBlogBySlugOrId(target);
-    const norm = mongoDoc ? cmsStore.normalizeStoredBlog(mongoDoc) : null;
-    if (norm && cmsStore.isBlogPublished(norm)) {
-      const nextLikes = desired === 'unlike' ? Math.max(0, Number(mongoDoc.likes || 0) - 1) : Number(mongoDoc.likes || 0) + 1;
-      mongoDoc.likes = nextLikes;
-      await mongoDoc.save().catch(() => {});
-      result = { blogId: String(mongoDoc._id), slug: norm.slug, likes: nextLikes, liked: desired !== 'unlike' };
-    }
-  }
+  const result = await blogSyncService.toggleBlogLike(target, visitorHash, desired);
   if (!result) {
     return res.status(404).json({ success: false, message: 'Blog post not found.' });
   }
@@ -366,29 +214,7 @@ router.post('/blogs/:slug/comments', async (req, res) => {
   }
   try {
     const target = String(req.params.slug || '');
-    let comment = cmsStore.addBlogComment(target, req.body || {});
-    if (!comment && isMongoReady()) {
-      const mongoDoc = await findMongoBlogBySlugOrId(target);
-      const norm = mongoDoc ? cmsStore.normalizeStoredBlog(mongoDoc) : null;
-      if (norm && cmsStore.isBlogPublished(norm)) {
-        const cleanName = String(req.body?.name || '').trim().slice(0, 80);
-        const cleanEmail = String(req.body?.email || '').trim().toLowerCase().slice(0, 140);
-        const cleanContent = String(req.body?.content || '').trim().slice(0, 2000);
-        if (cleanName.length < 2) throw new Error('Please enter your name (at least 2 characters).');
-        if (cleanContent.length < 2) throw new Error('Comment content cannot be empty.');
-        comment = {
-          _id: 'cmt_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex'),
-          name: cleanName,
-          email: cleanEmail,
-          content: cleanContent,
-          approved: true,
-          createdAt: new Date().toISOString()
-        };
-        if (!Array.isArray(mongoDoc.comments)) mongoDoc.comments = [];
-        mongoDoc.comments.unshift(comment);
-        await mongoDoc.save();
-      }
-    }
+    const comment = await blogSyncService.addBlogComment(target, req.body || {});
     if (!comment) {
       return res.status(404).json({ success: false, message: 'Blog post not found.' });
     }
@@ -402,87 +228,18 @@ router.post('/blogs/:slug/comments', async (req, res) => {
 });
 
 // ===== SKILLS, EXPERIENCE, TESTIMONIALS =====
-async function getMergedPublicSkills() {
-  const jsonSkills = cmsStore.listSkills({ includeHidden: false });
-  if (!isMongoReady()) return jsonSkills;
-  try {
-    const Skill = require('../models/Skill');
-    if (!Skill || typeof Skill.find !== 'function') return jsonSkills;
-    const mongoDocs = await Skill.find({}).lean();
-    if (!Array.isArray(mongoDocs) || mongoDocs.length === 0) return jsonSkills;
+const cmsCollectionSyncService = require('../services/cmsCollectionSyncService');
 
-    const merged = new Map();
-    for (const s of jsonSkills) {
-      merged.set(String(s.name || s._id).toLowerCase(), s);
-    }
-    mongoDocs.forEach((raw, idx) => {
-      const norm = cmsStore.normalizeStoredSkill(raw, idx);
-      if (!norm || !cmsStore.isSkillVisible(norm)) return;
-      merged.set(String(norm.name || norm._id).toLowerCase(), norm);
-    });
-    return Array.from(merged.values()).sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || b.level - a.level);
-  } catch (err) {
-    console.warn('[public/skills] Mongo lookup fallback to JSON:', err.message);
-    return jsonSkills;
-  }
+async function getMergedPublicSkills() {
+  return cmsCollectionSyncService.listPublicSkills();
 }
 
 async function getMergedPublicExperiences() {
-  const jsonExp = cmsStore.listExperiences({ includeHidden: false });
-  if (!isMongoReady()) return jsonExp;
-  try {
-    const Experience = require('../models/Experience');
-    if (!Experience || typeof Experience.find !== 'function') return jsonExp;
-    const mongoDocs = await Experience.find({}).lean();
-    if (!Array.isArray(mongoDocs) || mongoDocs.length === 0) return jsonExp;
-
-    const merged = new Map();
-    for (const e of jsonExp) {
-      const key = `${String(e.type || 'work').toLowerCase()}::${String(e.title || '').toLowerCase()}::${String(e.organization || '').toLowerCase()}`;
-      merged.set(key, e);
-    }
-    mongoDocs.forEach((raw, idx) => {
-      const norm = cmsStore.normalizeStoredExperience(raw, idx);
-      if (!norm || !cmsStore.isExperienceVisible(norm)) return;
-      const key = `${String(norm.type || 'work').toLowerCase()}::${String(norm.title || '').toLowerCase()}::${String(norm.organization || '').toLowerCase()}`;
-      merged.set(key, norm);
-    });
-    return Array.from(merged.values()).sort(
-      (a, b) => (a.order ?? 999) - (b.order ?? 999) || new Date(b.startDate || 0).getTime() - new Date(a.startDate || 0).getTime()
-    );
-  } catch (err) {
-    console.warn('[public/experiences] Mongo lookup fallback to JSON:', err.message);
-    return jsonExp;
-  }
+  return cmsCollectionSyncService.listPublicExperiences();
 }
 
 async function getMergedPublicTestimonials() {
-  const jsonTms = cmsStore.listTestimonials({ includeHidden: false });
-  if (!isMongoReady()) return jsonTms;
-  try {
-    const Testimonial = require('../models/Testimonial');
-    if (!Testimonial || typeof Testimonial.find !== 'function') return jsonTms;
-    const mongoDocs = await Testimonial.find({}).lean();
-    if (!Array.isArray(mongoDocs) || mongoDocs.length === 0) return jsonTms;
-
-    const merged = new Map();
-    for (const t of jsonTms) {
-      const key = `${String(t.name || '').toLowerCase()}::${String(t.company || t._id || '').toLowerCase()}`;
-      merged.set(key, t);
-    }
-    mongoDocs.forEach((raw, idx) => {
-      const norm = cmsStore.normalizeStoredTestimonial(raw, idx);
-      if (!norm || !cmsStore.isTestimonialVisible(norm)) return;
-      const key = `${String(norm.name || '').toLowerCase()}::${String(norm.company || norm._id || '').toLowerCase()}`;
-      merged.set(key, norm);
-    });
-    return Array.from(merged.values()).sort(
-      (a, b) => (a.order ?? 999) - (b.order ?? 999) || new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
-    );
-  } catch (err) {
-    console.warn('[public/testimonials] Mongo lookup fallback to JSON:', err.message);
-    return jsonTms;
-  }
+  return cmsCollectionSyncService.listPublicTestimonials();
 }
 
 router.get('/skills', async (_req, res) => {
@@ -496,16 +253,24 @@ router.get('/experiences', async (_req, res) => {
 });
 
 router.get('/testimonials', async (_req, res) => {
+  setNoStoreHeaders(res);
   const testimonials = await getMergedPublicTestimonials();
   res.json({ success: true, testimonials });
 });
 
 // ===== SETTINGS, THEMES, SEARCH =====
+
 router.get('/settings', (_req, res) => {
+  setNoStoreHeaders(res);
+  const maintenanceSchedulerService = require('../services/maintenanceSchedulerService');
+  maintenanceSchedulerService.evaluateAndApplyMaintenanceExpiry({ source: 'public_settings_get' });
   res.json({ success: true, settings: cmsStore.getSettings({ isAdmin: false }) });
 });
 
 router.get('/themes', (_req, res) => {
+  setNoStoreHeaders(res);
+  const maintenanceSchedulerService = require('../services/maintenanceSchedulerService');
+  maintenanceSchedulerService.evaluateAndApplyMaintenanceExpiry({ source: 'public_themes_get' });
   const settings = cmsStore.getSettings({ isAdmin: false });
   const themes = cmsStore.listThemes({ includeInactive: false });
   const activeDefault = themes.find((t) => t.isDefault) || themes.find((t) => t.slug === settings.accentColor) || themes[0] || null;
@@ -543,7 +308,7 @@ router.get('/search', async (req, res) => {
 });
 
 // ===== NEWSLETTER =====
-router.post('/newsletter/subscribe', (req, res) => {
+router.post('/newsletter/subscribe', async (req, res) => {
   const { email, name, source, website } = req.body || {};
   if (typeof website === 'string' && website.trim()) {
     return res.status(200).json({ success: true, message: 'Subscribed!' });
@@ -561,10 +326,34 @@ router.post('/newsletter/subscribe', (req, res) => {
   if (!result.ok) {
     return res.status(result.status || 400).json({ success: false, message: result.message });
   }
+
+  let emailSent = false;
+  let emailStatus = emailService.isSmtpConfigured() ? 'skipped' : 'not_configured';
+  if (!result.duplicate && emailService.isSmtpConfigured()) {
+    const origin = adminAuthService.getTrustedSiteOrigin(req);
+    const unsubToken = result.unsubscribeToken || cmsStore.createSignedUnsubscribeToken(result.subscriber);
+    const unsubUrl = unsubToken
+      ? `${origin.replace(/\/$/, '')}/api/v1/public/newsletter/unsubscribe?token=${encodeURIComponent(unsubToken)}`
+      : '';
+    const mailRes = await emailService
+      .sendNewsletterWelcomeEmail({
+        to: result.subscriber?.email,
+        name: name || '',
+        unsubscribeUrl: unsubUrl,
+        requireConfirm: false,
+        siteOrigin: origin
+      })
+      .catch((err) => ({ ok: false, error: err?.message }));
+    emailSent = Boolean(mailRes?.ok);
+    emailStatus = emailSent ? 'sent' : mailRes?.skipped ? 'not_configured' : 'failed';
+  }
+
   return res.status(result.duplicate ? 200 : 201).json({
     success: true,
     duplicate: Boolean(result.duplicate),
     reactivated: Boolean(result.reactivated),
+    emailSent,
+    emailStatus,
     subscriber: result.subscriber,
     message: result.message
   });
@@ -579,6 +368,35 @@ router.get('/newsletter/confirm', (req, res) => {
   return res.json({ success: true, subscriber: confirmed, message: 'Subscription confirmed!' });
 });
 
+router.get('/newsletter/unsubscribe', (req, res) => {
+  const token = String(req.query.token || '').trim();
+  const origin = adminAuthService.getTrustedSiteOrigin(req);
+  const removed = token ? cmsStore.unsubscribeNewsletter({ token }) : null;
+  const rendered = emailTemplateService.renderEmailDocument({
+    siteOrigin: origin,
+    isPreview: true,
+    scenario: 'newsletter',
+    preheader: removed ? 'Unsubscribed from Stay in the Loop' : 'Invalid unsubscribe link',
+    eyebrow: 'STAY IN THE LOOP',
+    tone: removed ? 'success' : 'warning',
+    title: removed ? 'You Have Been Unsubscribed' : 'Unsubscribe Link Not Recognized',
+    subtitle: removed
+      ? `${removed.email} will no longer receive Stay in the Loop newsletter campaigns.`
+      : 'This unsubscribe link may have expired or already been revoked.',
+    paragraphs: [
+      removed
+        ? 'Your preference was updated immediately. You can resubscribe anytime from the portfolio footer or blog page.'
+        : 'If you still want to update your preferences, use the unsubscribe control on the site or reply to our support address.'
+    ],
+    cta: {
+      label: 'Return to GEEOOH Portfolio',
+      url: origin
+    }
+  });
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.status(removed ? 200 : 400).send(rendered.html);
+});
+
 router.post('/newsletter/unsubscribe', (req, res) => {
   const { email, token } = req.body || {};
   const removed = cmsStore.unsubscribeNewsletter({ email, token });
@@ -590,6 +408,7 @@ router.post('/newsletter/unsubscribe', (req, res) => {
 
 // ===== RÉSUMÉ PDF DOWNLOAD =====
 router.get('/resume', (_req, res) => {
+  setNoStoreHeaders(res);
   const candidates = [
     path.resolve(__dirname, '../uploads/resume.pdf'),
     path.resolve(__dirname, '../../uploads/resume.pdf'),
@@ -701,7 +520,8 @@ async function handleContactSubmission(req, res) {
       name: cleanName,
       email: cleanEmail,
       subject: cleanSubject,
-      content: cleanContent
+      content: cleanContent,
+      siteOrigin: adminAuthService.getTrustedSiteOrigin(req)
     })
     .catch((err) => ({ ok: false, error: err?.message }));
 
@@ -1171,6 +991,11 @@ router.get('/messages/:conversationId', chatLimiter, async (req, res) => {
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
+});
+
+router.get('/brand-assets/:filename', (req, res) => {
+  const brandAssetService = require('../services/brandAssetService');
+  return brandAssetService.handlePublicBrandAssetRequest(req, res);
 });
 
 module.exports = router;

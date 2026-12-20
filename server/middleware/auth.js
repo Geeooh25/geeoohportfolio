@@ -94,11 +94,14 @@ function optionalAuth(req, _res, next) {
   if (auth) {
     req.adminUser = auth.user;
     req.user = {
-      _id: auth.user.sub,
-      id: auth.user.sub,
+      _id: auth.user.uid || auth.user.sub,
+      id: auth.user.uid || auth.user.sub,
+      userId: auth.user.uid || auth.user.sub,
       email: auth.user.sub,
       name: auth.user.name || 'Ganiyu Usman',
-      role: auth.user.role || 'admin'
+      role: auth.user.role || 'viewer',
+      isOwner: Boolean(auth.isOwner),
+      permissions: auth.permissions
     };
   }
   return next();

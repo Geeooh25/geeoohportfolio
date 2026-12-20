@@ -1,6 +1,25 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const {
+  DEFAULT_MAINTENANCE_SETTINGS,
+  parseBooleanFlag,
+  computeScheduledReturnTimestamp,
+  normalizeMaintenanceSettings,
+  getPublicMaintenanceView
+} = require('../utils/maintenanceUtils');
+const blogContentService = require('./blogContentService');
+
+function parseOptionalBoolean(val) {
+  if (typeof val === 'boolean') return val;
+  if (typeof val === 'number') return val !== 0;
+  if (typeof val === 'string') {
+    const clean = val.trim().toLowerCase();
+    if (clean === 'true' || clean === '1' || clean === 'yes' || clean === 'on') return true;
+    if (clean === 'false' || clean === '0' || clean === 'no' || clean === 'off') return false;
+  }
+  return undefined;
+}
 
 const DATA_DIR = path.resolve(__dirname, '../../data');
 const CMS_FILE = path.join(DATA_DIR, 'cms-data.json');
@@ -19,6 +38,15 @@ function slugify(str) {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 90) || ('item-' + Date.now());
+}
+
+function strictSlugify(str) {
+  return String(str || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 90);
 }
 
 function estimateReadTime(text) {
@@ -40,6 +68,19 @@ function sanitizeUrl(url, allowRelative = true) {
   if (allowRelative && (s.startsWith('/') || s.startsWith('./'))) return s;
   if (/^https?:\/\//i.test(s)) return s;
   return '';
+}
+
+function validateOptionalUrl(raw, label, allowRelative = true) {
+  if (raw === undefined || raw === null) return '';
+  const s = String(raw).trim();
+  if (!s || s === '#') return '';
+  const cleaned = sanitizeUrl(s, allowRelative);
+  if (!cleaned) {
+    const err = new Error(`${label} must start with https://, http://${allowRelative ? ', or /' : ''}.`);
+    err.status = 400;
+    throw err;
+  }
+  return cleaned;
 }
 
 function sanitizeHex(val, fallback = '') {
@@ -212,6 +253,86 @@ function normalizeThemesList(rawThemes, defaultSlug = 'orange') {
   return normalized;
 }
 
+const EMAIL_ONLY_LOGO_ASSETS = [
+  'logo-mono-dark.png',
+  'logo-mono-light.png',
+  'symbol-mono-dark.png',
+  'symbol-mono-light.png'
+];
+
+const DEFAULT_EMAIL_BRANDING = {
+  polarity: 'dark',
+  themePolarity: 'dark',
+  accentColor: 'inherit',
+  logoAsset: 'logo-mono-dark.png',
+  showLogo: true,
+  showWordmark: true,
+  senderName: 'GEEOOH · Ganiyu Usman',
+  tagline: 'Fullstack Software Engineering & Real-Time Systems',
+  headerTagline: 'Fullstack Software Engineering & Real-Time Systems',
+  supportEmail: 'ganiyuusman43@gmail.com',
+  supportNote: 'Need help or want to reply directly? Reach out anytime.',
+  footerText: 'Built by Ganiyu Usman (GEEOOH) · Lagos, Nigeria'
+};
+
+function normalizeEmailBranding(raw = {}, current = DEFAULT_EMAIL_BRANDING) {
+  const base = { ...DEFAULT_EMAIL_BRANDING, ...(current && typeof current === 'object' ? current : {}) };
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const rawPolarity = src.polarity ?? src.themePolarity;
+  const basePolarity = base.polarity ?? base.themePolarity;
+  let polarity = ['dark', 'light', 'auto'].includes(rawPolarity)
+    ? rawPolarity
+    : (['dark', 'light', 'auto'].includes(basePolarity) ? basePolarity : 'dark');
+  const rawAccent = typeof src.accentColor === 'string' ? src.accentColor.trim().toLowerCase() : base.accentColor;
+  const accentColor = rawAccent === 'green' ? 'emerald' : (rawAccent || 'inherit').slice(0, 60);
+  const showLogo = typeof src.showLogo === 'boolean' ? src.showLogo : Boolean(base.showLogo);
+  let showWordmark = typeof src.showWordmark === 'boolean' ? src.showWordmark : Boolean(base.showWordmark);
+
+  const requestedAsset = typeof src.logoAsset === 'string' ? src.logoAsset.trim() : '';
+  if (EMAIL_ONLY_LOGO_ASSETS.includes(requestedAsset)) {
+    if (typeof src.showWordmark !== 'boolean') {
+      showWordmark = !requestedAsset.startsWith('symbol-mono-');
+    }
+    if (rawPolarity === undefined) {
+      polarity = requestedAsset.endsWith('-light.png') ? 'light' : 'dark';
+    }
+  }
+  const effectiveAssetPolarity = polarity === 'light' ? 'light' : 'dark';
+  const logoAsset = showWordmark
+    ? `logo-mono-${effectiveAssetPolarity}.png`
+    : `symbol-mono-${effectiveAssetPolarity}.png`;
+
+  const senderName = typeof src.senderName === 'string'
+    ? (src.senderName.trim().slice(0, 80) || DEFAULT_EMAIL_BRANDING.senderName)
+    : base.senderName;
+  const rawTagline = typeof src.tagline === 'string'
+    ? src.tagline
+    : (typeof src.headerTagline === 'string' ? src.headerTagline : null);
+  const tagline = rawTagline !== null
+    ? rawTagline.trim().slice(0, 140)
+    : String(base.tagline ?? base.headerTagline ?? DEFAULT_EMAIL_BRANDING.tagline);
+  const rawSupportEmail = typeof src.supportEmail === 'string' ? src.supportEmail.trim().slice(0, 150) : base.supportEmail;
+  const supportEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawSupportEmail) ? rawSupportEmail : base.supportEmail;
+  const supportNote = typeof src.supportNote === 'string' ? src.supportNote.trim().slice(0, 240) : base.supportNote;
+  const footerText = typeof src.footerText === 'string'
+    ? (src.footerText.trim().slice(0, 200) || DEFAULT_EMAIL_BRANDING.footerText)
+    : base.footerText;
+  return {
+    polarity,
+    themePolarity: polarity,
+    accentColor,
+    logoAsset,
+    showLogo,
+    showWordmark,
+    senderName,
+    tagline,
+    headerTagline: tagline,
+    supportEmail,
+    supportNote,
+    footerText
+  };
+}
+
 function createInitialSeedData() {
   const now = new Date().toISOString();
   return {
@@ -349,6 +470,7 @@ function createInitialSeedData() {
     ],
     blogLikes: {},
     newsletterSubscribers: [],
+    newsletterCampaigns: [],
     skills: [
       { _id: 'sk1', name: 'React / Next.js', level: 95, category: 'frontend', icon: 'code', order: 0, visible: true },
       { _id: 'sk2', name: 'TypeScript', level: 92, category: 'frontend', icon: 'terminal', order: 1, visible: true },
@@ -478,6 +600,9 @@ function createInitialSeedData() {
       },
       aboutSection: {
         heading: 'The mind behind the work',
+        subheading: 'Full-Stack Developer & Problem Solver',
+        bio: 'I design and build high-reliability web platforms, real-time messaging architectures, and responsive interfaces powered by modern JavaScript, Node.js, and thoughtful product craft.',
+        bioExtended: '',
         workspaceCaption: "Geeooh's workspace.",
         hoverQuote: 'Crafting high-fidelity real-time interfaces & resilient systems.',
         signatureLine: 'The details you don\'t notice are the ones that matter most.'
@@ -515,14 +640,18 @@ function createInitialSeedData() {
         title: 'GEEOOH — THE UNKNOWN',
         hintText: 'Tap portrait · Enter The Unknown'
       },
-      maintenance: {
-        enabled: false,
-        message: 'Portfolio is undergoing scheduled maintenance. Back shortly.'
+      footerSection: {
+        tagline: 'Full-Stack Developer crafting resilient real-time systems & crisp digital experiences.',
+        copyrightText: '© Ganiyu Usman (GEEOOH). Built with precision.'
       },
+      emailBranding: { ...DEFAULT_EMAIL_BRANDING },
+      maintenance: { ...DEFAULT_MAINTENANCE_SETTINGS },
       updatedAt: now
     },
     themes: buildSeedThemes('orange', now),
     users: [],
+    deletedUsersHistory: [],
+    deletedTestimonialMarkers: { ids: [], keys: [] },
     activityLogs: [],
     mediaAssets: []
   };
@@ -550,7 +679,16 @@ function loadStore() {
           socialLinks: { ...seed.settings.socialLinks, ...(parsed.settings?.socialLinks || {}) },
           seo: mergedSeo,
           discoveryRing: { ...seed.settings.discoveryRing, ...(parsed.settings?.discoveryRing || {}) },
-          maintenance: { ...seed.settings.maintenance, ...(parsed.settings?.maintenance || {}) }
+          footerSection: { ...seed.settings.footerSection, ...(parsed.settings?.footerSection || {}) },
+          emailBranding: normalizeEmailBranding(parsed.settings?.emailBranding || {}, seed.settings.emailBranding),
+          maintenance: normalizeMaintenanceSettings(
+            parsed.settings?.maintenance || {},
+            parsed.settings?.maintenance || {},
+            {
+              strict: false,
+              fallbackEmail: parsed.settings?.contactInfo?.email || seed.settings.contactInfo.email
+            }
+          )
         };
         const themes = normalizeThemesList(parsed.themes, mergedSettings.accentColor || 'orange');
         const activeDef = themes.find((t) => t.isDefault) || themes[0];
@@ -568,6 +706,7 @@ function loadStore() {
             : seed.blogs,
           blogLikes: parsed.blogLikes && typeof parsed.blogLikes === 'object' ? parsed.blogLikes : {},
           newsletterSubscribers: Array.isArray(parsed.newsletterSubscribers) ? parsed.newsletterSubscribers : [],
+          newsletterCampaigns: Array.isArray(parsed.newsletterCampaigns) ? parsed.newsletterCampaigns : [],
           skills: Array.isArray(parsed.skills)
             ? parsed.skills.map((s, idx) => normalizeStoredSkill(s, idx)).filter(Boolean)
             : seed.skills,
@@ -575,9 +714,13 @@ function loadStore() {
             ? parsed.experiences.map((e, idx) => normalizeStoredExperience(e, idx)).filter(Boolean)
             : seed.experiences,
           testimonials: Array.isArray(parsed.testimonials)
-            ? parsed.testimonials.map((t, idx) => normalizeStoredTestimonial(t, idx)).filter(Boolean)
-            : seed.testimonials,
+            ? parsed.testimonials
+              .map((t, idx) => normalizeStoredTestimonial(t, idx))
+              .filter((t) => Boolean(t) && !isTestimonialDeletedWithMarkers(t, null, parsed.deletedTestimonialMarkers))
+            : seed.testimonials.filter((t) => !isTestimonialDeletedWithMarkers(t, null, parsed.deletedTestimonialMarkers)),
+          deletedTestimonialMarkers: normalizeDeletedTestimonialMarkers(parsed.deletedTestimonialMarkers),
           users: Array.isArray(parsed.users) ? parsed.users : [],
+          deletedUsersHistory: Array.isArray(parsed.deletedUsersHistory) ? parsed.deletedUsersHistory : [],
           activityLogs: Array.isArray(parsed.activityLogs) ? parsed.activityLogs : [],
           mediaAssets: Array.isArray(parsed.mediaAssets) ? parsed.mediaAssets : []
         };
@@ -606,6 +749,19 @@ function saveStore(data) {
         throw renameErr;
       }
     }
+  } catch (writeErr) {
+    try {
+      require('./monitoringService').captureError({
+        source: 'backend',
+        category: 'database',
+        severity: 'critical',
+        module: 'cms-store',
+        errorType: writeErr?.code || writeErr?.name || 'CmsStoreWriteError',
+        message: writeErr?.message || 'Failed writing CMS store file',
+        stack: writeErr?.stack || ''
+      });
+    } catch (_) {}
+    throw writeErr;
   } finally {
     try {
       if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
@@ -614,16 +770,21 @@ function saveStore(data) {
   return data;
 }
 
-function recordActivity({ actor, action, resourceType, resourceId = '', summary = '' }) {
+function recordActivity({ actor, action, resourceType, resourceId = '', summary = '', status = 'success', details = null }) {
   const store = loadStore();
+  const cleanStatus = ['success', 'denied', 'failed'].includes(status) ? status : 'success';
   const entry = {
     _id: 'act_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex'),
-    actorEmail: actor?.email || actor?.sub || 'system',
-    actorRole: actor?.role || 'admin',
+    actorId: String(actor?.id || actor?.userId || actor?.uid || actor?.email || actor?.sub || 'system').slice(0, 100),
+    actorEmail: String(actor?.email || actor?.sub || 'system').slice(0, 120),
+    actorName: String(actor?.name || actor?.email || actor?.sub || 'System').slice(0, 100),
+    actorRole: String(actor?.role || 'admin').slice(0, 30),
     action: String(action || 'update').slice(0, 60),
     resourceType: String(resourceType || 'system').slice(0, 60),
     resourceId: String(resourceId || '').slice(0, 100),
     summary: String(summary || '').slice(0, 400),
+    status: cleanStatus,
+    details: details && typeof details === 'object' ? details : null,
     createdAt: new Date().toISOString()
   };
   store.activityLogs.unshift(entry);
@@ -635,8 +796,12 @@ function recordActivity({ actor, action, resourceType, resourceId = '', summary 
 }
 
 function normalizeProjectTimeline(rawTimeline, fallback = '') {
+  if (rawTimeline === null || rawTimeline === '') return '';
   if (rawTimeline && typeof rawTimeline === 'object' && !Array.isArray(rawTimeline)) {
-    const duration = String(rawTimeline.duration || '').trim().slice(0, 80);
+    const rangeFallback = rawTimeline.start && rawTimeline.end
+      ? `${rawTimeline.start} – ${rawTimeline.end}`
+      : (rawTimeline.start || (rawTimeline.current ? 'Ongoing' : ''));
+    const duration = String(rawTimeline.duration || rawTimeline.year || rangeFallback || '').trim().slice(0, 80);
     const status = String(rawTimeline.status || '').trim().slice(0, 60);
     if (!duration && !status) return fallback;
     return { duration, status };
@@ -803,58 +968,6 @@ function normalizeProjectImages(rawImages, fallbackTitle = '', fallbackSingleUrl
 
 function normalizeStoredProject(raw, idx = 0) {
   if (!raw || typeof raw !== 'object') return null;
-  const title = String(raw.title || raw.name || '').trim();
-  if (!title) return null;
-  const slug = String(raw.slug || '').trim() || slugify(title);
-  const rawStatus = typeof raw.status === 'string' ? raw.status.trim().toLowerCase() : '';
-  const status = ['draft', 'published', 'archived'].includes(rawStatus)
-    ? rawStatus
-    : (raw.published === false ? 'draft' : 'published');
-  const rawCategory = String(raw.category || 'fullstack').trim().toLowerCase();
-  const category = ['fullstack', 'frontend', 'backend', 'ai', 'mobile', 'other'].includes(rawCategory)
-    ? rawCategory
-    : 'fullstack';
-  const fallbackImg = raw.heroImage || raw.coverImage || raw.image || raw.thumbnail || '';
-  return {
-    ...raw,
-    _id: String(raw._id || raw.id || ('proj_' + slug)),
-    title,
-    slug,
-    category,
-    description: String(raw.description || raw.summary || '').trim(),
-    technologies: normalizeStringList(raw.technologies, 24, 60),
-    tags: normalizeStringList(raw.tags, 20, 60),
-    images: normalizeProjectImages(raw.images, title, fallbackImg),
-    stats: {
-      stars: Math.max(0, Number(raw.stats?.stars) || 0),
-      forks: Math.max(0, Number(raw.stats?.forks) || 0),
-      views: Math.max(0, Number(raw.stats?.views) || 0)
-    },
-    links: {
-      live: sanitizeUrl(raw.links?.live || raw.liveUrl || '', true),
-      github: sanitizeUrl(raw.links?.github || raw.githubUrl || '', false),
-      demo: sanitizeUrl(raw.links?.demo || raw.demoUrl || '', true)
-    },
-    status,
-    featured: Boolean(raw.featured),
-    order: typeof raw.order === 'number' ? raw.order : idx,
-    createdAt: raw.createdAt || new Date().toISOString(),
-    updatedAt: raw.updatedAt || raw.createdAt || new Date().toISOString()
-  };
-}
-
-function isBlogPublished(b) {
-  if (!b || typeof b !== 'object') return false;
-  if (typeof b.status === 'string' && b.status.trim()) {
-    return b.status.trim().toLowerCase() === 'published';
-  }
-  if (typeof b.published === 'boolean') return b.published;
-  if (typeof b.isPublished === 'boolean') return b.isPublished;
-  return true;
-}
-
-function normalizeStoredBlog(raw, idx = 0) {
-  if (!raw || typeof raw !== 'object') return null;
   const doc = typeof raw.toObject === 'function' ? raw.toObject() : raw;
   const title = String(doc.title || doc.name || '').trim();
   if (!title) return null;
@@ -862,43 +975,168 @@ function normalizeStoredBlog(raw, idx = 0) {
   const rawStatus = typeof doc.status === 'string' ? doc.status.trim().toLowerCase() : '';
   const status = ['draft', 'published', 'archived'].includes(rawStatus)
     ? rawStatus
+    : (doc.published === false ? 'draft' : 'published');
+  const rawCategory = String(doc.category || 'fullstack').trim().toLowerCase();
+  const category = ['fullstack', 'frontend', 'backend', 'ai', 'mobile', 'other'].includes(rawCategory)
+    ? rawCategory
+    : 'fullstack';
+  const fallbackImg = doc.heroImage || doc.coverImage || doc.image || doc.thumbnail || '';
+  const previousSlugs = Array.isArray(doc.previousSlugs)
+    ? Array.from(new Set(doc.previousSlugs.map((s) => strictSlugify(s)).filter((s) => s && s !== slug))).slice(0, 8)
+    : undefined;
+  return {
+    ...doc,
+    _id: String(doc._id || doc.id || ('proj_' + slug)),
+    title,
+    slug,
+    ...(previousSlugs?.length ? { previousSlugs } : {}),
+    category,
+    description: String(doc.description || doc.summary || '').trim(),
+    longDescription: String(doc.longDescription || '').trim(),
+    purpose: String(doc.purpose || '').trim(),
+    inspiration: String(doc.inspiration || '').trim(),
+    personalNote: String(doc.personalNote || '').trim(),
+    role: String(doc.role || '').trim().slice(0, 100),
+    duration: String(doc.duration || '').trim().slice(0, 80),
+    timeline: normalizeProjectTimeline(doc.timeline, ''),
+    technologies: normalizeStringList(doc.technologies, 24, 60),
+    tags: normalizeStringList(doc.tags, 20, 60),
+    contributions: normalizeStringList(doc.contributions, 20, 280),
+    images: normalizeProjectImages(doc.images, title, fallbackImg),
+    stats: {
+      stars: Math.max(0, Number(doc.stats?.stars) || 0),
+      forks: Math.max(0, Number(doc.stats?.forks) || 0),
+      views: Math.max(0, Number(doc.stats?.views) || 0)
+    },
+    links: {
+      live: sanitizeUrl(doc.links?.live || doc.liveUrl || '', true),
+      github: sanitizeUrl(doc.links?.github || doc.githubUrl || '', false),
+      demo: sanitizeUrl(doc.links?.demo || doc.demoUrl || '', true)
+    },
+    status,
+    published: status === 'published',
+    featured: parseBooleanFlag(doc.featured, false),
+    order: typeof doc.order === 'number' ? doc.order : idx,
+    createdAt: doc.createdAt || new Date().toISOString(),
+    updatedAt: doc.updatedAt || doc.createdAt || new Date().toISOString()
+  };
+}
+
+function parseValidIsoDate(raw) {
+  if (!raw) return null;
+  const ms = Date.parse(String(raw));
+  if (!Number.isFinite(ms)) return null;
+  return new Date(ms).toISOString();
+}
+
+function isBlogPublished(b) {
+  if (!b || typeof b !== 'object' || b.deletedAt) return false;
+  if (typeof b.status === 'string' && b.status.trim()) {
+    const s = b.status.trim().toLowerCase();
+    if (s === 'published') return true;
+    if (s === 'scheduled') {
+      const ms = Date.parse(String(b.publishedAt || ''));
+      return Number.isFinite(ms) && ms <= Date.now();
+    }
+    if (s === 'draft' || s === 'archived') return false;
+  }
+  if (typeof b.published === 'boolean') return b.published;
+  if (typeof b.isPublished === 'boolean') return b.isPublished;
+  return true;
+}
+
+function findBlogIndex(blogs, idOrSlug) {
+  const raw = String(idOrSlug || '').trim();
+  if (!raw || !Array.isArray(blogs)) return -1;
+  let idx = blogs.findIndex((b) => String(b._id || '') === raw || String(b.id || '') === raw);
+  if (idx !== -1) return idx;
+  idx = blogs.findIndex((b) => String(b.slug || '') === raw);
+  if (idx !== -1) return idx;
+  const lower = raw.toLowerCase();
+  idx = blogs.findIndex(
+    (b) =>
+      String(b._id || '').toLowerCase() === lower ||
+      String(b.id || '').toLowerCase() === lower ||
+      String(b.slug || '').toLowerCase() === lower
+  );
+  if (idx !== -1) return idx;
+  return blogs.findIndex(
+    (b) => Array.isArray(b.previousSlugs) && b.previousSlugs.some((s) => String(s || '').toLowerCase() === lower)
+  );
+}
+
+function normalizeStoredBlog(raw, idx = 0) {
+  if (!raw || typeof raw !== 'object') return null;
+  const doc = typeof raw.toObject === 'function' ? raw.toObject() : raw;
+  const title = String(doc.title || doc.name || '').trim();
+  if (!title) return null;
+  const slug = strictSlugify(doc.slug) || slugify(title);
+  const rawStatus = typeof doc.status === 'string' ? doc.status.trim().toLowerCase() : '';
+  const status = ['draft', 'published', 'scheduled', 'archived'].includes(rawStatus)
+    ? rawStatus
     : (doc.published === false || doc.isPublished === false ? 'draft' : 'published');
-  const content = String(doc.content || doc.body || doc.markdown || '').trim();
+  const rawContent = String(doc.content || doc.body || doc.markdown || '').trim();
+  let blocks = Array.isArray(doc.blocks) && doc.blocks.length ? blogContentService.normalizeBlocks(doc.blocks) : [];
+  if (!blocks.length && rawContent) {
+    blocks = blogContentService.migrateLegacyContentToBlocks(rawContent);
+  }
+  const compiledContent = blocks.length ? blogContentService.compileBlocksToMarkdown(blocks) : rawContent;
   const rawExcerpt = String(doc.excerpt || doc.summary || doc.description || '').trim();
-  const excerpt = rawExcerpt || content.replace(/[#>*`\n]+/g, ' ').trim().slice(0, 220);
+  const excerpt =
+    rawExcerpt ||
+    blogContentService.extractPlainExcerptFromBlocks(blocks, 220) ||
+    compiledContent.replace(/[#>*`\n]+/g, ' ').trim().slice(0, 220);
   const rawCover = doc.coverImage || doc.image || doc.thumbnail || doc.heroImage || '';
   const coverImage = sanitizeUrl(rawCover, true) || `/og-image/blog/${slug}.svg`;
+  const coverImageAlt = String(doc.coverImageAlt || '').trim().slice(0, 180);
   const tags = normalizeStringList(doc.tags, 15, 60);
   const category = String(doc.category || 'engineering').trim().toLowerCase().slice(0, 40) || 'engineering';
-  const readTime = Math.max(1, Number(doc.readTime || doc.readingTime) || estimateReadTime(content || excerpt));
+  const calculatedRead = blogContentService.calculateReadTimeFromBlocks(blocks, compiledContent || excerpt);
+  const readTimeManual = Boolean(doc.readTimeManual && Number(doc.readTime) > 0);
+  const readTime = readTimeManual ? Math.max(1, Math.round(Number(doc.readTime))) : (Number(doc.readTime || doc.readingTime) || calculatedRead);
   const authorObj = doc.author && typeof doc.author === 'object' ? doc.author : null;
   const author = {
     name: String(authorObj?.name || (typeof doc.author === 'string' ? doc.author : '') || 'Ganiyu Usman (GEEOOH)').slice(0, 80),
     avatar: sanitizeUrl(authorObj?.avatar || '/assets/images/ganiyu usman.png', true),
     bio: String(authorObj?.bio || 'Full-Stack Software Engineer building scalable web applications and real-time systems.').slice(0, 300)
   };
-  const createdAt = doc.createdAt || doc.date || new Date().toISOString();
-  const publishedAt = status === 'published' ? (doc.publishedAt || doc.date || createdAt) : (doc.publishedAt || null);
+  const createdAt = parseValidIsoDate(doc.createdAt || doc.date) || new Date().toISOString();
+  const parsedPub = parseValidIsoDate(doc.publishedAt || doc.date);
+  const publishedAt = status === 'published' ? (parsedPub || createdAt) : parsedPub;
+  const previousSlugs = Array.isArray(doc.previousSlugs)
+    ? Array.from(new Set(doc.previousSlugs.map((s) => strictSlugify(s)).filter((s) => s && s !== slug))).slice(0, 8)
+    : undefined;
   return {
     ...doc,
     _id: String(doc._id || doc.id || `blog_${slug}_${idx}`),
     title: title.slice(0, 180),
+    subtitle: String(doc.subtitle || '').trim().slice(0, 240),
     slug,
+    ...(previousSlugs?.length ? { previousSlugs } : {}),
     excerpt: excerpt.slice(0, 400),
-    content: content.slice(0, 60000),
+    content: compiledContent.slice(0, 60000),
+    blocks,
     category,
     tags,
     coverImage,
+    coverImageAlt,
+    seoTitle: String(doc.seoTitle || '').trim().slice(0, 120),
+    seoDescription: String(doc.seoDescription || '').trim().slice(0, 320),
+    socialImage: sanitizeUrl(doc.socialImage || '', true),
+    relatedProjects: normalizeStringList(doc.relatedProjects, 6, 120),
+    relatedArticles: normalizeStringList(doc.relatedArticles, 6, 120),
     readTime,
+    readTimeManual,
     author,
     status,
-    featured: Boolean(doc.featured),
+    published: status === 'published' || (status === 'scheduled' && isBlogPublished({ status, publishedAt })),
+    featured: parseBooleanFlag(doc.featured, false),
     views: Math.max(0, Number(doc.views) || 0),
     likes: Math.max(0, Number(doc.likes) || 0),
     comments: Array.isArray(doc.comments) ? doc.comments : [],
     publishedAt,
     createdAt,
-    updatedAt: doc.updatedAt || createdAt
+    updatedAt: parseValidIsoDate(doc.updatedAt) || createdAt
   };
 }
 
@@ -913,8 +1151,40 @@ function normalizeSkillCategory(val) {
   return 'other';
 }
 
+function sanitizeMaterialIconName(raw, fallback = 'code') {
+  const clean = String(raw || '')
+    .replace(/<[^>]*>/g, ' ')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_')
+    .replace(/[^a-z0-9_]/g, '')
+    .slice(0, 48);
+  return clean || fallback;
+}
+
+function parseStrictTestimonialRating(val) {
+  const num = typeof val === 'number' ? val : Number(String(val ?? '').trim());
+  if (!Number.isFinite(num) || !Number.isInteger(num) || num < 1 || num > 5) {
+    const err = new Error('Testimonial rating must be a whole number between 1 and 5.');
+    err.status = 400;
+    throw err;
+  }
+  return num;
+}
+
+function parseSkillLevel(val, fallback = 80) {
+  if (val === undefined || val === null || val === '') return fallback;
+  const num = typeof val === 'number' ? val : Number(String(val).trim());
+  if (!Number.isFinite(num) || num < 1 || num > 100) {
+    const err = new Error('Skill level must be a number between 1 and 100.');
+    err.status = 400;
+    throw err;
+  }
+  return Math.round(num);
+}
+
 function isSkillVisible(s) {
-  if (!s || typeof s !== 'object') return false;
+  if (!s || typeof s !== 'object' || s.deletedAt) return false;
   if (s.visible === false || s.published === false || s.active === false) return false;
   if (typeof s.status === 'string' && ['hidden', 'draft', 'inactive', 'archived'].includes(s.status.trim().toLowerCase())) {
     return false;
@@ -940,20 +1210,24 @@ function normalizeStoredSkill(raw, idx = 0) {
     parsedLevel = parsedLevel * 20;
   }
   const level = Math.max(1, Math.min(100, Number.isFinite(parsedLevel) && parsedLevel > 0 ? Math.round(parsedLevel) : 80));
+  const visible = isSkillVisible(doc);
   return {
     ...doc,
     _id: String(doc._id || doc.id || `sk_${slugify(name)}_${idx}`),
     name: name.slice(0, 80),
     level,
     category: normalizeSkillCategory(doc.category),
-    icon: String(doc.icon || 'code').slice(0, 40),
+    icon: sanitizeMaterialIconName(doc.icon, 'code'),
     order: typeof doc.order === 'number' ? doc.order : idx,
-    visible: isSkillVisible(doc)
+    visible,
+    published: visible,
+    active: visible,
+    status: visible ? 'active' : 'hidden'
   };
 }
 
 function isExperienceVisible(e) {
-  if (!e || typeof e !== 'object') return false;
+  if (!e || typeof e !== 'object' || e.deletedAt) return false;
   if (e.visible === false || e.published === false || e.active === false) return false;
   if (typeof e.status === 'string' && ['hidden', 'draft', 'inactive', 'archived'].includes(e.status.trim().toLowerCase())) {
     return false;
@@ -971,6 +1245,8 @@ function normalizeStoredExperience(raw, idx = 0) {
   let type = 'work';
   if (['education', 'school', 'degree', 'university'].includes(rawType)) type = 'education';
   else if (['certification', 'cert', 'certificate', 'award'].includes(rawType)) type = 'certification';
+  const current = parseBooleanFlag(doc.current, false);
+  const visible = isExperienceVisible(doc);
   return {
     ...doc,
     _id: String(doc._id || doc.id || `exp_${slugify(title || organization)}_${idx}`),
@@ -979,8 +1255,8 @@ function normalizeStoredExperience(raw, idx = 0) {
     organization: organization.slice(0, 120),
     location: String(doc.location || '').trim().slice(0, 100),
     startDate: String(doc.startDate || doc.from || '').slice(0, 30),
-    endDate: doc.current ? '' : String(doc.endDate || doc.to || '').slice(0, 30),
-    current: Boolean(doc.current),
+    endDate: current ? '' : String(doc.endDate || doc.to || '').slice(0, 30),
+    current,
     description: String(doc.description || doc.summary || '').trim().slice(0, 2000),
     skills: normalizeStringList(doc.skills || doc.technologies, 20, 60),
     achievements: Array.isArray(doc.achievements)
@@ -988,12 +1264,15 @@ function normalizeStoredExperience(raw, idx = 0) {
       : String(doc.achievements || '').split(/\n+/).map((a) => a.trim()).filter(Boolean).slice(0, 15),
     color: String(doc.color || '').trim().slice(0, 30),
     order: typeof doc.order === 'number' ? doc.order : idx,
-    visible: isExperienceVisible(doc)
+    visible,
+    published: visible,
+    active: visible,
+    status: visible ? 'active' : 'hidden'
   };
 }
 
 function isTestimonialVisible(t) {
-  if (!t || typeof t !== 'object') return false;
+  if (!t || typeof t !== 'object' || t.deletedAt) return false;
   if (t.approved === false || t.visible === false || t.published === false) return false;
   if (typeof t.status === 'string' && t.status.trim()) {
     const s = t.status.trim().toLowerCase();
@@ -1017,6 +1296,8 @@ function normalizeStoredTestimonial(raw, idx = 0) {
   const rawMetrics = Array.isArray(doc.impact?.metrics)
     ? doc.impact.metrics
     : (Array.isArray(doc.impact) ? doc.impact : (Array.isArray(doc.metrics) ? doc.metrics : []));
+  const rawRating = Number(doc.rating);
+  const rating = Number.isFinite(rawRating) && rawRating >= 1 && rawRating <= 5 ? Math.round(rawRating) : 5;
   return {
     ...doc,
     _id: String(doc._id || doc.id || `tm_${slugify(name || 'client')}_${idx}`),
@@ -1024,12 +1305,15 @@ function normalizeStoredTestimonial(raw, idx = 0) {
     role: String(doc.role || doc.position || doc.title || doc.jobTitle || '').trim().slice(0, 100),
     company: String(doc.company || doc.organization || doc.org || '').trim().slice(0, 100),
     quote: quote.slice(0, 1500),
-    rating: Math.max(1, Math.min(5, Number(doc.rating) || 5)),
+    rating,
     impact: {
       metrics: rawMetrics.filter((m) => m && m.value && m.label).slice(0, 4)
     },
     status,
-    featured: Boolean(doc.featured),
+    approved: status === 'approved',
+    visible: status === 'approved',
+    published: status === 'approved',
+    featured: parseBooleanFlag(doc.featured, false),
     order: typeof doc.order === 'number' ? doc.order : idx,
     createdAt: doc.createdAt || new Date().toISOString()
   };
@@ -1042,6 +1326,26 @@ function decorateProject(p) {
     missingFields,
     completenessScore: Math.round(((11 - missingFields.length) / 11) * 100)
   };
+}
+
+function findProjectIndex(projects, idOrSlug) {
+  const raw = String(idOrSlug || '').trim();
+  if (!raw || !Array.isArray(projects)) return -1;
+  let idx = projects.findIndex((p) => String(p._id || '') === raw || String(p.id || '') === raw);
+  if (idx !== -1) return idx;
+  idx = projects.findIndex((p) => String(p.slug || '') === raw);
+  if (idx !== -1) return idx;
+  const lower = raw.toLowerCase();
+  idx = projects.findIndex(
+    (p) =>
+      String(p._id || '').toLowerCase() === lower ||
+      String(p.id || '').toLowerCase() === lower ||
+      String(p.slug || '').toLowerCase() === lower
+  );
+  if (idx !== -1) return idx;
+  return projects.findIndex(
+    (p) => Array.isArray(p.previousSlugs) && p.previousSlugs.some((s) => String(s || '').toLowerCase() === lower)
+  );
 }
 
 // ===== PROJECTS CRUD =====
@@ -1063,7 +1367,7 @@ function listProjects({ includeDrafts = false, category, featured } = {}) {
 
 function getProjectBySlugOrId(idOrSlug, { includeDrafts = false, incrementViews = false } = {}) {
   const store = loadStore();
-  const idx = store.projects.findIndex((p) => p._id === idOrSlug || p.slug === idOrSlug);
+  const idx = findProjectIndex(store.projects, idOrSlug);
   if (idx === -1) return null;
   const proj = store.projects[idx];
   if (!includeDrafts && !isProjectPublished(proj)) return null;
@@ -1074,20 +1378,65 @@ function getProjectBySlugOrId(idOrSlug, { includeDrafts = false, incrementViews 
   return decorateProject(proj);
 }
 
+function upsertSyncedProject(raw) {
+  const store = loadStore();
+  const norm = normalizeStoredProject(raw, store.projects.length);
+  if (!norm) return null;
+  let idx = findProjectIndex(store.projects, norm._id);
+  if (idx === -1 && norm.slug) {
+    idx = findProjectIndex(store.projects, norm.slug);
+  }
+  if (idx === -1) {
+    store.projects.push(norm);
+    saveStore(store);
+    return decorateProject(norm);
+  }
+  const existing = store.projects[idx];
+  const merged = {
+    ...existing,
+    ...norm,
+    _id: String(existing._id || norm._id)
+  };
+  store.projects[idx] = merged;
+  saveStore(store);
+  return decorateProject(merged);
+}
+
 function createProject(input = {}, actor = null) {
   const store = loadStore();
   const title = String(input.title || '').trim();
-  if (!title) throw new Error('Project title is required.');
-  const baseSlug = slugify(input.slug || title);
+  if (!title) {
+    const err = new Error('Project title is required.');
+    err.status = 400;
+    throw err;
+  }
+  let baseSlug = input.slug !== undefined && String(input.slug).trim() ? strictSlugify(input.slug) : strictSlugify(title);
+  if (!baseSlug) {
+    if (input.slug !== undefined && String(input.slug).trim()) {
+      const err = new Error('Slug must contain letters or numbers.');
+      err.status = 400;
+      throw err;
+    }
+    baseSlug = slugify(title);
+  }
   let slug = baseSlug;
   let counter = 2;
-  while (store.projects.some((p) => p.slug === slug)) {
+  while (store.projects.some((p) => String(p.slug || '').toLowerCase() === slug.toLowerCase())) {
     slug = `${baseSlug}-${counter++}`;
   }
+
+  const liveUrl = validateOptionalUrl(input.links?.live, 'Live URL', true);
+  const githubUrl = validateOptionalUrl(input.links?.github, 'GitHub URL', false);
+  const demoUrl = validateOptionalUrl(input.links?.demo, 'Demo URL', true);
+
   const now = new Date().toISOString();
   const normalizedImpact = normalizeProjectImpact(input.impact);
   const normalizedCredentials = normalizeProjectCredentials(input.credentials);
   const normalizedFeedback = normalizeClientFeedback(input.clientFeedback);
+  const status = ['draft', 'published', 'archived'].includes(input.status)
+    ? input.status
+    : (input.published === true ? 'published' : 'draft');
+
   const project = {
     _id: 'proj_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex'),
     title: title.slice(0, 140),
@@ -1124,16 +1473,17 @@ function createProject(input = {}, actor = null) {
       views: Math.max(0, Number(input.stats?.views) || 0)
     },
     links: {
-      live: sanitizeUrl(input.links?.live || '', true),
-      github: sanitizeUrl(input.links?.github || '', false),
-      demo: sanitizeUrl(input.links?.demo || '', true)
+      live: liveUrl,
+      github: githubUrl,
+      demo: demoUrl
     },
     timeline: normalizeProjectTimeline(input.timeline, ''),
     role: String(input.role || '').trim().slice(0, 100),
     duration: String(input.duration || '').trim().slice(0, 80),
     repoName: String(input.repoName || '').trim().slice(0, 120),
-    status: ['draft', 'published', 'archived'].includes(input.status) ? input.status : (input.published === true ? 'published' : 'draft'),
-    featured: Boolean(input.featured),
+    status,
+    published: status === 'published',
+    featured: parseBooleanFlag(input.featured, false),
     order: typeof input.order === 'number' ? input.order : store.projects.length,
     createdAt: now,
     updatedAt: now
@@ -1152,17 +1502,38 @@ function createProject(input = {}, actor = null) {
 
 function updateProject(idOrSlug, patch = {}, actor = null) {
   const store = loadStore();
-  const idx = store.projects.findIndex((p) => p._id === idOrSlug || p.slug === idOrSlug);
+  const idx = findProjectIndex(store.projects, idOrSlug);
   if (idx === -1) return null;
   const cur = store.projects[idx];
   const next = { ...cur };
 
-  if (typeof patch.title === 'string' && patch.title.trim()) next.title = patch.title.trim().slice(0, 140);
-  if (typeof patch.slug === 'string' && patch.slug.trim()) {
-    const candidate = slugify(patch.slug);
-    if (!store.projects.some((p, i) => i !== idx && p.slug === candidate)) {
-      next.slug = candidate;
+  if (patch.title !== undefined) {
+    const cleanTitle = String(patch.title || '').trim();
+    if (!cleanTitle) {
+      const err = new Error('Project title cannot be empty.');
+      err.status = 400;
+      throw err;
     }
+    next.title = cleanTitle.slice(0, 140);
+  }
+  if (typeof patch.slug === 'string' && patch.slug.trim()) {
+    const candidate = strictSlugify(patch.slug);
+    if (!candidate) {
+      const err = new Error('Slug must contain letters or numbers.');
+      err.status = 400;
+      throw err;
+    }
+    if (store.projects.some((p, i) => i !== idx && String(p.slug || '').toLowerCase() === candidate.toLowerCase())) {
+      const err = new Error(`A project with slug "${candidate}" already exists.`);
+      err.status = 409;
+      throw err;
+    }
+    if (candidate !== cur.slug) {
+      const prev = Array.isArray(cur.previousSlugs) ? cur.previousSlugs.slice() : [];
+      if (cur.slug && !prev.includes(cur.slug)) prev.unshift(cur.slug);
+      next.previousSlugs = prev.filter((s) => s && s !== candidate).slice(0, 8);
+    }
+    next.slug = candidate;
   }
   if (['fullstack', 'frontend', 'backend', 'ai', 'mobile', 'other'].includes(patch.category)) {
     next.category = patch.category;
@@ -1218,19 +1589,23 @@ function updateProject(idOrSlug, patch = {}, actor = null) {
   }
   if (patch.links && typeof patch.links === 'object') {
     next.links = {
-      live: patch.links.live !== undefined ? sanitizeUrl(patch.links.live, true) : (cur.links?.live || ''),
-      github: patch.links.github !== undefined ? sanitizeUrl(patch.links.github, false) : (cur.links?.github || ''),
-      demo: patch.links.demo !== undefined ? sanitizeUrl(patch.links.demo, true) : (cur.links?.demo || '')
+      live: patch.links.live !== undefined ? validateOptionalUrl(patch.links.live, 'Live URL', true) : (cur.links?.live || ''),
+      github: patch.links.github !== undefined ? validateOptionalUrl(patch.links.github, 'GitHub URL', false) : (cur.links?.github || ''),
+      demo: patch.links.demo !== undefined ? validateOptionalUrl(patch.links.demo, 'Demo URL', true) : (cur.links?.demo || '')
     };
   }
   if (patch.timeline !== undefined) {
-    next.timeline = normalizeProjectTimeline(patch.timeline, cur.timeline || '');
+    next.timeline = normalizeProjectTimeline(patch.timeline, '');
   }
   if (typeof patch.role === 'string') next.role = patch.role.trim().slice(0, 100);
   if (typeof patch.duration === 'string') next.duration = patch.duration.trim().slice(0, 80);
   if (typeof patch.repoName === 'string') next.repoName = patch.repoName.trim().slice(0, 120);
-  if (['draft', 'published', 'archived'].includes(patch.status)) next.status = patch.status;
-  if (typeof patch.featured === 'boolean') next.featured = patch.featured;
+  if (['draft', 'published', 'archived'].includes(patch.status)) {
+    next.status = patch.status;
+    next.published = patch.status === 'published';
+  }
+  const parsedFeatured = parseOptionalBoolean(patch.featured);
+  if (parsedFeatured !== undefined) next.featured = parsedFeatured;
   if (typeof patch.order === 'number') next.order = patch.order;
   next.updatedAt = new Date().toISOString();
 
@@ -1248,7 +1623,7 @@ function updateProject(idOrSlug, patch = {}, actor = null) {
 
 function deleteProject(idOrSlug, actor = null) {
   const store = loadStore();
-  const idx = store.projects.findIndex((p) => p._id === idOrSlug || p.slug === idOrSlug);
+  const idx = findProjectIndex(store.projects, idOrSlug);
   if (idx === -1) return null;
   const [removed] = store.projects.splice(idx, 1);
   saveStore(store);
@@ -1264,12 +1639,14 @@ function deleteProject(idOrSlug, actor = null) {
 
 function reorderProjects(orderedIds = [], actor = null) {
   const store = loadStore();
-  const map = new Map(orderedIds.map((id, idx) => [String(id), idx]));
+  const map = new Map((Array.isArray(orderedIds) ? orderedIds : []).map((id, idx) => [String(id), idx]));
   store.projects.forEach((p, fallback) => {
-    if (map.has(p._id)) p.order = map.get(p._id);
-    else p.order = orderedIds.length + fallback;
+    if (map.has(String(p._id))) p.order = map.get(String(p._id));
+    else if (map.has(String(p.slug))) p.order = map.get(String(p.slug));
+    else p.order = map.size + fallback;
   });
   store.projects.sort((a, b) => a.order - b.order);
+  store.projects.forEach((p, i) => { p.order = i; });
   saveStore(store);
   recordActivity({ actor, action: 'reorder', resourceType: 'project', summary: 'Reordered projects' });
   return store.projects.map(decorateProject);
@@ -1287,26 +1664,30 @@ function getBlogLikeCount(store, blog) {
 }
 
 function decorateBlog(store, blog, visitorHash = '') {
-  const likeBucket = store.blogLikes[blog._id] || {};
-  const hasDynamicLikes = Object.keys(likeBucket).length > 0 || blog.likesSeedOffset !== undefined;
+  const norm = normalizeStoredBlog(blog) || blog;
+  const likeBucket = store.blogLikes[norm._id] || {};
+  const hasDynamicLikes = Object.keys(likeBucket).length > 0 || norm.likesSeedOffset !== undefined;
   const totalLikes = hasDynamicLikes
-    ? Math.max(0, Object.keys(likeBucket).length + Number(blog.likesSeedOffset ?? blog.likes ?? 0))
-    : Math.max(0, Number(blog.likes || 0));
+    ? Math.max(0, Object.keys(likeBucket).length + Number(norm.likesSeedOffset ?? norm.likes ?? 0))
+    : Math.max(0, Number(norm.likes || 0));
   const liked = Boolean(visitorHash && likeBucket[visitorHash]);
-  const comments = Array.isArray(blog.comments) ? blog.comments : [];
+  const comments = Array.isArray(norm.comments) ? norm.comments : [];
   return {
-    ...blog,
+    ...norm,
     likes: totalLikes,
     liked,
-    commentsCount: comments.filter((c) => c.approved !== false).length
+    commentsCount: comments.filter((c) => c && c.approved !== false).length
   };
 }
 
-function listBlogs({ includeDrafts = false, category, tag, search, page = 1, limit = 20, visitorHash = '' } = {}) {
+function listBlogs({ includeDrafts = false, category, tag, search, featured, page = 1, limit = 20, visitorHash = '' } = {}) {
   const store = loadStore();
   let items = store.blogs.slice();
   if (!includeDrafts) {
     items = items.filter(isBlogPublished);
+  }
+  if (typeof featured === 'boolean') {
+    items = items.filter((b) => Boolean(b.featured) === featured);
   }
   if (category && category !== 'all') {
     items = items.filter((b) => String(b.category || '').toLowerCase() === String(category).toLowerCase());
@@ -1320,6 +1701,7 @@ function listBlogs({ includeDrafts = false, category, tag, search, page = 1, lim
     items = items.filter(
       (b) =>
         (b.title || '').toLowerCase().includes(q) ||
+        (b.subtitle || '').toLowerCase().includes(q) ||
         (b.excerpt || '').toLowerCase().includes(q) ||
         (b.category || '').toLowerCase().includes(q) ||
         (Array.isArray(b.tags) ? b.tags : []).some((x) => String(x).toLowerCase().includes(q))
@@ -1342,7 +1724,7 @@ function listBlogs({ includeDrafts = false, category, tag, search, page = 1, lim
 
 function getBlogBySlugOrId(idOrSlug, { includeDrafts = false, incrementViews = false, visitorHash = '' } = {}) {
   const store = loadStore();
-  const idx = store.blogs.findIndex((b) => b._id === idOrSlug || b.slug === idOrSlug);
+  const idx = findBlogIndex(store.blogs, idOrSlug);
   if (idx === -1) return null;
   const blog = store.blogs[idx];
   if (!includeDrafts && !isBlogPublished(blog)) return null;
@@ -1353,45 +1735,123 @@ function getBlogBySlugOrId(idOrSlug, { includeDrafts = false, incrementViews = f
   return decorateBlog(store, blog, visitorHash);
 }
 
+function upsertSyncedBlog(raw) {
+  const store = loadStore();
+  const norm = normalizeStoredBlog(raw, store.blogs.length);
+  if (!norm) return null;
+  let idx = findBlogIndex(store.blogs, norm._id);
+  if (idx === -1 && norm.slug) {
+    idx = findBlogIndex(store.blogs, norm.slug);
+  }
+  if (idx === -1) {
+    store.blogs.unshift(norm);
+    saveStore(store);
+    return decorateBlog(store, norm);
+  }
+  const existing = store.blogs[idx];
+  const merged = {
+    ...existing,
+    ...norm,
+    _id: String(existing._id || norm._id)
+  };
+  store.blogs[idx] = merged;
+  saveStore(store);
+  return decorateBlog(store, merged);
+}
+
 function createBlog(input = {}, actor = null) {
   const store = loadStore();
   const title = String(input.title || '').trim();
-  if (!title) throw new Error('Blog title is required.');
-  const content = String(input.content || '').trim();
-  if (!content) throw new Error('Blog content is required.');
+  if (!title) {
+    const err = new Error('Blog title is required.');
+    err.status = 400;
+    throw err;
+  }
 
-  const baseSlug = slugify(input.slug || title);
+  let blocks = Array.isArray(input.blocks) ? blogContentService.normalizeBlocks(input.blocks) : [];
+  const rawContent = String(input.content || '').trim();
+  if (!blocks.length && rawContent) {
+    blocks = blogContentService.migrateLegacyContentToBlocks(rawContent);
+  }
+  const compiledContent = blocks.length ? blogContentService.compileBlocksToMarkdown(blocks) : rawContent;
+  if (!blocks.length && !compiledContent) {
+    const err = new Error('Article needs at least one structured content block.');
+    err.status = 400;
+    throw err;
+  }
+
+  let baseSlug = input.slug !== undefined && String(input.slug).trim() ? strictSlugify(input.slug) : strictSlugify(title);
+  if (!baseSlug) {
+    if (input.slug !== undefined && String(input.slug).trim()) {
+      const err = new Error('Slug must contain letters or numbers.');
+      err.status = 400;
+      throw err;
+    }
+    baseSlug = slugify(title);
+  }
   let slug = baseSlug;
   let counter = 2;
-  while (store.blogs.some((b) => b.slug === slug)) {
+  while (store.blogs.some((b) => String(b.slug || '').toLowerCase() === slug.toLowerCase())) {
     slug = `${baseSlug}-${counter++}`;
   }
+
   const now = new Date().toISOString();
-  const status = ['draft', 'published', 'archived'].includes(input.status) ? input.status : 'draft';
+  const status = ['draft', 'published', 'scheduled', 'archived'].includes(input.status) ? input.status : 'draft';
+  const parsedPublishedAt = parseValidIsoDate(input.publishedAt);
+  if (status === 'scheduled' && !parsedPublishedAt) {
+    const err = new Error('Scheduled posts require a valid publish date and time.');
+    err.status = 400;
+    throw err;
+  }
+
+  const coverImage = input.coverImage ? validateOptionalUrl(input.coverImage, 'Cover image', true) : `/og-image/blog/${slug}.svg`;
+  const socialImage = input.socialImage ? validateOptionalUrl(input.socialImage, 'Social image', true) : '';
+  const authorAvatar = input.author?.avatar
+    ? validateOptionalUrl(input.author.avatar, 'Author avatar', true)
+    : sanitizeUrl(store.settings.heroSection?.profileImage || '/assets/images/ganiyu usman.png', true);
+
+  const excerptFallback =
+    blogContentService.extractPlainExcerptFromBlocks(blocks, 220) ||
+    compiledContent.replace(/[#>*`\n]+/g, ' ').trim().slice(0, 220);
+
+  const calculatedRead = blogContentService.calculateReadTimeFromBlocks(blocks, compiledContent || excerptFallback);
+  const readTimeManual = Boolean(input.readTimeManual && Number(input.readTime) > 0);
+  const readTime = readTimeManual ? Math.max(1, Math.round(Number(input.readTime))) : calculatedRead;
+
+  const publishedAt = status === 'published' ? (parsedPublishedAt || now) : parsedPublishedAt;
+
   const blog = {
     _id: 'blog_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex'),
     title: title.slice(0, 180),
+    subtitle: String(input.subtitle || '').trim().slice(0, 240),
     slug,
-    excerpt: String(input.excerpt || content.replace(/[#>*`\n]+/g, ' ').trim().slice(0, 220)).slice(0, 400),
-    content: content.slice(0, 60000),
+    excerpt: String(input.excerpt || excerptFallback).trim().slice(0, 400),
+    content: compiledContent.slice(0, 60000),
+    blocks,
     category: String(input.category || 'engineering').trim().toLowerCase().slice(0, 40) || 'engineering',
-    tags: Array.isArray(input.tags)
-      ? input.tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 15)
-      : String(input.tags || '').split(',').map((t) => t.trim()).filter(Boolean).slice(0, 15),
-    coverImage: sanitizeUrl(input.coverImage || `/og-image/blog/${slug}.svg`, true),
-    readTime: estimateReadTime(content),
+    tags: normalizeStringList(input.tags, 15, 60),
+    coverImage: coverImage || `/og-image/blog/${slug}.svg`,
+    coverImageAlt: String(input.coverImageAlt || '').trim().slice(0, 180),
+    seoTitle: String(input.seoTitle || '').trim().slice(0, 120),
+    seoDescription: String(input.seoDescription || '').trim().slice(0, 320),
+    socialImage,
+    relatedProjects: normalizeStringList(input.relatedProjects, 6, 120),
+    relatedArticles: normalizeStringList(input.relatedArticles, 6, 120),
+    readTime,
+    readTimeManual,
     author: {
-      name: String(input.author?.name || store.settings.heroSection?.title || 'Ganiyu Usman (GEEOOH)').slice(0, 80),
-      avatar: sanitizeUrl(input.author?.avatar || store.settings.heroSection?.profileImage || '/assets/images/ganiyu usman.png', true),
-      bio: String(input.author?.bio || 'Full-Stack Software Engineer building scalable web applications and real-time systems.').slice(0, 300)
+      name: String(input.author?.name || store.settings.heroSection?.title || 'Ganiyu Usman (GEEOOH)').trim().slice(0, 80),
+      avatar: authorAvatar || '/assets/images/ganiyu usman.png',
+      bio: String(input.author?.bio || 'Full-Stack Software Engineer building scalable web applications and real-time systems.').trim().slice(0, 300)
     },
     status,
-    featured: Boolean(input.featured),
+    published: status === 'published' || (status === 'scheduled' && isBlogPublished({ status, publishedAt })),
+    featured: parseBooleanFlag(input.featured, false),
     views: 0,
     likes: 0,
     likesSeedOffset: 0,
     comments: [],
-    publishedAt: status === 'published' ? (input.publishedAt || now) : null,
+    publishedAt,
     createdAt: now,
     updatedAt: now
   };
@@ -1409,39 +1869,163 @@ function createBlog(input = {}, actor = null) {
 
 function updateBlog(idOrSlug, patch = {}, actor = null) {
   const store = loadStore();
-  const idx = store.blogs.findIndex((b) => b._id === idOrSlug || b.slug === idOrSlug);
+  const idx = findBlogIndex(store.blogs, idOrSlug);
   if (idx === -1) return null;
-  const cur = store.blogs[idx];
+  const cur = normalizeStoredBlog(store.blogs[idx], idx) || store.blogs[idx];
   const next = { ...cur };
 
-  if (typeof patch.title === 'string' && patch.title.trim()) next.title = patch.title.trim().slice(0, 180);
+  if (patch.title !== undefined) {
+    const cleanTitle = String(patch.title || '').trim();
+    if (!cleanTitle) {
+      const err = new Error('Blog title cannot be empty.');
+      err.status = 400;
+      throw err;
+    }
+    next.title = cleanTitle.slice(0, 180);
+  }
+  if (typeof patch.subtitle === 'string') {
+    next.subtitle = patch.subtitle.trim().slice(0, 240);
+  }
   if (typeof patch.slug === 'string' && patch.slug.trim()) {
-    const candidate = slugify(patch.slug);
-    if (!store.blogs.some((b, i) => i !== idx && b.slug === candidate)) next.slug = candidate;
+    const candidate = strictSlugify(patch.slug);
+    if (!candidate) {
+      const err = new Error('Slug must contain letters or numbers.');
+      err.status = 400;
+      throw err;
+    }
+    if (store.blogs.some((b, i) => i !== idx && String(b.slug || '').toLowerCase() === candidate.toLowerCase())) {
+      const err = new Error(`An article with slug "${candidate}" already exists.`);
+      err.status = 409;
+      throw err;
+    }
+    if (candidate !== cur.slug) {
+      const prev = Array.isArray(cur.previousSlugs) ? cur.previousSlugs.slice() : [];
+      if (cur.slug && !prev.includes(cur.slug)) prev.unshift(cur.slug);
+      next.previousSlugs = prev.filter((s) => s && s !== candidate).slice(0, 8);
+      if (cur.coverImage === `/og-image/blog/${cur.slug}.svg`) {
+        next.coverImage = `/og-image/blog/${candidate}.svg`;
+      }
+    }
+    next.slug = candidate;
   }
-  if (typeof patch.excerpt === 'string') next.excerpt = patch.excerpt.trim().slice(0, 400);
-  if (typeof patch.content === 'string') {
-    next.content = patch.content.trim().slice(0, 60000);
-    next.readTime = estimateReadTime(next.content);
+
+  let blocksUpdated = false;
+  if (Array.isArray(patch.blocks)) {
+    const normBlocks = blogContentService.normalizeBlocks(patch.blocks);
+    if (!normBlocks.length) {
+      const err = new Error('Article must contain at least one valid content block.');
+      err.status = 400;
+      throw err;
+    }
+    next.blocks = normBlocks;
+    next.content = blogContentService.compileBlocksToMarkdown(normBlocks);
+    blocksUpdated = true;
+  } else if (typeof patch.content === 'string') {
+    const rawC = patch.content.trim();
+    if (!rawC) {
+      const err = new Error('Article content cannot be empty.');
+      err.status = 400;
+      throw err;
+    }
+    const migrated = blogContentService.migrateLegacyContentToBlocks(rawC);
+    next.blocks = migrated;
+    next.content = migrated.length ? blogContentService.compileBlocksToMarkdown(migrated) : rawC.slice(0, 60000);
+    blocksUpdated = true;
   }
+
+  if (typeof patch.excerpt === 'string') {
+    const cleanEx = patch.excerpt.trim().slice(0, 400);
+    next.excerpt =
+      cleanEx ||
+      blogContentService.extractPlainExcerptFromBlocks(next.blocks || [], 220) ||
+      String(next.content || '').replace(/[#>*`\n]+/g, ' ').trim().slice(0, 220);
+  } else if (blocksUpdated && !next.excerpt) {
+    next.excerpt = blogContentService.extractPlainExcerptFromBlocks(next.blocks || [], 220);
+  }
+
   if (typeof patch.category === 'string' && patch.category.trim()) {
     next.category = patch.category.trim().toLowerCase().slice(0, 40);
   }
-  if (Array.isArray(patch.tags)) {
-    next.tags = patch.tags.map((t) => String(t).trim()).filter(Boolean).slice(0, 15);
-  } else if (typeof patch.tags === 'string') {
-    next.tags = patch.tags.split(',').map((t) => t.trim()).filter(Boolean).slice(0, 15);
+  if (patch.tags !== undefined) {
+    next.tags = normalizeStringList(patch.tags, 15, 60);
   }
-  if (typeof patch.coverImage === 'string') {
-    next.coverImage = sanitizeUrl(patch.coverImage, true) || `/og-image/blog/${next.slug}.svg`;
+  if (patch.coverImage !== undefined) {
+    const rawCov = String(patch.coverImage || '').trim();
+    next.coverImage = rawCov ? validateOptionalUrl(rawCov, 'Cover image', true) : `/og-image/blog/${next.slug}.svg`;
   }
-  if (typeof patch.featured === 'boolean') next.featured = patch.featured;
-  if (['draft', 'published', 'archived'].includes(patch.status)) {
+  if (typeof patch.coverImageAlt === 'string') {
+    next.coverImageAlt = patch.coverImageAlt.trim().slice(0, 180);
+  }
+  if (typeof patch.seoTitle === 'string') {
+    next.seoTitle = patch.seoTitle.trim().slice(0, 120);
+  }
+  if (typeof patch.seoDescription === 'string') {
+    next.seoDescription = patch.seoDescription.trim().slice(0, 320);
+  }
+  if (patch.socialImage !== undefined) {
+    const rawSoc = String(patch.socialImage || '').trim();
+    next.socialImage = rawSoc ? validateOptionalUrl(rawSoc, 'Social image', true) : '';
+  }
+  if (patch.relatedProjects !== undefined) {
+    next.relatedProjects = normalizeStringList(patch.relatedProjects, 6, 120);
+  }
+  if (patch.relatedArticles !== undefined) {
+    next.relatedArticles = normalizeStringList(patch.relatedArticles, 6, 120);
+  }
+  if (patch.author && typeof patch.author === 'object') {
+    next.author = {
+      name: patch.author.name !== undefined ? String(patch.author.name || '').trim().slice(0, 80) || cur.author.name : cur.author.name,
+      avatar:
+        patch.author.avatar !== undefined
+          ? (String(patch.author.avatar || '').trim() ? validateOptionalUrl(patch.author.avatar, 'Author avatar', true) : '/assets/images/ganiyu usman.png')
+          : cur.author.avatar,
+      bio: patch.author.bio !== undefined ? String(patch.author.bio || '').trim().slice(0, 300) : cur.author.bio
+    };
+  }
+
+  const parsedFeatured = parseOptionalBoolean(patch.featured);
+  if (parsedFeatured !== undefined) next.featured = parsedFeatured;
+
+  if (patch.publishedAt !== undefined) {
+    if (patch.publishedAt === null || patch.publishedAt === '') {
+      next.publishedAt = null;
+    } else {
+      const validIso = parseValidIsoDate(patch.publishedAt);
+      if (!validIso) {
+        const err = new Error('Invalid publish date/time.');
+        err.status = 400;
+        throw err;
+      }
+      next.publishedAt = validIso;
+    }
+  }
+
+  if (['draft', 'published', 'scheduled', 'archived'].includes(patch.status)) {
     next.status = patch.status;
+    if (next.status === 'scheduled' && !next.publishedAt) {
+      const err = new Error('Scheduled posts require a valid publish date and time.');
+      err.status = 400;
+      throw err;
+    }
     if (next.status === 'published' && !next.publishedAt) {
       next.publishedAt = new Date().toISOString();
     }
   }
+
+  if (patch.readTimeManual !== undefined) {
+    next.readTimeManual = parseBooleanFlag(patch.readTimeManual, Boolean(cur.readTimeManual));
+  }
+  if (patch.readTime !== undefined && next.readTimeManual) {
+    next.readTime = Math.max(1, Math.round(Number(patch.readTime) || 1));
+  } else if (!next.readTimeManual && (blocksUpdated || patch.readTimeManual !== undefined)) {
+    next.readTime = blogContentService.calculateReadTimeFromBlocks(next.blocks || [], next.content);
+  } else if (patch.readTime !== undefined && Number(patch.readTime) > 0 && patch.readTimeManual === undefined && cur.readTimeManual) {
+    next.readTime = Math.max(1, Math.round(Number(patch.readTime)));
+  } else if (!next.readTime) {
+    next.readTime = blogContentService.calculateReadTimeFromBlocks(next.blocks || [], next.content);
+  }
+
+  next.published = next.status === 'published' || (next.status === 'scheduled' && isBlogPublished(next));
   next.updatedAt = new Date().toISOString();
   store.blogs[idx] = next;
   saveStore(store);
@@ -1457,7 +2041,7 @@ function updateBlog(idOrSlug, patch = {}, actor = null) {
 
 function deleteBlog(idOrSlug, actor = null) {
   const store = loadStore();
-  const idx = store.blogs.findIndex((b) => b._id === idOrSlug || b.slug === idOrSlug);
+  const idx = findBlogIndex(store.blogs, idOrSlug);
   if (idx === -1) return null;
   const [removed] = store.blogs.splice(idx, 1);
   delete store.blogLikes[removed._id];
@@ -1474,7 +2058,7 @@ function deleteBlog(idOrSlug, actor = null) {
 
 function toggleBlogLike(idOrSlug, visitorHash, desiredAction = 'toggle') {
   const store = loadStore();
-  const idx = store.blogs.findIndex((b) => b._id === idOrSlug || b.slug === idOrSlug);
+  const idx = findBlogIndex(store.blogs, idOrSlug);
   if (idx === -1) return null;
   const blog = store.blogs[idx];
   if (!isBlogPublished(blog)) return null;
@@ -1514,7 +2098,7 @@ function toggleBlogLike(idOrSlug, visitorHash, desiredAction = 'toggle') {
 
 function resetBlogLikes(idOrSlug, actor = null) {
   const store = loadStore();
-  const idx = store.blogs.findIndex((b) => b._id === idOrSlug || b.slug === idOrSlug);
+  const idx = findBlogIndex(store.blogs, idOrSlug);
   if (idx === -1) return null;
   const blog = store.blogs[idx];
   store.blogLikes[blog._id] = {};
@@ -1533,7 +2117,7 @@ function resetBlogLikes(idOrSlug, actor = null) {
 
 function addBlogComment(idOrSlug, { name, email, content }) {
   const store = loadStore();
-  const idx = store.blogs.findIndex((b) => b._id === idOrSlug || b.slug === idOrSlug);
+  const idx = findBlogIndex(store.blogs, idOrSlug);
   if (idx === -1) return null;
   const blog = store.blogs[idx];
   if (!isBlogPublished(blog)) return null;
@@ -1560,7 +2144,8 @@ function addBlogComment(idOrSlug, { name, email, content }) {
 
 function moderateBlogComment(blogIdOrSlug, commentId, action, actor = null) {
   const store = loadStore();
-  const blog = store.blogs.find((b) => b._id === blogIdOrSlug || b.slug === blogIdOrSlug);
+  const idx = findBlogIndex(store.blogs, blogIdOrSlug);
+  const blog = idx === -1 ? null : store.blogs[idx];
   if (!blog || !Array.isArray(blog.comments)) return null;
   const cIdx = blog.comments.findIndex((c) => c._id === commentId);
   if (cIdx === -1) return null;
@@ -1595,7 +2180,9 @@ function getBlogStats() {
   return {
     total: blogs.length,
     published: blogs.filter(isBlogPublished).length,
-    drafts: blogs.filter((b) => !isBlogPublished(b)).length,
+    scheduled: blogs.filter((b) => b.status === 'scheduled' && !isBlogPublished(b)).length,
+    drafts: blogs.filter((b) => b.status === 'draft').length,
+    archived: blogs.filter((b) => b.status === 'archived').length,
     totalViews: blogs.reduce((sum, b) => sum + Number(b.views || 0), 0),
     totalLikes: blogs.reduce((sum, b) => sum + Number(b.likes || 0), 0),
     totalComments: blogs.reduce((sum, b) => sum + Number((b.comments || []).length), 0)
@@ -1717,12 +2304,74 @@ function confirmNewsletterToken(token) {
   return { _id: sub._id, email: sub.email, status: sub.status };
 }
 
+function getNewsletterUnsubscribeSecret() {
+  return String(
+    process.env.NEWSLETTER_UNSUB_SECRET ||
+    process.env.JWT_SECRET ||
+    process.env.SESSION_SECRET ||
+    'geeooh-newsletter-unsub-v1'
+  );
+}
+
+function createSignedUnsubscribeToken(sub) {
+  if (!sub || !sub._id || !sub.email) return '';
+  const sig = crypto
+    .createHmac('sha256', getNewsletterUnsubscribeSecret())
+    .update(`${sub._id}:${String(sub.email).toLowerCase()}`)
+    .digest('hex')
+    .slice(0, 32);
+  return `v1.${sub._id}.${sig}`;
+}
+
+function verifySignedUnsubscribeToken(token, subscribers = []) {
+  const parts = String(token || '').trim().split('.');
+  if (parts.length !== 3 || parts[0] !== 'v1') return null;
+  const [, id, sig] = parts;
+  const sub = subscribers.find((s) => s._id === id);
+  if (!sub) return null;
+  const expected = crypto
+    .createHmac('sha256', getNewsletterUnsubscribeSecret())
+    .update(`${sub._id}:${String(sub.email).toLowerCase()}`)
+    .digest('hex')
+    .slice(0, 32);
+  try {
+    const a = Buffer.from(sig, 'utf8');
+    const b = Buffer.from(expected, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    return sub;
+  } catch (_) {
+    return null;
+  }
+}
+
+function getSubscriberStatusByEmail(email) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail) return { found: false, status: 'not_subscribed' };
+  const store = loadStore();
+  const sub = store.newsletterSubscribers.find((s) => s.email === cleanEmail);
+  if (!sub) return { found: false, status: 'not_subscribed', email: cleanEmail };
+  return {
+    found: true,
+    _id: sub._id,
+    email: sub.email,
+    name: sub.name || '',
+    status: sub.status || 'active',
+    source: sub.source || 'homepage',
+    createdAt: sub.createdAt,
+    confirmedAt: sub.confirmedAt,
+    unsubscribedAt: sub.unsubscribedAt
+  };
+}
+
 function unsubscribeNewsletter({ email, token }) {
   const store = loadStore();
   let sub = null;
   if (token) {
-    const hash = sha256(token);
-    sub = store.newsletterSubscribers.find((s) => s.unsubTokenHash === hash);
+    sub = verifySignedUnsubscribeToken(token, store.newsletterSubscribers);
+    if (!sub) {
+      const hash = sha256(token);
+      sub = store.newsletterSubscribers.find((s) => s.unsubTokenHash === hash);
+    }
   }
   if (!sub && email) {
     const cleanEmail = String(email).trim().toLowerCase();
@@ -1770,7 +2419,157 @@ function deleteSubscriber(id, actor = null) {
   return removed;
 }
 
+function normalizeCampaignPayload(input = {}, current = null) {
+  const now = new Date().toISOString();
+  return {
+    _id: current?._id || ('cmp_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex')),
+    subject: String(input.subject ?? current?.subject ?? '').trim().slice(0, 160),
+    previewText: String(input.previewText ?? current?.previewText ?? '').trim().slice(0, 200),
+    eyebrow: String(input.eyebrow ?? current?.eyebrow ?? 'STAY IN THE LOOP').trim().slice(0, 60) || 'STAY IN THE LOOP',
+    heading: String(input.heading ?? current?.heading ?? '').trim().slice(0, 160),
+    intro: String(input.intro ?? current?.intro ?? '').trim().slice(0, 1000),
+    body: String(input.body ?? current?.body ?? '').trim().slice(0, 12000),
+    ctaLabel: String(input.ctaLabel ?? current?.ctaLabel ?? '').trim().slice(0, 60),
+    ctaUrl: sanitizeUrl(input.ctaUrl ?? current?.ctaUrl ?? '', true),
+    footerNote: String(input.footerNote ?? current?.footerNote ?? '').trim().slice(0, 400),
+    status: current?.status === 'sent' ? 'sent' : (input.status === 'sent' ? 'sent' : 'draft'),
+    sentCount: Number(current?.sentCount || 0),
+    failedCount: Number(current?.failedCount || 0),
+    recipientTotal: Number(current?.recipientTotal || 0),
+    lastSentAt: current?.lastSentAt || null,
+    lastDeliveryResults: Array.isArray(current?.lastDeliveryResults) ? current.lastDeliveryResults : [],
+    createdAt: current?.createdAt || now,
+    updatedAt: now
+  };
+}
+
+function listNewsletterCampaigns() {
+  const store = loadStore();
+  return (store.newsletterCampaigns || [])
+    .slice()
+    .sort((a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime());
+}
+
+function getNewsletterCampaign(id) {
+  const store = loadStore();
+  return (store.newsletterCampaigns || []).find((c) => c._id === id) || null;
+}
+
+function createNewsletterCampaign(payload = {}, actor = null) {
+  const store = loadStore();
+  const campaign = normalizeCampaignPayload(payload, null);
+  store.newsletterCampaigns = Array.isArray(store.newsletterCampaigns) ? store.newsletterCampaigns : [];
+  store.newsletterCampaigns.unshift(campaign);
+  saveStore(store);
+  recordActivity({
+    actor,
+    action: 'create',
+    resourceType: 'newsletter_campaign',
+    resourceId: campaign._id,
+    summary: `Created newsletter campaign draft "${campaign.subject || campaign.heading || 'Untitled'}"`
+  });
+  return campaign;
+}
+
+function updateNewsletterCampaign(id, payload = {}, actor = null) {
+  const store = loadStore();
+  const list = Array.isArray(store.newsletterCampaigns) ? store.newsletterCampaigns : [];
+  const idx = list.findIndex((c) => c._id === id);
+  if (idx === -1) return null;
+  const updated = normalizeCampaignPayload(payload, list[idx]);
+  list[idx] = updated;
+  store.newsletterCampaigns = list;
+  saveStore(store);
+  recordActivity({
+    actor,
+    action: 'update',
+    resourceType: 'newsletter_campaign',
+    resourceId: updated._id,
+    summary: `Updated newsletter campaign "${updated.subject || updated.heading || 'Untitled'}"`
+  });
+  return updated;
+}
+
+function deleteNewsletterCampaign(id, actor = null) {
+  const store = loadStore();
+  const list = Array.isArray(store.newsletterCampaigns) ? store.newsletterCampaigns : [];
+  const idx = list.findIndex((c) => c._id === id);
+  if (idx === -1) return null;
+  const [removed] = list.splice(idx, 1);
+  store.newsletterCampaigns = list;
+  saveStore(store);
+  recordActivity({
+    actor,
+    action: 'delete',
+    resourceType: 'newsletter_campaign',
+    resourceId: removed._id,
+    summary: `Deleted newsletter campaign "${removed.subject || removed.heading || 'Untitled'}"`
+  });
+  return removed;
+}
+
+function getActiveSubscribersForBroadcast() {
+  const store = loadStore();
+  return (store.newsletterSubscribers || [])
+    .filter((s) => s.status === 'active')
+    .map((s) => ({
+      _id: s._id,
+      email: s.email,
+      name: s.name || '',
+      unsubscribeToken: createSignedUnsubscribeToken(s)
+    }));
+}
+
+function recordNewsletterCampaignDelivery(id, summary = {}, actor = null) {
+  const store = loadStore();
+  const list = Array.isArray(store.newsletterCampaigns) ? store.newsletterCampaigns : [];
+  const idx = list.findIndex((c) => c._id === id);
+  if (idx === -1) return null;
+  const now = new Date().toISOString();
+  const sentCount = Number(summary.sentCount || 0);
+  const failedCount = Number(summary.failedCount || 0);
+  const existing = list[idx];
+  const next = {
+    ...existing,
+    status: sentCount > 0 ? 'sent' : (failedCount > 0 ? 'partial_error' : existing.status),
+    sentCount,
+    failedCount,
+    recipientTotal: Number(summary.recipientTotal || sentCount + failedCount),
+    lastSentAt: now,
+    lastDeliveryResults: Array.isArray(summary.results) ? summary.results.slice(0, 100) : [],
+    updatedAt: now
+  };
+  list[idx] = next;
+  store.newsletterCampaigns = list;
+  saveStore(store);
+  recordActivity({
+    actor,
+    action: 'send',
+    resourceType: 'newsletter_campaign',
+    resourceId: next._id,
+    summary: `Sent newsletter campaign "${next.subject}" (${sentCount} delivered, ${failedCount} failed)`
+  });
+  return next;
+}
+
 // ===== SKILLS CRUD =====
+function findSkillIndex(skills, idOrKey) {
+  const raw = String(idOrKey || '').trim();
+  if (!raw || !Array.isArray(skills)) return -1;
+  let idx = skills.findIndex((s) => String(s._id || '') === raw || String(s.id || '') === raw);
+  if (idx !== -1) return idx;
+  const lower = raw.toLowerCase();
+  idx = skills.findIndex(
+    (s) =>
+      String(s._id || '').toLowerCase() === lower ||
+      String(s.id || '').toLowerCase() === lower ||
+      String(s.name || '').trim().toLowerCase() === lower
+  );
+  if (idx !== -1) return idx;
+  const slugKey = slugify(raw);
+  return skills.findIndex((s) => slugify(s.name || '') === slugKey);
+}
+
 function listSkills({ includeHidden = false } = {}) {
   const store = loadStore();
   let items = store.skills.slice();
@@ -1779,18 +2578,58 @@ function listSkills({ includeHidden = false } = {}) {
   return items;
 }
 
+function getSkillById(id) {
+  const store = loadStore();
+  const idx = findSkillIndex(store.skills, id);
+  return idx !== -1 ? store.skills[idx] : null;
+}
+
+function upsertSyncedSkill(raw) {
+  const store = loadStore();
+  const norm = normalizeStoredSkill(raw, store.skills.length);
+  if (!norm) return null;
+  let idx = findSkillIndex(store.skills, norm._id);
+  if (idx === -1 && norm.name) {
+    idx = findSkillIndex(store.skills, norm.name);
+  }
+  if (idx === -1) {
+    store.skills.push(norm);
+    saveStore(store);
+    return norm;
+  }
+  const existing = store.skills[idx];
+  const merged = {
+    ...existing,
+    ...norm,
+    _id: String(existing._id || norm._id)
+  };
+  store.skills[idx] = merged;
+  saveStore(store);
+  return merged;
+}
+
 function createSkill(input = {}, actor = null) {
   const store = loadStore();
   const name = String(input.name || '').trim();
-  if (!name) throw new Error('Skill name is required.');
+  if (!name) {
+    const err = new Error('Skill name is required.');
+    err.status = 400;
+    throw err;
+  }
+  const level = parseSkillLevel(input.level, 80);
+  const parsedVisible = parseOptionalBoolean(input.visible);
+  const visible = parsedVisible !== undefined ? parsedVisible : true;
   const skill = {
     _id: 'sk_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex'),
     name: name.slice(0, 80),
-    level: Math.max(1, Math.min(100, Number(input.level) || 80)),
+    level,
     category: ['frontend', 'backend', 'database', 'tools', 'devops', 'other'].includes(input.category) ? input.category : 'frontend',
-    icon: String(input.icon || 'code').slice(0, 40),
-    order: typeof input.order === 'number' ? input.order : store.skills.length,
-    visible: input.visible !== false
+    icon: sanitizeMaterialIconName(input.icon, 'code'),
+    order: typeof input.order === 'number' && Number.isFinite(input.order) ? input.order : store.skills.length,
+    visible,
+    published: visible,
+    active: visible,
+    status: visible ? 'active' : 'hidden'
   };
   store.skills.push(skill);
   saveStore(store);
@@ -1800,27 +2639,51 @@ function createSkill(input = {}, actor = null) {
 
 function updateSkill(id, patch = {}, actor = null) {
   const store = loadStore();
-  const idx = store.skills.findIndex((s) => s._id === id);
+  const idx = findSkillIndex(store.skills, id);
   if (idx === -1) return null;
   const cur = store.skills[idx];
-  const next = {
-    ...cur,
-    ...(typeof patch.name === 'string' && patch.name.trim() ? { name: patch.name.trim().slice(0, 80) } : {}),
-    ...(patch.level !== undefined ? { level: Math.max(1, Math.min(100, Number(patch.level) || cur.level)) } : {}),
-    ...(patch.category && ['frontend', 'backend', 'database', 'tools', 'devops', 'other'].includes(patch.category) ? { category: patch.category } : {}),
-    ...(typeof patch.icon === 'string' ? { icon: patch.icon.trim().slice(0, 40) } : {}),
-    ...(typeof patch.order === 'number' ? { order: patch.order } : {}),
-    ...(typeof patch.visible === 'boolean' ? { visible: patch.visible } : {})
-  };
+  const next = { ...cur };
+  if (patch.name !== undefined) {
+    const cleanName = String(patch.name || '').trim();
+    if (!cleanName) {
+      const err = new Error('Skill name cannot be empty.');
+      err.status = 400;
+      throw err;
+    }
+    next.name = cleanName.slice(0, 80);
+  }
+  if (patch.level !== undefined) {
+    next.level = parseSkillLevel(patch.level, cur.level || 80);
+  }
+  if (patch.category && ['frontend', 'backend', 'database', 'tools', 'devops', 'other'].includes(patch.category)) {
+    next.category = patch.category;
+  }
+  if (typeof patch.icon === 'string') {
+    next.icon = sanitizeMaterialIconName(patch.icon, 'code');
+  }
+  if (typeof patch.order === 'number' && Number.isFinite(patch.order)) {
+    next.order = patch.order;
+  }
+  const parsedVisible = parseOptionalBoolean(patch.visible);
+  const statusVisible =
+    typeof patch.status === 'string' && ['active', 'published', 'visible', 'hidden', 'inactive', 'draft', 'archived'].includes(patch.status.trim().toLowerCase())
+      ? !['hidden', 'inactive', 'draft', 'archived'].includes(patch.status.trim().toLowerCase())
+      : undefined;
+  const resolvedVisible = parsedVisible !== undefined ? parsedVisible : (statusVisible !== undefined ? statusVisible : isSkillVisible(next));
+  next.visible = resolvedVisible;
+  next.published = resolvedVisible;
+  next.active = resolvedVisible;
+  next.status = resolvedVisible ? 'active' : 'hidden';
+
   store.skills[idx] = next;
   saveStore(store);
-  recordActivity({ actor, action: 'update', resourceType: 'skill', resourceId: next._id, summary: `Updated skill "${next.name}"` });
+  recordActivity({ actor, action: 'update', resourceType: 'skill', resourceId: next._id, summary: `Updated skill "${next.name}" (${resolvedVisible ? 'public' : 'hidden'})` });
   return next;
 }
 
 function deleteSkill(id, actor = null) {
   const store = loadStore();
-  const idx = store.skills.findIndex((s) => s._id === id);
+  const idx = findSkillIndex(store.skills, id);
   if (idx === -1) return null;
   const [removed] = store.skills.splice(idx, 1);
   saveStore(store);
@@ -1828,7 +2691,41 @@ function deleteSkill(id, actor = null) {
   return removed;
 }
 
+function reorderSkills(orderedIds = [], actor = null) {
+  const store = loadStore();
+  const map = new Map((Array.isArray(orderedIds) ? orderedIds : []).map((id, idx) => [String(id), idx]));
+  store.skills.forEach((s, fallback) => {
+    if (map.has(String(s._id))) s.order = map.get(String(s._id));
+    else s.order = map.size + fallback;
+  });
+  store.skills.sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || b.level - a.level);
+  store.skills.forEach((s, i) => { s.order = i; });
+  saveStore(store);
+  recordActivity({ actor, action: 'reorder', resourceType: 'skill', summary: 'Reordered skills' });
+  return store.skills.slice();
+}
+
 // ===== EXPERIENCES CRUD =====
+function getExperienceNaturalKey(e) {
+  return `${String(e?.type || 'work').trim().toLowerCase()}::${String(e?.title || '').trim().toLowerCase()}::${String(e?.organization || '').trim().toLowerCase()}`;
+}
+
+function findExperienceIndex(exps, idOrKey) {
+  const raw = String(idOrKey || '').trim();
+  if (!raw || !Array.isArray(exps)) return -1;
+  let idx = exps.findIndex((e) => String(e._id || '') === raw || String(e.id || '') === raw);
+  if (idx !== -1) return idx;
+  const lower = raw.toLowerCase();
+  idx = exps.findIndex(
+    (e) =>
+      String(e._id || '').toLowerCase() === lower ||
+      String(e.id || '').toLowerCase() === lower ||
+      getExperienceNaturalKey(e) === lower ||
+      String(e.title || '').trim().toLowerCase() === lower
+  );
+  return idx;
+}
+
 function listExperiences({ includeHidden = false } = {}) {
   const store = loadStore();
   let items = store.experiences.slice();
@@ -1837,11 +2734,48 @@ function listExperiences({ includeHidden = false } = {}) {
   return items;
 }
 
+function getExperienceById(id) {
+  const store = loadStore();
+  const idx = findExperienceIndex(store.experiences, id);
+  return idx !== -1 ? store.experiences[idx] : null;
+}
+
+function upsertSyncedExperience(raw) {
+  const store = loadStore();
+  const norm = normalizeStoredExperience(raw, store.experiences.length);
+  if (!norm) return null;
+  let idx = findExperienceIndex(store.experiences, norm._id);
+  if (idx === -1) {
+    idx = store.experiences.findIndex((e) => getExperienceNaturalKey(e) === getExperienceNaturalKey(norm));
+  }
+  if (idx === -1) {
+    store.experiences.push(norm);
+    saveStore(store);
+    return norm;
+  }
+  const existing = store.experiences[idx];
+  const merged = {
+    ...existing,
+    ...norm,
+    _id: String(existing._id || norm._id)
+  };
+  store.experiences[idx] = merged;
+  saveStore(store);
+  return merged;
+}
+
 function createExperience(input = {}, actor = null) {
   const store = loadStore();
   const title = String(input.title || '').trim();
   const organization = String(input.organization || '').trim();
-  if (!title || !organization) throw new Error('Title and organization are required.');
+  if (!title || !organization) {
+    const err = new Error('Title and organization are required.');
+    err.status = 400;
+    throw err;
+  }
+  const current = parseBooleanFlag(input.current, false);
+  const parsedVisible = parseOptionalBoolean(input.visible);
+  const visible = parsedVisible !== undefined ? parsedVisible : true;
   const exp = {
     _id: 'exp_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex'),
     type: ['work', 'education', 'certification'].includes(input.type) ? input.type : 'work',
@@ -1849,8 +2783,8 @@ function createExperience(input = {}, actor = null) {
     organization: organization.slice(0, 120),
     location: String(input.location || '').trim().slice(0, 100),
     startDate: String(input.startDate || new Date().toISOString().slice(0, 10)).slice(0, 30),
-    endDate: input.current ? '' : String(input.endDate || '').slice(0, 30),
-    current: Boolean(input.current),
+    endDate: current ? '' : String(input.endDate || '').slice(0, 30),
+    current,
     description: String(input.description || '').trim().slice(0, 2000),
     skills: Array.isArray(input.skills)
       ? input.skills.map((s) => String(s).trim()).filter(Boolean).slice(0, 20)
@@ -1859,8 +2793,11 @@ function createExperience(input = {}, actor = null) {
       ? input.achievements.map((a) => String(a).trim()).filter(Boolean).slice(0, 15)
       : String(input.achievements || '').split('\n').map((a) => a.trim()).filter(Boolean).slice(0, 15),
     color: String(input.color || '').trim().slice(0, 30),
-    order: typeof input.order === 'number' ? input.order : store.experiences.length,
-    visible: input.visible !== false
+    order: typeof input.order === 'number' && Number.isFinite(input.order) ? input.order : store.experiences.length,
+    visible,
+    published: visible,
+    active: visible,
+    status: visible ? 'active' : 'hidden'
   };
   store.experiences.push(exp);
   saveStore(store);
@@ -1870,35 +2807,66 @@ function createExperience(input = {}, actor = null) {
 
 function updateExperience(id, patch = {}, actor = null) {
   const store = loadStore();
-  const idx = store.experiences.findIndex((e) => e._id === id);
+  const idx = findExperienceIndex(store.experiences, id);
   if (idx === -1) return null;
   const cur = store.experiences[idx];
   const next = { ...cur };
   if (['work', 'education', 'certification'].includes(patch.type)) next.type = patch.type;
-  if (typeof patch.title === 'string' && patch.title.trim()) next.title = patch.title.trim().slice(0, 120);
-  if (typeof patch.organization === 'string' && patch.organization.trim()) next.organization = patch.organization.trim().slice(0, 120);
+  if (patch.title !== undefined) {
+    const cleanTitle = String(patch.title || '').trim();
+    if (!cleanTitle) {
+      const err = new Error('Experience title cannot be empty.');
+      err.status = 400;
+      throw err;
+    }
+    next.title = cleanTitle.slice(0, 120);
+  }
+  if (patch.organization !== undefined) {
+    const cleanOrg = String(patch.organization || '').trim();
+    if (!cleanOrg) {
+      const err = new Error('Organization name cannot be empty.');
+      err.status = 400;
+      throw err;
+    }
+    next.organization = cleanOrg.slice(0, 120);
+  }
   if (typeof patch.location === 'string') next.location = patch.location.trim().slice(0, 100);
   if (typeof patch.startDate === 'string') next.startDate = patch.startDate.slice(0, 30);
-  if (typeof patch.current === 'boolean') next.current = patch.current;
-  if (typeof patch.endDate === 'string') next.endDate = next.current ? '' : patch.endDate.slice(0, 30);
+  const parsedCurrent = parseOptionalBoolean(patch.current);
+  if (parsedCurrent !== undefined) next.current = parsedCurrent;
+  if (next.current) {
+    next.endDate = '';
+  } else if (typeof patch.endDate === 'string') {
+    next.endDate = patch.endDate.slice(0, 30);
+  }
   if (typeof patch.description === 'string') next.description = patch.description.trim().slice(0, 2000);
   if (Array.isArray(patch.skills)) next.skills = patch.skills.map((s) => String(s).trim()).filter(Boolean).slice(0, 20);
   else if (typeof patch.skills === 'string') next.skills = patch.skills.split(',').map((s) => s.trim()).filter(Boolean).slice(0, 20);
   if (Array.isArray(patch.achievements)) next.achievements = patch.achievements.map((a) => String(a).trim()).filter(Boolean).slice(0, 15);
   else if (typeof patch.achievements === 'string') next.achievements = patch.achievements.split('\n').map((a) => a.trim()).filter(Boolean).slice(0, 15);
   if (typeof patch.color === 'string') next.color = patch.color.trim().slice(0, 30);
-  if (typeof patch.order === 'number') next.order = patch.order;
-  if (typeof patch.visible === 'boolean') next.visible = patch.visible;
+  if (typeof patch.order === 'number' && Number.isFinite(patch.order)) next.order = patch.order;
+
+  const parsedVisible = parseOptionalBoolean(patch.visible);
+  const statusVisible =
+    typeof patch.status === 'string' && ['active', 'published', 'visible', 'hidden', 'inactive', 'draft', 'archived'].includes(patch.status.trim().toLowerCase())
+      ? !['hidden', 'inactive', 'draft', 'archived'].includes(patch.status.trim().toLowerCase())
+      : undefined;
+  const resolvedVisible = parsedVisible !== undefined ? parsedVisible : (statusVisible !== undefined ? statusVisible : isExperienceVisible(next));
+  next.visible = resolvedVisible;
+  next.published = resolvedVisible;
+  next.active = resolvedVisible;
+  next.status = resolvedVisible ? 'active' : 'hidden';
 
   store.experiences[idx] = next;
   saveStore(store);
-  recordActivity({ actor, action: 'update', resourceType: 'experience', resourceId: next._id, summary: `Updated experience "${next.title}"` });
+  recordActivity({ actor, action: 'update', resourceType: 'experience', resourceId: next._id, summary: `Updated experience "${next.title}" (${resolvedVisible ? 'public' : 'hidden'})` });
   return next;
 }
 
 function deleteExperience(id, actor = null) {
   const store = loadStore();
-  const idx = store.experiences.findIndex((e) => e._id === id);
+  const idx = findExperienceIndex(store.experiences, id);
   if (idx === -1) return null;
   const [removed] = store.experiences.splice(idx, 1);
   saveStore(store);
@@ -1906,10 +2874,115 @@ function deleteExperience(id, actor = null) {
   return removed;
 }
 
+function reorderExperiences(orderedIds = [], actor = null) {
+  const store = loadStore();
+  const map = new Map((Array.isArray(orderedIds) ? orderedIds : []).map((id, idx) => [String(id), idx]));
+  store.experiences.forEach((e, fallback) => {
+    if (map.has(String(e._id))) e.order = map.get(String(e._id));
+    else e.order = map.size + fallback;
+  });
+  store.experiences.sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || new Date(b.startDate || 0).getTime() - new Date(a.startDate || 0).getTime());
+  store.experiences.forEach((e, i) => { e.order = i; });
+  saveStore(store);
+  recordActivity({ actor, action: 'reorder', resourceType: 'experience', summary: 'Reordered timeline experiences' });
+  return store.experiences.slice();
+}
+
 // ===== TESTIMONIALS CRUD =====
+function getTestimonialNaturalKey(t) {
+  return `${String(t?.name || '').trim().toLowerCase()}::${String(t?.company || t?._id || '').trim().toLowerCase()}`;
+}
+
+function getTestimonialMarkerKeys(item = null) {
+  if (!item || typeof item !== 'object') return [];
+  const keys = [];
+  const name = String(item.name || item.author || item.clientName || item.client || '').trim().toLowerCase();
+  const company = String(item.company || item.organization || item.org || '').trim().toLowerCase();
+  const quote = String(item.quote || item.content || item.text || item.message || item.testimonial || '').trim();
+  if (name && company) keys.push(`${name}::${company}`);
+  if (name && quote) keys.push(`${name}::q:${sha256(quote).slice(0, 16)}`);
+  return Array.from(new Set(keys));
+}
+
+function normalizeDeletedTestimonialMarkers(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const ids = Array.isArray(src.ids)
+    ? Array.from(new Set(src.ids.map((x) => String(x || '').trim().toLowerCase()).filter(Boolean)))
+    : [];
+  const keys = Array.isArray(src.keys)
+    ? Array.from(new Set(src.keys.map((x) => String(x || '').trim().toLowerCase()).filter(Boolean)))
+    : [];
+  return { ids, keys };
+}
+
+function isTestimonialDeletedWithMarkers(item, extraRaw = null, rawMarkers = null) {
+  const markers = normalizeDeletedTestimonialMarkers(rawMarkers);
+  if (!markers.ids.length && !markers.keys.length) return false;
+  const candidateIds = [
+    item?._id,
+    item?.id,
+    item?.cmsId,
+    extraRaw?._id,
+    extraRaw?.id,
+    extraRaw?.cmsId
+  ].map((x) => String(x || '').trim().toLowerCase()).filter(Boolean);
+  if (candidateIds.some((id) => markers.ids.includes(id))) return true;
+  const candidateKeys = [
+    ...getTestimonialMarkerKeys(item),
+    ...getTestimonialMarkerKeys(extraRaw)
+  ];
+  return candidateKeys.some((k) => markers.keys.includes(k));
+}
+
+function isTestimonialDeleted(item, extraRaw = null) {
+  const store = loadStore();
+  return isTestimonialDeletedWithMarkers(item, extraRaw, store.deletedTestimonialMarkers);
+}
+
+function markTestimonialDeleted(idOrItem, extraItem = null) {
+  const store = loadStore();
+  const markers = normalizeDeletedTestimonialMarkers(store.deletedTestimonialMarkers);
+  const idSet = new Set(markers.ids);
+  const keySet = new Set(markers.keys);
+  const addIds = [];
+  if (typeof idOrItem === 'string') {
+    addIds.push(idOrItem);
+  } else if (idOrItem && typeof idOrItem === 'object') {
+    addIds.push(idOrItem._id, idOrItem.id, idOrItem.cmsId);
+    getTestimonialMarkerKeys(idOrItem).forEach((k) => keySet.add(k));
+  }
+  if (extraItem && typeof extraItem === 'object') {
+    addIds.push(extraItem._id, extraItem.id, extraItem.cmsId);
+    getTestimonialMarkerKeys(extraItem).forEach((k) => keySet.add(k));
+  }
+  addIds.map((x) => String(x || '').trim().toLowerCase()).filter(Boolean).forEach((id) => idSet.add(id));
+  store.deletedTestimonialMarkers = {
+    ids: Array.from(idSet).slice(-500),
+    keys: Array.from(keySet).slice(-500)
+  };
+  saveStore(store);
+  return store.deletedTestimonialMarkers;
+}
+
+function findTestimonialIndex(items, idOrKey) {
+  const raw = String(idOrKey || '').trim();
+  if (!raw || !Array.isArray(items)) return -1;
+  let idx = items.findIndex((t) => String(t._id || '') === raw || String(t.id || '') === raw);
+  if (idx !== -1) return idx;
+  const lower = raw.toLowerCase();
+  idx = items.findIndex(
+    (t) =>
+      String(t._id || '').toLowerCase() === lower ||
+      String(t.id || '').toLowerCase() === lower ||
+      getTestimonialNaturalKey(t) === lower ||
+      String(t.name || '').trim().toLowerCase() === lower
+  );
+  return idx;
+}
+
 function listTestimonials({ includeHidden = false } = {}) {
   const store = loadStore();
-  let items = store.testimonials.slice();
+  let items = store.testimonials.filter((t) => !isTestimonialDeletedWithMarkers(t, null, store.deletedTestimonialMarkers));
   if (!includeHidden) {
     items = items.filter(isTestimonialVisible);
   }
@@ -1917,28 +2990,80 @@ function listTestimonials({ includeHidden = false } = {}) {
   return items;
 }
 
+function getTestimonialById(id) {
+  const store = loadStore();
+  const idx = findTestimonialIndex(store.testimonials, id);
+  return idx !== -1 ? store.testimonials[idx] : null;
+}
+
+function upsertSyncedTestimonial(raw) {
+  const store = loadStore();
+  const norm = normalizeStoredTestimonial(raw, store.testimonials.length);
+  if (!norm) return null;
+  if (isTestimonialDeletedWithMarkers(norm, raw, store.deletedTestimonialMarkers)) return null;
+  let idx = findTestimonialIndex(store.testimonials, norm._id);
+  if (idx === -1) {
+    idx = store.testimonials.findIndex((t) => getTestimonialNaturalKey(t) === getTestimonialNaturalKey(norm));
+  }
+  if (idx === -1) {
+    store.testimonials.push(norm);
+    saveStore(store);
+    return norm;
+  }
+  const existing = store.testimonials[idx];
+  const merged = {
+    ...existing,
+    ...norm,
+    _id: String(existing._id || norm._id)
+  };
+  store.testimonials[idx] = merged;
+  saveStore(store);
+  return merged;
+}
+
 function createTestimonial(input = {}, actor = null) {
   const store = loadStore();
   const name = String(input.name || '').trim();
   const quote = String(input.quote || '').trim();
-  if (!name || !quote) throw new Error('Client name and testimonial quote are required.');
+  if (!name || !quote) {
+    const err = new Error('Client name and testimonial quote are required.');
+    err.status = 400;
+    throw err;
+  }
+  const rating = input.rating === undefined || input.rating === '' ? 5 : parseStrictTestimonialRating(input.rating);
+  let status = 'approved';
+  if (typeof input.status === 'string' && ['approved', 'pending', 'hidden'].includes(input.status.trim().toLowerCase())) {
+    status = input.status.trim().toLowerCase();
+  } else if (parseOptionalBoolean(input.visible) === false || parseOptionalBoolean(input.approved) === false) {
+    status = 'hidden';
+  }
+  const isApproved = status === 'approved';
   const tm = {
     _id: 'tm_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex'),
     name: name.slice(0, 100),
     role: String(input.role || '').trim().slice(0, 100),
     company: String(input.company || '').trim().slice(0, 100),
     quote: quote.slice(0, 1500),
-    rating: Math.max(1, Math.min(5, Number(input.rating) || 5)),
+    rating,
     impact: {
       metrics: Array.isArray(input.impact?.metrics)
         ? input.impact.metrics.filter((m) => m && m.value && m.label).slice(0, 4)
         : []
     },
-    status: ['approved', 'pending', 'hidden'].includes(input.status) ? input.status : 'approved',
-    featured: Boolean(input.featured),
-    order: typeof input.order === 'number' ? input.order : store.testimonials.length,
+    status,
+    approved: isApproved,
+    visible: isApproved,
+    published: isApproved,
+    featured: parseBooleanFlag(input.featured, false),
+    order: typeof input.order === 'number' && Number.isFinite(input.order) ? input.order : store.testimonials.length,
     createdAt: new Date().toISOString()
   };
+  const markers = normalizeDeletedTestimonialMarkers(store.deletedTestimonialMarkers);
+  const recreatedKeys = new Set(getTestimonialMarkerKeys(tm));
+  if (recreatedKeys.size && markers.keys.length) {
+    markers.keys = markers.keys.filter((k) => !recreatedKeys.has(k));
+  }
+  store.deletedTestimonialMarkers = markers;
   store.testimonials.push(tm);
   saveStore(store);
   recordActivity({ actor, action: 'create', resourceType: 'testimonial', resourceId: tm._id, summary: `Added testimonial from ${tm.name}` });
@@ -1947,21 +3072,53 @@ function createTestimonial(input = {}, actor = null) {
 
 function updateTestimonial(id, patch = {}, actor = null) {
   const store = loadStore();
-  const idx = store.testimonials.findIndex((t) => t._id === id);
+  const idx = findTestimonialIndex(store.testimonials, id);
   if (idx === -1) return null;
   const cur = store.testimonials[idx];
   const next = { ...cur };
-  if (typeof patch.name === 'string' && patch.name.trim()) next.name = patch.name.trim().slice(0, 100);
+  if (patch.name !== undefined) {
+    const cleanName = String(patch.name || '').trim();
+    if (!cleanName) {
+      const err = new Error('Client name cannot be empty.');
+      err.status = 400;
+      throw err;
+    }
+    next.name = cleanName.slice(0, 100);
+  }
   if (typeof patch.role === 'string') next.role = patch.role.trim().slice(0, 100);
   if (typeof patch.company === 'string') next.company = patch.company.trim().slice(0, 100);
-  if (typeof patch.quote === 'string' && patch.quote.trim()) next.quote = patch.quote.trim().slice(0, 1500);
-  if (patch.rating !== undefined) next.rating = Math.max(1, Math.min(5, Number(patch.rating) || cur.rating));
+  if (patch.quote !== undefined) {
+    const cleanQuote = String(patch.quote || '').trim();
+    if (!cleanQuote) {
+      const err = new Error('Testimonial quote cannot be empty.');
+      err.status = 400;
+      throw err;
+    }
+    next.quote = cleanQuote.slice(0, 1500);
+  }
+  if (patch.rating !== undefined) {
+    next.rating = parseStrictTestimonialRating(patch.rating);
+  }
   if (patch.impact && Array.isArray(patch.impact.metrics)) {
     next.impact = { metrics: patch.impact.metrics.filter((m) => m && m.value && m.label).slice(0, 4) };
   }
-  if (['approved', 'pending', 'hidden'].includes(patch.status)) next.status = patch.status;
-  if (typeof patch.featured === 'boolean') next.featured = patch.featured;
-  if (typeof patch.order === 'number') next.order = patch.order;
+  const rawPatchStatus = typeof patch.status === 'string' ? patch.status.trim().toLowerCase() : '';
+  if (['approved', 'pending', 'hidden'].includes(rawPatchStatus)) {
+    next.status = rawPatchStatus;
+  } else {
+    const parsedVis = parseOptionalBoolean(patch.visible);
+    const parsedApp = parseOptionalBoolean(patch.approved);
+    if (parsedVis !== undefined) next.status = parsedVis ? 'approved' : 'hidden';
+    else if (parsedApp !== undefined) next.status = parsedApp ? 'approved' : 'hidden';
+  }
+  const isApproved = next.status === 'approved';
+  next.approved = isApproved;
+  next.visible = isApproved;
+  next.published = isApproved;
+
+  const parsedFeatured = parseOptionalBoolean(patch.featured);
+  if (parsedFeatured !== undefined) next.featured = parsedFeatured;
+  if (typeof patch.order === 'number' && Number.isFinite(patch.order)) next.order = patch.order;
   store.testimonials[idx] = next;
   saveStore(store);
   recordActivity({ actor, action: 'update', resourceType: 'testimonial', resourceId: next._id, summary: `Updated testimonial from ${next.name} (${next.status})` });
@@ -1970,12 +3127,38 @@ function updateTestimonial(id, patch = {}, actor = null) {
 
 function deleteTestimonial(id, actor = null) {
   const store = loadStore();
-  const idx = store.testimonials.findIndex((t) => t._id === id);
+  const idx = findTestimonialIndex(store.testimonials, id);
   if (idx === -1) return null;
   const [removed] = store.testimonials.splice(idx, 1);
+  const markers = normalizeDeletedTestimonialMarkers(store.deletedTestimonialMarkers);
+  const idSet = new Set(markers.ids);
+  const keySet = new Set(markers.keys);
+  [id, removed._id, removed.id, removed.cmsId]
+    .map((x) => String(x || '').trim().toLowerCase())
+    .filter(Boolean)
+    .forEach((v) => idSet.add(v));
+  getTestimonialMarkerKeys(removed).forEach((k) => keySet.add(k));
+  store.deletedTestimonialMarkers = {
+    ids: Array.from(idSet).slice(-500),
+    keys: Array.from(keySet).slice(-500)
+  };
   saveStore(store);
   recordActivity({ actor, action: 'delete', resourceType: 'testimonial', resourceId: removed._id, summary: `Deleted testimonial from ${removed.name}` });
   return removed;
+}
+
+function reorderTestimonials(orderedIds = [], actor = null) {
+  const store = loadStore();
+  const map = new Map((Array.isArray(orderedIds) ? orderedIds : []).map((id, idx) => [String(id), idx]));
+  store.testimonials.forEach((t, fallback) => {
+    if (map.has(String(t._id))) t.order = map.get(String(t._id));
+    else t.order = map.size + fallback;
+  });
+  store.testimonials.sort((a, b) => (a.order ?? 999) - (b.order ?? 999) || new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+  store.testimonials.forEach((t, i) => { t.order = i; });
+  saveStore(store);
+  recordActivity({ actor, action: 'reorder', resourceType: 'testimonial', summary: 'Reordered testimonials' });
+  return store.testimonials.slice();
 }
 
 // ===== SETTINGS & THEME MANAGEMENT =====
@@ -2244,21 +3427,88 @@ function resetThemeToDefault(idOrSlug = 'all', actor = null) {
 function getSettings({ isAdmin = false } = {}) {
   const store = loadStore();
   if (isAdmin) return store.settings;
-  const { maintenance, ...rest } = store.settings;
+  const { maintenance: _rawMaint, emailBranding: _rawEmailBranding, ...rest } = store.settings;
   return {
     ...rest,
-    maintenance: { enabled: Boolean(maintenance?.enabled), message: maintenance?.message || '' }
+    maintenance: getPublicMaintenanceView(store.settings)
   };
 }
 
 function updateSettings(patch = {}, actor = null) {
   const store = loadStore();
   const cur = store.settings;
+  const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const actorLabel = actor ? String(actor.name || actor.email || actor.sub || 'Admin').slice(0, 120) : 'Admin';
+
   const validAccents = Array.from(
     new Set(['orange', 'blue', 'purple', 'emerald', 'rose', 'cyan', ...(store.themes || []).map((t) => t.slug)])
   );
   const normalizedAccent = patch.accentColor === 'green' ? 'emerald' : patch.accentColor;
   const nextAccent = normalizedAccent && validAccents.includes(normalizedAccent) ? normalizedAccent : cur.accentColor;
+
+  const nextContactInfo = {
+    ...cur.contactInfo,
+    ...(patch.contactInfo && typeof patch.contactInfo === 'object' ? patch.contactInfo : {})
+  };
+
+  const curMaint = normalizeMaintenanceSettings({}, cur.maintenance, {
+    strict: false,
+    fallbackEmail: cur.contactInfo?.email || ''
+  });
+
+  const nextMaintenance =
+    patch.maintenance && typeof patch.maintenance === 'object'
+      ? normalizeMaintenanceSettings(patch.maintenance, cur.maintenance, {
+          strict: true,
+          fallbackEmail: nextContactInfo.email || cur.contactInfo?.email || ''
+        })
+      : normalizeMaintenanceSettings({}, cur.maintenance, {
+          strict: false,
+          fallbackEmail: nextContactInfo.email || cur.contactInfo?.email || ''
+        });
+
+  const maintToggledOn = !curMaint.enabled && nextMaintenance.enabled;
+  const maintToggledOff = curMaint.enabled && !nextMaintenance.enabled;
+  const scheduleChanged =
+    nextMaintenance.returnDate !== curMaint.returnDate ||
+    nextMaintenance.returnTime !== curMaint.returnTime ||
+    nextMaintenance.returnTimezone !== curMaint.returnTimezone ||
+    nextMaintenance.autoDisableAtReturn !== curMaint.autoDisableAtReturn;
+  const maintDisplayChanged =
+    nextMaintenance.showReturnEstimate !== curMaint.showReturnEstimate ||
+    nextMaintenance.showCountdown !== curMaint.showCountdown ||
+    nextMaintenance.heading !== curMaint.heading ||
+    nextMaintenance.message !== curMaint.message ||
+    nextMaintenance.statusLabel !== curMaint.statusLabel;
+
+  if (maintToggledOn) {
+    nextMaintenance.enabledBy = actorLabel;
+    nextMaintenance.enabledAt = nowIso;
+  }
+  if (maintToggledOff) {
+    nextMaintenance.lastReopenedMode = 'manual';
+    nextMaintenance.lastReopenedBy = actorLabel;
+    nextMaintenance.lastReopenedAt = nowIso;
+  }
+  if (scheduleChanged) {
+    nextMaintenance.scheduleUpdatedBy = actorLabel;
+    nextMaintenance.scheduleUpdatedAt = nowIso;
+  }
+
+  let immediateAutoReopen = false;
+  if (
+    nextMaintenance.enabled &&
+    nextMaintenance.autoDisableAtReturn &&
+    Number.isFinite(nextMaintenance.returnAtMs) &&
+    nowMs >= nextMaintenance.returnAtMs
+  ) {
+    immediateAutoReopen = true;
+    nextMaintenance.enabled = false;
+    nextMaintenance.lastReopenedAt = nowIso;
+    nextMaintenance.lastReopenedMode = 'automatic';
+    nextMaintenance.lastReopenedBy = 'System Scheduler';
+  }
 
   if (Array.isArray(store.themes) && nextAccent !== cur.accentColor) {
     store.themes.forEach((t) => {
@@ -2279,17 +3529,87 @@ function updateSettings(patch = {}, actor = null) {
     heroSection: { ...cur.heroSection, ...(patch.heroSection && typeof patch.heroSection === 'object' ? patch.heroSection : {}) },
     aboutSection: { ...cur.aboutSection, ...(patch.aboutSection && typeof patch.aboutSection === 'object' ? patch.aboutSection : {}) },
     newsletterSection: { ...cur.newsletterSection, ...(patch.newsletterSection && typeof patch.newsletterSection === 'object' ? patch.newsletterSection : {}) },
-    contactInfo: { ...cur.contactInfo, ...(patch.contactInfo && typeof patch.contactInfo === 'object' ? patch.contactInfo : {}) },
+    contactInfo: nextContactInfo,
     socialLinks: { ...cur.socialLinks, ...(patch.socialLinks && typeof patch.socialLinks === 'object' ? patch.socialLinks : {}) },
     seo: { ...cur.seo, ...(patch.seo && typeof patch.seo === 'object' ? patch.seo : {}) },
     discoveryRing: { ...cur.discoveryRing, ...(patch.discoveryRing && typeof patch.discoveryRing === 'object' ? patch.discoveryRing : {}) },
-    maintenance: { ...cur.maintenance, ...(patch.maintenance && typeof patch.maintenance === 'object' ? patch.maintenance : {}) },
-    updatedAt: new Date().toISOString()
+    footerSection: { ...cur.footerSection, ...(patch.footerSection && typeof patch.footerSection === 'object' ? patch.footerSection : {}) },
+    emailBranding: normalizeEmailBranding(patch.emailBranding || {}, cur.emailBranding || DEFAULT_EMAIL_BRANDING),
+    maintenance: nextMaintenance,
+    updatedAt: nowIso
   };
 
   store.settings = next;
   saveStore(store);
   recordActivity({ actor, action: 'update', resourceType: 'settings', summary: 'Updated portfolio site settings' });
+
+  if (maintToggledOn || maintToggledOff || scheduleChanged || maintDisplayChanged || immediateAutoReopen) {
+    const schedLabel = nextMaintenance.returnAtIso
+      ? `${nextMaintenance.returnAtIso} (${nextMaintenance.returnTimezone})`
+      : (nextMaintenance.returnDate ? `${nextMaintenance.returnDate} (${nextMaintenance.returnTimezone}, no exact time)` : 'Indefinite');
+    let maintSummary = `Updated maintenance settings (auto-reopen: ${nextMaintenance.autoDisableAtReturn ? 'ON' : 'OFF'}, schedule: ${schedLabel})`;
+    if (maintToggledOff) {
+      maintSummary = 'Manually disabled Maintenance Mode (live website reopened)';
+    } else if (maintToggledOn && immediateAutoReopen) {
+      maintSummary = `Enabled Maintenance Mode with past return schedule (${schedLabel}) and automatic reopening ON`;
+    } else if (maintToggledOn) {
+      maintSummary = `Enabled Maintenance Mode (${schedLabel}; auto-reopen: ${nextMaintenance.autoDisableAtReturn ? 'ON' : 'OFF'})`;
+    }
+
+    recordActivity({
+      actor,
+      action: maintToggledOff ? 'manual_reopen' : 'update',
+      resourceType: 'maintenance',
+      resourceId: 'maintenance',
+      summary: maintSummary,
+      details: {
+        enabled: nextMaintenance.enabled,
+        autoDisableAtReturn: nextMaintenance.autoDisableAtReturn,
+        scheduledReturnAtMs: nextMaintenance.returnAtMs,
+        scheduledReturnAtIso: nextMaintenance.returnAtIso,
+        returnDate: nextMaintenance.returnDate,
+        returnTime: nextMaintenance.returnTime,
+        returnTimezone: nextMaintenance.returnTimezone,
+        reopenMode: maintToggledOff ? 'manual' : null
+      }
+    });
+
+    if (immediateAutoReopen) {
+      recordActivity({
+        actor: { id: 'system', email: 'system@geeooh.local', name: 'System Scheduler', role: 'system' },
+        action: 'auto_reopen',
+        resourceType: 'maintenance',
+        resourceId: 'maintenance',
+        summary: `Maintenance Mode automatically disabled immediately because scheduled return time (${nextMaintenance.returnAtIso}) had already passed`,
+        details: {
+          mode: 'automatic',
+          triggerSource: 'save_expired_schedule',
+          scheduledReturnAtMs: nextMaintenance.returnAtMs,
+          scheduledReturnAtIso: nextMaintenance.returnAtIso,
+          actualReopenedAtIso: nowIso,
+          returnDate: nextMaintenance.returnDate,
+          returnTime: nextMaintenance.returnTime,
+          returnTimezone: nextMaintenance.returnTimezone,
+          enabledBy: nextMaintenance.enabledBy,
+          enabledAt: nextMaintenance.enabledAt,
+          scheduleUpdatedBy: nextMaintenance.scheduleUpdatedBy,
+          scheduleUpdatedAt: nextMaintenance.scheduleUpdatedAt
+        }
+      });
+    }
+  }
+
+  Object.defineProperty(next, '__maintenanceOutcome', {
+    value: {
+      immediateAutoReopen,
+      maintToggledOn,
+      maintToggledOff,
+      scheduleChanged
+    },
+    enumerable: false,
+    configurable: true
+  });
+
   return next;
 }
 
@@ -2299,6 +3619,7 @@ function resetSettings(section = 'all', actor = null) {
   const cur = store.settings;
   const sec = String(section || 'all').trim();
   const now = new Date().toISOString();
+  const actorLabel = actor ? String(actor.name || actor.email || actor.sub || 'Admin').slice(0, 120) : 'Admin';
   let next;
 
   if (sec === 'all') {
@@ -2315,10 +3636,13 @@ function resetSettings(section = 'all', actor = null) {
       siteName: seedSettings.siteName,
       siteTagline: seedSettings.siteTagline,
       siteDescription: seedSettings.siteDescription,
+      logoUrl: seedSettings.logoUrl,
+      faviconUrl: seedSettings.faviconUrl,
       accentColor: seedSettings.accentColor,
       defaultTheme: seedSettings.defaultTheme,
       seo: { ...seedSettings.seo },
       discoveryRing: { ...seedSettings.discoveryRing },
+      footerSection: { ...seedSettings.footerSection },
       maintenance: { ...seedSettings.maintenance },
       updatedAt: now
     };
@@ -2343,6 +3667,12 @@ function resetSettings(section = 'all', actor = null) {
       socialLinks: { ...seedSettings.socialLinks },
       updatedAt: now
     };
+  } else if (sec === 'email' || sec === 'emailBranding') {
+    next = {
+      ...cur,
+      emailBranding: { ...DEFAULT_EMAIL_BRANDING },
+      updatedAt: now
+    };
   } else if (Object.prototype.hasOwnProperty.call(seedSettings, sec) && typeof seedSettings[sec] === 'object') {
     next = {
       ...cur,
@@ -2351,6 +3681,15 @@ function resetSettings(section = 'all', actor = null) {
     };
   } else {
     throw new Error(`Unknown settings section "${sec}".`);
+  }
+
+  if (cur.maintenance?.enabled && !next.maintenance?.enabled) {
+    next.maintenance = {
+      ...next.maintenance,
+      lastReopenedAt: now,
+      lastReopenedMode: 'manual',
+      lastReopenedBy: actorLabel
+    };
   }
 
   store.settings = next;
@@ -2366,14 +3705,56 @@ function resetSettings(section = 'all', actor = null) {
 }
 
 // ===== MEDIA ASSETS =====
+function findMediaReferencesInStore(store, targetUrl) {
+  const url = String(targetUrl || '').trim();
+  if (!url) return [];
+  const refs = [];
+  const s = store.settings || {};
+  if (s.heroSection?.profileImage === url) refs.push('Site Settings · Hero Portrait');
+  if (s.logoUrl === url) refs.push('Site Settings · Brand Logo');
+  if (s.faviconUrl === url) refs.push('Site Settings · Favicon');
+  if (s.maintenance?.illustrationUrl === url) refs.push('Site Settings · Maintenance Illustration');
+  (store.projects || []).forEach((p) => {
+    if (Array.isArray(p.images) && p.images.some((img) => img?.url === url)) {
+      refs.push(`Project: ${p.title || p.slug}`);
+    }
+  });
+  (store.blogs || []).forEach((b) => {
+    const label = `Blog Post: ${b.title || b.slug}`;
+    if (b.coverImage === url || b.socialImage === url || b.author?.avatar === url) {
+      refs.push(label);
+    } else if (
+      Array.isArray(b.blocks) &&
+      b.blocks.some((blk) => blk && (blk.url === url || blk.linkUrl === url || blk.poster === url))
+    ) {
+      refs.push(label);
+    }
+  });
+  return refs;
+}
+
+function findMediaReferences(url) {
+  return findMediaReferencesInStore(loadStore(), url);
+}
+
 function listMediaAssets() {
   const store = loadStore();
-  const resumeExists =
-    fs.existsSync(path.join(UPLOADS_ROOT, 'resume.pdf')) ||
-    fs.existsSync(path.resolve(__dirname, '../../assets/documents/resume.pdf'));
+  const uploadedResume = path.join(UPLOADS_ROOT, 'resume.pdf');
+  const bundledResume = path.resolve(__dirname, '../../assets/documents/resume.pdf');
+  const uploadedResumeExists = fs.existsSync(uploadedResume);
+  const resumeExists = uploadedResumeExists || fs.existsSync(bundledResume);
+  const assets = store.mediaAssets.slice(0, 200).map((a) => {
+    const references = findMediaReferencesInStore(store, a.url);
+    return {
+      ...a,
+      references,
+      inUse: references.length > 0
+    };
+  });
   return {
-    assets: store.mediaAssets.slice(0, 200),
+    assets,
     resumeAvailable: resumeExists,
+    uploadedResumeAvailable: uploadedResumeExists,
     resumeAsset: store.mediaAssets.find((a) => a.category === 'resume') || null
   };
 }
@@ -2400,13 +3781,39 @@ function recordMediaAsset(asset, actor = null) {
   return rec;
 }
 
-function deleteMediaAsset(id, actor = null) {
+function deleteMediaAsset(id, actor = null, options = {}) {
+  const { force = false } = options || {};
   const store = loadStore();
   const idx = store.mediaAssets.findIndex((a) => a._id === id);
-  if (idx === -1) return null;
+  if (idx === -1) {
+    return { ok: false, status: 404, message: 'Media asset not found.' };
+  }
+  const target = store.mediaAssets[idx];
+  const references = findMediaReferencesInStore(store, target.url);
+  if (references.length > 0 && !force) {
+    return {
+      ok: false,
+      status: 409,
+      code: 'MEDIA_IN_USE',
+      references,
+      message: `Cannot delete media asset because it is currently referenced by: ${references.join(', ')}.`
+    };
+  }
+
   const [removed] = store.mediaAssets.splice(idx, 1);
+  if (force && references.length > 0 && store.settings) {
+    if (store.settings.heroSection?.profileImage === removed.url) store.settings.heroSection.profileImage = '/assets/images/ganiyu usman.png';
+    if (store.settings.logoUrl === removed.url) store.settings.logoUrl = '';
+    if (store.settings.faviconUrl === removed.url) store.settings.faviconUrl = '';
+  }
   saveStore(store);
-  if (removed.url && removed.url.startsWith('/uploads/')) {
+
+  if (removed.category === 'resume' || removed.url === '/api/v1/public/resume') {
+    const resumeFile = path.join(UPLOADS_ROOT, 'resume.pdf');
+    try {
+      if (fs.existsSync(resumeFile)) fs.unlinkSync(resumeFile);
+    } catch (_) {}
+  } else if (removed.url && removed.url.startsWith('/uploads/')) {
     try {
       const rel = removed.url.replace(/^\/uploads\//, '');
       const full = path.resolve(UPLOADS_ROOT, rel);
@@ -2415,22 +3822,211 @@ function deleteMediaAsset(id, actor = null) {
       }
     } catch (_) {}
   }
-  recordActivity({ actor, action: 'delete', resourceType: 'media', resourceId: removed._id, summary: `Deleted media ${removed.originalName}` });
-  return removed;
+  recordActivity({
+    actor,
+    action: 'delete',
+    resourceType: 'media',
+    resourceId: removed._id,
+    summary: `Deleted media ${removed.originalName}${force && references.length ? ' (forced)' : ''}`
+  });
+  return { ok: true, removed };
 }
 
-// ===== RBAC SUB-USERS =====
-function listUsers() {
+function deleteUploadedResume(actor = null) {
   const store = loadStore();
-  return store.users.map((u) => ({
+  const uploadedResume = path.join(UPLOADS_ROOT, 'resume.pdf');
+  let unlinked = false;
+  try {
+    if (fs.existsSync(uploadedResume)) {
+      fs.unlinkSync(uploadedResume);
+      unlinked = true;
+    }
+  } catch (_) {}
+  const prevLen = store.mediaAssets.length;
+  store.mediaAssets = store.mediaAssets.filter((a) => a.category !== 'resume' && a.url !== '/api/v1/public/resume');
+  if (store.mediaAssets.length !== prevLen || unlinked) {
+    saveStore(store);
+    recordActivity({
+      actor,
+      action: 'delete',
+      resourceType: 'resume',
+      resourceId: 'resume.pdf',
+      summary: 'Removed uploaded portfolio résumé PDF'
+    });
+  }
+  const bundledExists = fs.existsSync(path.resolve(__dirname, '../../assets/documents/resume.pdf'));
+  return { deleted: unlinked || store.mediaAssets.length !== prevLen, fallbackAvailable: bundledExists };
+}
+
+// ===== RBAC SUB-USERS & OWNER-ONLY TEMPORARY ACCOUNTS =====
+const TEMP_DURATION_PRESETS_MS = Object.freeze({
+  '1h': 1 * 60 * 60 * 1000,
+  '2h': 2 * 60 * 60 * 1000,
+  '12h': 12 * 60 * 60 * 1000,
+  '24h': 24 * 60 * 60 * 1000,
+  '3d': 3 * 24 * 60 * 60 * 1000,
+  '7d': 7 * 24 * 60 * 60 * 1000
+});
+const TEMP_EXPIRING_SOON_MS = 2 * 60 * 60 * 1000;
+const TEMP_MIN_DURATION_MS = 60 * 1000;
+const TEMP_MAX_DURATION_MS = 365 * 24 * 60 * 60 * 1000;
+
+function getOwnerEmailForGuard() {
+  if (process.env.ADMIN_EMAIL) return String(process.env.ADMIN_EMAIL).trim().toLowerCase();
+  try {
+    const authFile = path.join(DATA_DIR, 'admin-auth.json');
+    if (fs.existsSync(authFile)) {
+      const parsed = JSON.parse(fs.readFileSync(authFile, 'utf8'));
+      if (parsed?.email) return String(parsed.email).trim().toLowerCase();
+    }
+  } catch (_) {}
+  return 'ganiyuusman43@gmail.com';
+}
+
+function createHttpError(message, status = 400) {
+  const err = new Error(message);
+  err.status = status;
+  return err;
+}
+
+function resolveTemporaryExpiry({ durationPreset = '', expiresAt = '', baseTimeMs = Date.now() } = {}) {
+  const nowMs = Date.now();
+  const preset = String(durationPreset || '').trim().toLowerCase();
+  if (preset && preset !== 'custom' && TEMP_DURATION_PRESETS_MS[preset]) {
+    const anchor = Number.isFinite(baseTimeMs) && baseTimeMs > nowMs ? baseTimeMs : nowMs;
+    const targetMs = anchor + TEMP_DURATION_PRESETS_MS[preset];
+    if (targetMs - nowMs > TEMP_MAX_DURATION_MS) {
+      throw createHttpError('Temporary expiration cannot exceed 365 days from now.', 400);
+    }
+    return {
+      expiresAt: new Date(targetMs).toISOString(),
+      durationPreset: preset
+    };
+  }
+
+  if (expiresAt) {
+    const parsedMs = new Date(expiresAt).getTime();
+    if (!Number.isFinite(parsedMs)) {
+      throw createHttpError('Expiration timestamp must be a valid UTC date/time.', 400);
+    }
+    if (parsedMs < nowMs + TEMP_MIN_DURATION_MS) {
+      throw createHttpError('Expiration timestamp must be at least 1 minute in the future (UTC).', 400);
+    }
+    if (parsedMs > nowMs + TEMP_MAX_DURATION_MS) {
+      throw createHttpError('Temporary expiration cannot exceed 365 days in the future.', 400);
+    }
+    return {
+      expiresAt: new Date(parsedMs).toISOString(),
+      durationPreset: preset === 'custom' || !TEMP_DURATION_PRESETS_MS[preset] ? 'custom' : preset
+    };
+  }
+
+  throw createHttpError('Choose a valid duration preset (1h, 2h, 12h, 24h, 3d, 7d) or future UTC expiration date.', 400);
+}
+
+function computeUserAccessState(u, nowMs = Date.now()) {
+  if (!u || typeof u !== 'object') {
+    return { accessStatus: 'inactive', remainingMs: null, isTemporary: false, accountType: 'permanent' };
+  }
+  const isTemp = Boolean(u.isTemporary || u.accountType === 'temporary');
+  if (!isTemp) {
+    return {
+      accountType: 'permanent',
+      isTemporary: false,
+      accessStatus: u.active !== false ? 'active' : 'inactive',
+      remainingMs: null
+    };
+  }
+  if (u.revokedAt) {
+    return {
+      accountType: 'temporary',
+      isTemporary: true,
+      accessStatus: 'revoked',
+      remainingMs: 0
+    };
+  }
+  if (u.active === false) {
+    return {
+      accountType: 'temporary',
+      isTemporary: true,
+      accessStatus: 'inactive',
+      remainingMs: 0
+    };
+  }
+  const expMs = u.expiresAt ? new Date(u.expiresAt).getTime() : NaN;
+  if (!Number.isFinite(expMs) || expMs <= nowMs) {
+    return {
+      accountType: 'temporary',
+      isTemporary: true,
+      accessStatus: 'expired',
+      remainingMs: 0
+    };
+  }
+  const remainingMs = Math.max(0, expMs - nowMs);
+  return {
+    accountType: 'temporary',
+    isTemporary: true,
+    accessStatus: remainingMs <= TEMP_EXPIRING_SOON_MS ? 'expiring_soon' : 'active',
+    remainingMs
+  };
+}
+
+function appendUserHistoryEntry(historyList, entry) {
+  const arr = Array.isArray(historyList) ? historyList.slice(0, 29) : [];
+  arr.unshift({
+    at: new Date().toISOString(),
+    action: String(entry?.action || 'updated').slice(0, 40),
+    by: String(entry?.by || 'owner').slice(0, 120),
+    note: String(entry?.note || '').slice(0, 240),
+    expiresAt: entry?.expiresAt || null
+  });
+  return arr;
+}
+
+function sanitizeUserForApi(u, securityStore = null) {
+  if (!u) return null;
+  let sec = securityStore;
+  if (!sec) {
+    try { sec = require('./authSecurityStore'); } catch (_) {}
+  }
+  const inviteMeta = sec && typeof sec.getUserInviteSummary === 'function'
+    ? sec.getUserInviteSummary(u.email)
+    : { status: 'none', sentAt: null, expiresAt: null, acceptedAt: null, revokedAt: null };
+  const state = computeUserAccessState(u);
+  return {
     _id: u._id,
     email: u.email,
     name: u.name,
     role: u.role,
     active: u.active !== false,
+    accountType: state.accountType,
+    isTemporary: state.isTemporary,
+    expiresAt: state.isTemporary ? (u.expiresAt || null) : null,
+    durationPreset: state.isTemporary ? (u.durationPreset || null) : null,
+    revokedAt: u.revokedAt || null,
+    revokedBy: u.revokedBy || null,
+    revokeReason: u.revokeReason || '',
+    expiredAt: u.expiredAt || null,
+    createdBy: u.createdBy || null,
+    accessStatus: state.accessStatus,
+    remainingMs: state.remainingMs,
+    accessHistory: Array.isArray(u.accessHistory) ? u.accessHistory : [],
+    twoFactorEnabled: sec ? sec.getTwoFactorSummary(u.email).enabled : false,
+    inviteStatus: inviteMeta.status || 'none',
+    inviteMeta,
     createdAt: u.createdAt,
+    updatedAt: u.updatedAt || u.createdAt,
     lastLoginAt: u.lastLoginAt || null
-  }));
+  };
+}
+
+function listUsers() {
+  const store = loadStore();
+  let securityStore = null;
+  try {
+    securityStore = require('./authSecurityStore');
+  } catch (_) {}
+  return store.users.map((u) => sanitizeUserForApi(u, securityStore));
 }
 
 function findUserByEmail(email) {
@@ -2438,6 +4034,13 @@ function findUserByEmail(email) {
   if (!clean) return null;
   const store = loadStore();
   return store.users.find((u) => u.email === clean) || null;
+}
+
+function findUserById(id) {
+  const targetId = String(id || '').trim();
+  if (!targetId) return null;
+  const store = loadStore();
+  return store.users.find((u) => u._id === targetId) || null;
 }
 
 function touchUserLogin(email) {
@@ -2450,29 +4053,232 @@ function touchUserLogin(email) {
   }
 }
 
-function upsertUser({ email, name, role = 'editor', passwordHash, active = true }, actor = null) {
+function markUserExpired(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean) return false;
+  const store = loadStore();
+  const u = store.users.find((x) => x.email === clean);
+  if (!u || !(u.isTemporary || u.accountType === 'temporary')) return false;
+  if (u.expiredAt) return true;
+  const nowIso = new Date().toISOString();
+  u.expiredAt = nowIso;
+  u.accessHistory = appendUserHistoryEntry(u.accessHistory, {
+    action: 'expired',
+    by: 'system',
+    note: `Temporary access expired at ${u.expiresAt || nowIso}`,
+    expiresAt: u.expiresAt || null
+  });
+  saveStore(store);
+  recordActivity({
+    actor: { email: 'system@geeooh.local', name: 'Access Enforcement', role: 'admin' },
+    action: 'temp_access_expired',
+    resourceType: 'user',
+    resourceId: u._id,
+    summary: `Temporary ${u.role} access expired for ${u.email}`
+  });
+  return true;
+}
+
+function updateUserPasswordHash(email, passwordHash) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!clean || !passwordHash) return null;
+  const store = loadStore();
+  const idx = store.users.findIndex((u) => u.email === clean);
+  if (idx === -1) return null;
+  const cur = store.users[idx];
+  const next = {
+    ...cur,
+    passwordHash,
+    updatedAt: new Date().toISOString(),
+    accessHistory: appendUserHistoryEntry(cur.accessHistory, {
+      action: 'password_updated',
+      by: clean,
+      note: 'User set or reset account password',
+      expiresAt: cur.expiresAt || null
+    })
+  };
+  store.users[idx] = next;
+  saveStore(store);
+  try {
+    const securityStore = require('./authSecurityStore');
+    securityStore.revokeAllUserSessions(next.email, 'password_changed');
+    securityStore.invalidateUserResetTokens(next.email);
+  } catch (_) {}
+  recordActivity({
+    actor: { email: next.email, name: next.name, role: next.role },
+    action: 'update',
+    resourceType: 'user',
+    resourceId: next._id,
+    summary: `Updated password for ${next.email}`
+  });
+  return sanitizeUserForApi(next);
+}
+
+function upsertUser(input = {}, actor = null) {
+  const {
+    email,
+    name,
+    role = 'editor',
+    passwordHash,
+    active = true,
+    accountType,
+    isTemporary,
+    durationPreset,
+    expiresAt
+  } = input;
+
   const cleanEmail = String(email || '').trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) throw new Error('Valid email is required.');
-  if (!['admin', 'editor', 'viewer'].includes(role)) throw new Error('Role must be admin, editor, or viewer.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) throw createHttpError('Valid email is required.', 400);
+  if (!['admin', 'editor', 'viewer'].includes(role)) throw createHttpError('Role must be admin, editor, or viewer.', 400);
+
+  if (actor && actor.isTemporary) {
+    throw createHttpError('Temporary accounts cannot create or modify team members.', 403);
+  }
+
+  const ownerEmail = getOwnerEmailForGuard();
+  if (cleanEmail === ownerEmail) {
+    throw createHttpError('Cannot create or overwrite the primary Portfolio Owner account in team sub-users.', 409);
+  }
+
   const store = loadStore();
   const idx = store.users.findIndex((u) => u.email === cleanEmail);
   const now = new Date().toISOString();
+  const isOwnerActor = Boolean(actor?.isOwner);
+
   if (idx !== -1) {
     const cur = store.users[idx];
+    const curIsTemp = Boolean(cur.isTemporary || cur.accountType === 'temporary');
+    const requestedTempField =
+      isTemporary !== undefined ||
+      accountType !== undefined ||
+      durationPreset !== undefined ||
+      expiresAt !== undefined;
+
+    const targetIsTemp = isTemporary !== undefined
+      ? Boolean(isTemporary)
+      : accountType !== undefined
+        ? String(accountType).toLowerCase() === 'temporary'
+        : curIsTemp;
+
+    if ((curIsTemp || targetIsTemp || requestedTempField) && !isOwnerActor) {
+      throw createHttpError('Only the Portfolio Owner can create or manage temporary team accounts.', 403);
+    }
+
+    if (targetIsTemp && role === 'admin') {
+      throw createHttpError('Temporary accounts cannot hold Admin privileges. Choose Editor or Viewer.', 400);
+    }
+
+    let nextExpiresAt = cur.expiresAt || null;
+    let nextDurationPreset = cur.durationPreset || null;
+    let nextRevokedAt = cur.revokedAt || null;
+    let nextRevokedBy = cur.revokedBy || null;
+    let nextRevokeReason = cur.revokeReason || '';
+    let nextExpiredAt = cur.expiredAt || null;
+    const historyNotes = [];
+
+    if (targetIsTemp) {
+      if (durationPreset || expiresAt) {
+        const resolved = resolveTemporaryExpiry({ durationPreset, expiresAt, baseTimeMs: Date.now() });
+        nextExpiresAt = resolved.expiresAt;
+        nextDurationPreset = resolved.durationPreset;
+        nextRevokedAt = null;
+        nextRevokedBy = null;
+        nextRevokeReason = '';
+        nextExpiredAt = null;
+        historyNotes.push(`Expiry set to ${nextExpiresAt} (${nextDurationPreset})`);
+      } else if (!nextExpiresAt) {
+        throw createHttpError('Expiration duration or UTC timestamp is required for temporary accounts.', 400);
+      }
+    } else {
+      nextExpiresAt = null;
+      nextDurationPreset = null;
+      nextRevokedAt = null;
+      nextRevokedBy = null;
+      nextRevokeReason = '';
+      nextExpiredAt = null;
+      if (curIsTemp) historyNotes.push('Converted from temporary to permanent account');
+    }
+
+    const nextActive = active !== undefined ? Boolean(active) : cur.active !== false;
+    if (cur.role !== role) historyNotes.push(`Role changed from ${cur.role} to ${role}`);
+    if (cur.active !== nextActive) historyNotes.push(nextActive ? 'Account activated' : 'Account deactivated');
+
     const next = {
       ...cur,
       name: String(name || cur.name).trim().slice(0, 80) || cur.name,
       role,
-      active: Boolean(active),
+      active: nextActive,
+      accountType: targetIsTemp ? 'temporary' : 'permanent',
+      isTemporary: targetIsTemp,
+      expiresAt: nextExpiresAt,
+      durationPreset: nextDurationPreset,
+      revokedAt: nextRevokedAt,
+      revokedBy: nextRevokedBy,
+      revokeReason: nextRevokeReason,
+      expiredAt: nextExpiredAt,
       ...(passwordHash ? { passwordHash } : {}),
-      updatedAt: now
+      updatedAt: now,
+      accessHistory: appendUserHistoryEntry(cur.accessHistory, {
+        action: 'updated',
+        by: actor?.email || 'owner',
+        note: historyNotes.join(' · ') || 'Updated account details',
+        expiresAt: nextExpiresAt
+      })
     };
+
     store.users[idx] = next;
     saveStore(store);
-    recordActivity({ actor, action: 'update', resourceType: 'user', resourceId: next._id, summary: `Updated team account ${next.email} (${next.role})` });
-    return { _id: next._id, email: next.email, name: next.name, role: next.role, active: next.active, createdAt: next.createdAt };
+
+    try {
+      const securityStore = require('./authSecurityStore');
+      if (passwordHash) {
+        securityStore.revokeAllUserSessions(next.email, 'password_changed');
+        securityStore.invalidateUserResetTokens(next.email);
+      } else if (!next.active) {
+        securityStore.revokeUserAccessArtifacts(next.email, 'account_deactivated');
+      } else if (cur.role !== next.role) {
+        securityStore.revokeAllUserSessions(next.email, 'role_changed');
+      } else if (targetIsTemp && nextExpiresAt && new Date(nextExpiresAt).getTime() <= Date.now()) {
+        securityStore.revokeUserAccessArtifacts(next.email, 'temporary_access_expired');
+      }
+    } catch (_) {}
+
+    recordActivity({
+      actor,
+      action: 'update',
+      resourceType: 'user',
+      resourceId: next._id,
+      summary: `Updated ${next.isTemporary ? 'temporary ' : ''}${next.role} account ${next.email}${next.active ? '' : ' (inactive)'}`
+    });
+    return sanitizeUserForApi(next);
   }
-  if (!passwordHash) throw new Error('Password (min 8 chars) is required for a new user.');
+
+  // Create new team user
+  const wantsTemp = Boolean(isTemporary) || String(accountType || '').toLowerCase() === 'temporary' || Boolean(durationPreset) || Boolean(expiresAt);
+  if (wantsTemp && !isOwnerActor) {
+    throw createHttpError('Only the Portfolio Owner can create temporary team accounts.', 403);
+  }
+  if (wantsTemp && role === 'admin') {
+    throw createHttpError('Temporary accounts cannot hold Admin privileges. Choose Editor or Viewer.', 400);
+  }
+  if (!passwordHash) throw createHttpError('Password (min 8 chars) is required for a new user.', 400);
+
+  let tempMeta = {
+    accountType: 'permanent',
+    isTemporary: false,
+    expiresAt: null,
+    durationPreset: null
+  };
+  if (wantsTemp) {
+    const resolved = resolveTemporaryExpiry({ durationPreset, expiresAt, baseTimeMs: Date.now() });
+    tempMeta = {
+      accountType: 'temporary',
+      isTemporary: true,
+      expiresAt: resolved.expiresAt,
+      durationPreset: resolved.durationPreset
+    };
+  }
+
   const user = {
     _id: 'usr_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex'),
     email: cleanEmail,
@@ -2480,23 +4286,221 @@ function upsertUser({ email, name, role = 'editor', passwordHash, active = true 
     role,
     passwordHash,
     active: Boolean(active),
+    ...tempMeta,
+    revokedAt: null,
+    revokedBy: null,
+    revokeReason: '',
+    expiredAt: null,
+    createdBy: actor?.email || ownerEmail,
+    accessHistory: [
+      {
+        at: now,
+        action: 'created',
+        by: actor?.email || ownerEmail,
+        note: tempMeta.isTemporary
+          ? `Created temporary ${role} account (${tempMeta.durationPreset}, expires ${tempMeta.expiresAt})`
+          : `Created permanent ${role} account`,
+        expiresAt: tempMeta.expiresAt
+      }
+    ],
     createdAt: now,
+    updatedAt: now,
     lastLoginAt: null
   };
   store.users.push(user);
   saveStore(store);
-  recordActivity({ actor, action: 'create', resourceType: 'user', resourceId: user._id, summary: `Created ${user.role} account ${user.email}` });
-  return { _id: user._id, email: user.email, name: user.name, role: user.role, active: user.active, createdAt: user.createdAt };
+  recordActivity({
+    actor,
+    action: 'create',
+    resourceType: 'user',
+    resourceId: user._id,
+    summary: tempMeta.isTemporary
+      ? `Created temporary ${user.role} account ${user.email} (expires ${user.expiresAt})`
+      : `Created ${user.role} account ${user.email}`
+  });
+  return sanitizeUserForApi(user);
+}
+
+function extendUserAccess(id, { durationPreset = '', expiresAt = '', addHours = null } = {}, actor = null) {
+  if (!actor?.isOwner) {
+    throw createHttpError('Only the Portfolio Owner can extend temporary account access.', 403);
+  }
+  const store = loadStore();
+  const idx = store.users.findIndex((u) => u._id === id);
+  if (idx === -1) throw createHttpError('Team user not found.', 404);
+  const cur = store.users[idx];
+  if (!(cur.isTemporary || cur.accountType === 'temporary')) {
+    throw createHttpError('Only temporary accounts can be extended.', 400);
+  }
+  if (cur.role === 'admin') {
+    throw createHttpError('Temporary accounts cannot hold Admin privileges.', 400);
+  }
+
+  const nowMs = Date.now();
+  const curExpMs = cur.expiresAt ? new Date(cur.expiresAt).getTime() : 0;
+  const anchorMs = Number.isFinite(curExpMs) && curExpMs > nowMs ? curExpMs : nowMs;
+  let resolved;
+  if (addHours !== null && addHours !== undefined && addHours !== '') {
+    const hrs = Number(addHours);
+    if (!Number.isFinite(hrs) || hrs <= 0 || hrs > 24 * 365) {
+      throw createHttpError('Additional hours must be between 0.05 and 8760.', 400);
+    }
+    const targetMs = anchorMs + Math.round(hrs * 60 * 60 * 1000);
+    resolved = resolveTemporaryExpiry({ expiresAt: new Date(targetMs).toISOString(), durationPreset: 'custom' });
+  } else {
+    resolved = resolveTemporaryExpiry({
+      durationPreset,
+      expiresAt,
+      baseTimeMs: durationPreset && durationPreset !== 'custom' ? anchorMs : nowMs
+    });
+  }
+
+  const nowIso = new Date(nowMs).toISOString();
+  const next = {
+    ...cur,
+    active: true,
+    accountType: 'temporary',
+    isTemporary: true,
+    expiresAt: resolved.expiresAt,
+    durationPreset: resolved.durationPreset,
+    revokedAt: null,
+    revokedBy: null,
+    revokeReason: '',
+    expiredAt: null,
+    updatedAt: nowIso,
+    accessHistory: appendUserHistoryEntry(cur.accessHistory, {
+      action: 'extended',
+      by: actor.email,
+      note: `Extended access to ${resolved.expiresAt} (${resolved.durationPreset})`,
+      expiresAt: resolved.expiresAt
+    })
+  };
+  store.users[idx] = next;
+  saveStore(store);
+
+  recordActivity({
+    actor,
+    action: 'temp_access_extended',
+    resourceType: 'user',
+    resourceId: next._id,
+    summary: `Extended temporary ${next.role} access for ${next.email} until ${next.expiresAt}`,
+    details: { expiresAt: next.expiresAt, durationPreset: next.durationPreset }
+  });
+  return sanitizeUserForApi(next);
+}
+
+function revokeUserAccess(id, { reason = '' } = {}, actor = null) {
+  if (!actor?.isOwner) {
+    throw createHttpError('Only the Portfolio Owner can revoke temporary account access.', 403);
+  }
+  const store = loadStore();
+  const idx = store.users.findIndex((u) => u._id === id);
+  if (idx === -1) throw createHttpError('Team user not found.', 404);
+  const cur = store.users[idx];
+  if (!(cur.isTemporary || cur.accountType === 'temporary')) {
+    throw createHttpError('Only temporary accounts support access revocation. Deactivate or delete permanent accounts instead.', 400);
+  }
+
+  const nowIso = new Date().toISOString();
+  const cleanReason = String(reason || '').trim().slice(0, 200);
+  const next = {
+    ...cur,
+    active: false,
+    revokedAt: nowIso,
+    revokedBy: actor.email,
+    revokeReason: cleanReason,
+    updatedAt: nowIso,
+    accessHistory: appendUserHistoryEntry(cur.accessHistory, {
+      action: 'revoked',
+      by: actor.email,
+      note: cleanReason ? `Access revoked: ${cleanReason}` : 'Temporary access revoked immediately by Owner',
+      expiresAt: cur.expiresAt || null
+    })
+  };
+  store.users[idx] = next;
+  saveStore(store);
+
+  try {
+    require('./authSecurityStore').revokeUserAccessArtifacts(next.email, 'temporary_access_revoked');
+  } catch (_) {}
+
+  recordActivity({
+    actor,
+    action: 'temp_access_revoked',
+    resourceType: 'user',
+    resourceId: next._id,
+    summary: `Revoked temporary access for ${next.email}${cleanReason ? ` (${cleanReason})` : ''}`
+  });
+  return sanitizeUserForApi(next);
 }
 
 function deleteUser(id, actor = null) {
+  if (actor && actor.isTemporary) {
+    throw createHttpError('Temporary accounts cannot delete team members.', 403);
+  }
   const store = loadStore();
   const idx = store.users.findIndex((u) => u._id === id);
   if (idx === -1) return null;
+  const cur = store.users[idx];
+  const curIsTemp = Boolean(cur.isTemporary || cur.accountType === 'temporary');
+  if (curIsTemp && !actor?.isOwner) {
+    throw createHttpError('Only the Portfolio Owner can permanently delete temporary team accounts.', 403);
+  }
+
   const [removed] = store.users.splice(idx, 1);
+  const nowIso = new Date().toISOString();
+  if (!Array.isArray(store.deletedUsersHistory)) {
+    store.deletedUsersHistory = [];
+  }
+  store.deletedUsersHistory.unshift({
+    _id: removed._id,
+    email: removed.email,
+    name: removed.name,
+    role: removed.role,
+    accountType: curIsTemp ? 'temporary' : 'permanent',
+    isTemporary: curIsTemp,
+    durationPreset: removed.durationPreset || null,
+    expiresAt: removed.expiresAt || null,
+    revokedAt: removed.revokedAt || null,
+    expiredAt: removed.expiredAt || null,
+    createdAt: removed.createdAt || null,
+    createdBy: removed.createdBy || null,
+    lastLoginAt: removed.lastLoginAt || null,
+    deletedAt: nowIso,
+    deletedBy: actor?.email || 'owner',
+    status: 'deleted',
+    accessHistory: Array.isArray(removed.accessHistory) ? removed.accessHistory : []
+  });
+  if (store.deletedUsersHistory.length > 200) {
+    store.deletedUsersHistory = store.deletedUsersHistory.slice(0, 200);
+  }
   saveStore(store);
-  recordActivity({ actor, action: 'delete', resourceType: 'user', resourceId: removed._id, summary: `Deleted team account ${removed.email}` });
-  return removed;
+
+  try {
+    require('./authSecurityStore').deleteAccountSecurityData(removed.email);
+  } catch (_) {}
+  recordActivity({
+    actor,
+    action: 'delete',
+    resourceType: 'user',
+    resourceId: removed._id,
+    summary: `Permanently deleted ${curIsTemp ? 'temporary ' : ''}${removed.role} account ${removed.email} (CMS records preserved)`
+  });
+  return {
+    _id: removed._id,
+    email: removed.email,
+    name: removed.name,
+    role: removed.role,
+    accountType: curIsTemp ? 'temporary' : 'permanent',
+    isTemporary: curIsTemp,
+    deletedAt: nowIso
+  };
+}
+
+function listDeletedUsersHistory(limit = 50) {
+  const store = loadStore();
+  const list = Array.isArray(store.deletedUsersHistory) ? store.deletedUsersHistory : [];
+  return list.slice(0, Math.max(1, Math.min(200, Number(limit) || 50)));
 }
 
 function listActivityLogs(limit = 50) {
@@ -2523,14 +4527,22 @@ function searchPublicSite(query = '') {
 }
 
 module.exports = {
+  TEMP_DURATION_PRESETS_MS,
   slugify,
+  strictSlugify,
   loadStore,
   saveStore,
   recordActivity,
   isProjectPublished,
   normalizeStoredProject,
+  decorateProject,
+  findProjectIndex,
+  upsertSyncedProject,
+  findBlogIndex,
+  upsertSyncedBlog,
   isBlogPublished,
   normalizeStoredBlog,
+  decorateBlog,
   isSkillVisible,
   normalizeStoredSkill,
   isExperienceVisible,
@@ -2557,21 +4569,45 @@ module.exports = {
   listSubscribers,
   subscribeNewsletter,
   confirmNewsletterToken,
+  createSignedUnsubscribeToken,
+  getSubscriberStatusByEmail,
   unsubscribeNewsletter,
   updateSubscriberStatus,
   deleteSubscriber,
+  listNewsletterCampaigns,
+  getNewsletterCampaign,
+  createNewsletterCampaign,
+  updateNewsletterCampaign,
+  deleteNewsletterCampaign,
+  getActiveSubscribersForBroadcast,
+  recordNewsletterCampaignDelivery,
   listSkills,
+  getSkillById,
+  findSkillIndex,
+  upsertSyncedSkill,
   createSkill,
   updateSkill,
   deleteSkill,
+  reorderSkills,
   listExperiences,
+  getExperienceById,
+  findExperienceIndex,
+  upsertSyncedExperience,
   createExperience,
   updateExperience,
   deleteExperience,
+  reorderExperiences,
+  isTestimonialDeleted,
+  markTestimonialDeleted,
+  getTestimonialMarkerKeys,
   listTestimonials,
+  getTestimonialById,
+  findTestimonialIndex,
+  upsertSyncedTestimonial,
   createTestimonial,
   updateTestimonial,
   deleteTestimonial,
+  reorderTestimonials,
   listThemes,
   getThemeByIdOrSlug,
   createTheme,
@@ -2583,13 +4619,22 @@ module.exports = {
   updateSettings,
   resetSettings,
   listMediaAssets,
+  findMediaReferences,
   recordMediaAsset,
   deleteMediaAsset,
+  deleteUploadedResume,
+  computeUserAccessState,
   listUsers,
   findUserByEmail,
+  findUserById,
   touchUserLogin,
+  markUserExpired,
+  updateUserPasswordHash,
   upsertUser,
+  extendUserAccess,
+  revokeUserAccess,
   deleteUser,
+  listDeletedUsersHistory,
   listActivityLogs,
   searchPublicSite
 };

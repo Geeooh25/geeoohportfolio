@@ -5,37 +5,155 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Projects · GEEOOH Portfolio</title>
   <meta name="description" content="Explore full-stack applications, real-time systems, and engineering case studies built by Ganiyu Usman (GEEOOH)." />
+  <meta property="og:site_name" content="GEEOOH" />
   <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://geeooh.dev/projects" />
+  <meta property="og:url" content="https://geeoohdev.netlify.app/projects" />
   <meta property="og:title" content="Projects · GEEOOH Portfolio" />
   <meta property="og:description" content="Explore full-stack applications, real-time systems, and engineering case studies built by Ganiyu Usman (GEEOOH)." />
-  <meta property="og:image" content="/og-image/site.svg" />
+  <meta property="og:image" content="https://geeoohdev.netlify.app/assets/images/og-preview.jpg" />
+  <meta property="og:image:alt" content="GEEOOH Projects &amp; Case Studies" />
+  <meta name="twitter:card" content="summary_large_image" />
   <meta property="twitter:card" content="summary_large_image" />
+  <meta property="twitter:url" content="https://geeoohdev.netlify.app/projects" />
   <meta property="twitter:title" content="Projects · GEEOOH Portfolio" />
   <meta property="twitter:description" content="Explore full-stack applications, real-time systems, and engineering case studies built by Ganiyu Usman (GEEOOH)." />
-  <meta property="twitter:image" content="/og-image/site.svg" />
-  <link rel="canonical" href="https://geeooh.dev/projects" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='45' fill='%232b2536'/%3E%3Ctext x='50' y='70' font-size='70' text-anchor='middle' fill='%23e3dddc' font-family='Arial'%3EG%3C/text%3E%3C/svg%3E" />
+  <meta property="twitter:image" content="https://geeoohdev.netlify.app/assets/images/og-preview.jpg" />
+  <link rel="canonical" href="https://geeoohdev.netlify.app/projects" />
+  <link rel="icon" type="image/svg+xml" href="/assets/images/geeooh-symbol.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
 
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
   <script>
     (function () {
       try {
-        var validAccents = ['orange', 'blue', 'purple', 'emerald', 'rose', 'cyan'];
-        var mode = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || 'dark';
+        var validAccents = ['orange', 'blue', 'purple', 'emerald', 'rose', 'cyan', 'green'];
+        var cachedThemes = [];
+        try {
+          var rawCache = localStorage.getItem('portfolio_themes_cache_v1');
+          if (rawCache) {
+            var parsed = JSON.parse(rawCache);
+            if (Array.isArray(parsed)) cachedThemes = parsed;
+          }
+        } catch (_) {}
+        try {
+          var rawSnap = localStorage.getItem('portfolio_active_theme_snapshot_v1');
+          if (rawSnap) {
+            var snap = JSON.parse(rawSnap);
+            if (snap && snap.slug && snap.tokens) {
+              var sSlug = String(snap.slug).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '');
+              var seenSnap = false;
+              for (var s = 0; s < cachedThemes.length; s++) {
+                if (cachedThemes[s] && String(cachedThemes[s].slug || '').toLowerCase().trim() === sSlug) { seenSnap = true; break; }
+              }
+              if (!seenSnap) cachedThemes.push(snap);
+            }
+          }
+        } catch (_) {}
+        for (var i = 0; i < cachedThemes.length; i++) {
+          var slug = cachedThemes[i] && cachedThemes[i].slug ? String(cachedThemes[i].slug).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '') : '';
+          if (slug && validAccents.indexOf(slug) === -1) validAccents.push(slug);
+        }
+
+        var mode = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme') || localStorage.getItem('portfolio_server_theme') || 'dark';
         if (mode !== 'light' && mode !== 'dark') mode = 'dark';
-        var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || 'orange';
+
+        var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || localStorage.getItem('portfolio_server_accent') || 'orange';
+        accent = String(accent).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '') || 'orange';
         if (accent === 'green') accent = 'emerald';
-        if (validAccents.indexOf(accent) === -1) accent = 'orange';
+        if (cachedThemes.length && validAccents.indexOf(accent) === -1) accent = 'orange';
+
         var root = document.documentElement;
         root.setAttribute('data-theme', mode);
         root.setAttribute('data-accent', accent);
-        root.classList.add(mode === 'dark' ? 'dark-theme' : 'light-theme', 'accent-' + accent);
+        root.style.colorScheme = mode;
+        var modeClass = mode === 'dark' ? 'dark-theme' : 'light-theme';
+        var accentClass = 'accent-' + accent;
+        root.classList.add(modeClass, accentClass);
+
+        for (var j = 0; j < cachedThemes.length; j++) {
+          var t = cachedThemes[j];
+          if (!t || String(t.slug || '').toLowerCase().trim() !== accent || !t.tokens) continue;
+          var p = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.primary || '').trim()) ? String(t.tokens.primary).trim().toUpperCase() : '';
+          if (p) {
+            var sec = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.secondary || '').trim()) ? String(t.tokens.secondary).trim().toUpperCase() : p;
+            var hov = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.hover || '').trim()) ? String(t.tokens.hover).trim().toUpperCase() : p;
+            var n = parseInt(p.slice(1), 16);
+            var rgb = ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255);
+            var css = 'html[data-accent="' + accent + '"], body.accent-' + accent + ' { --accent-primary:' + p + ';--accent-secondary:' + sec + ';--accent-hover:' + hov + ';--accent-soft:rgba(' + rgb + ',0.14);--accent-border:rgba(' + rgb + ',0.34);--gradient-primary:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%);--shadow-glow:0 0 25px rgba(' + rgb + ',0.32);--admin-accent:' + p + ';--admin-accent-hover:' + hov + ';--admin-accent-light:' + sec + ';--admin-accent-soft:rgba(' + rgb + ',0.14);--admin-accent-glow:rgba(' + rgb + ',0.32);--chat-accent:' + p + ';--chat-accent-gradient:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%); }';
+            var dBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkBg || '').trim()) ? String(t.tokens.darkBg).trim().toUpperCase() : '';
+            var dSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkSurface || '').trim()) ? String(t.tokens.darkSurface).trim().toUpperCase() : '';
+            if (dBg || dSf) css += '\nhtml[data-theme="dark"][data-accent="' + accent + '"], body.dark-theme.accent-' + accent + ' {' + (dBg ? '--bg-primary:' + dBg + ';--admin-bg:' + dBg + ';' : '') + (dSf ? '--bg-secondary:' + dSf + ';--bg-card:' + dSf + ';--admin-card:' + dSf + ';--admin-surface:' + dSf + ';' : '') + '}';
+            var lBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightBg || '').trim()) ? String(t.tokens.lightBg).trim().toUpperCase() : '';
+            var lSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightSurface || '').trim()) ? String(t.tokens.lightSurface).trim().toUpperCase() : '';
+            if (lBg || lSf) css += '\nhtml[data-theme="light"][data-accent="' + accent + '"], body.light-theme.accent-' + accent + ' {' + (lBg ? '--bg-primary:' + lBg + ';--admin-bg:' + lBg + ';' : '') + (lSf ? '--bg-secondary:' + lSf + ';--bg-card:' + lSf + ';--admin-card:' + lSf + ';--admin-surface:' + lSf + ';' : '') + '}';
+            var st = document.createElement('style');
+            st.id = 'geeoohDynamicThemeCss';
+            st.textContent = css;
+            (document.head || root).appendChild(st);
+          }
+          break;
+        }
+
+        if (document.body) {
+          document.body.classList.add(modeClass, accentClass);
+        } else if (typeof MutationObserver === 'function') {
+          var obs = new MutationObserver(function () {
+            if (document.body) {
+              var curMode = root.getAttribute('data-theme') === 'light' ? 'light-theme' : 'dark-theme';
+              var curAcc = 'accent-' + (root.getAttribute('data-accent') || accent);
+              document.body.classList.remove('dark-theme', 'light-theme');
+              document.body.classList.add(curMode, curAcc);
+              obs.disconnect();
+            }
+          });
+          obs.observe(root, { childList: true });
+        }
+
+        var navType = 'navigate';
+        try {
+          var navEntries = window.performance && window.performance.getEntriesByType ? window.performance.getEntriesByType('navigation') : null;
+          if (navEntries && navEntries.length && navEntries[0].type) navType = navEntries[0].type;
+          else if (window.performance && window.performance.navigation) {
+            if (window.performance.navigation.type === 1) navType = 'reload';
+            else if (window.performance.navigation.type === 2) navType = 'back_forward';
+          }
+        } catch (_) {}
+
+        var explicitReplay = false;
+        try { explicitReplay = new URLSearchParams(window.location.search).get('replayboot') === '1'; } catch (_) {}
+        var bootCompleted = false;
+        var isInternal = false;
+        try {
+          bootCompleted = window.sessionStorage.getItem('geeooh_boot_completed_v1') === '1';
+          isInternal = Boolean(window.sessionStorage.getItem('geeooh_internal_nav_v1'));
+        } catch (_) {}
+
+        if (explicitReplay) {
+          root.classList.add('geeooh-boot-pending');
+        } else if (navType === 'reload' || navType === 'back_forward' || bootCompleted || isInternal) {
+          window.__geeoohBootCompleted = true;
+          root.classList.add('geeooh-boot-done');
+        } else {
+          root.classList.add('geeooh-boot-pending');
+        }
       } catch (e) {}
     })();
   </script>
+  <style id="geeooh-boot-guard">
+    html[data-theme="dark"] { color-scheme: dark; background: var(--bg-primary, #0B0F19); color: #f8fafc; }
+    html[data-theme="light"] { color-scheme: light; background: var(--bg-primary, #f8fafc); color: #0f172a; }
+    html.geeooh-boot-done #loadingScreen { display: none !important; }
+    html.geeooh-boot-pending body { overflow: hidden !important; background: var(--bg-primary, #0B0F19); color: #f8fafc; }
+    html[data-theme="light"].geeooh-boot-pending body { background: var(--bg-primary, #f8fafc); color: #0f172a; }
+    html.geeooh-boot-pending #loadingScreen { position: fixed; inset: 0; z-index: 100050; background: var(--bg-primary, #0B0F19); color: #f8fafc; }
+    html[data-theme="light"].geeooh-boot-pending #loadingScreen { background: var(--bg-primary, #f8fafc); color: #0f172a; }
+    html.geeooh-boot-pending body > *:not(#loadingScreen) { opacity: 0 !important; pointer-events: none !important; }
+  </style>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Sora:wght@600;700&family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
   <link rel="stylesheet" href="/assets/css/main.css" />
+  <link rel="stylesheet" href="/assets/css/powerup.css" />
   <link rel="stylesheet" href="/assets/css/theme.css" />
   <link rel="stylesheet" href="/assets/css/blog.css" />
   <link rel="stylesheet" href="/assets/css/projects.css" />
@@ -44,40 +162,68 @@
 <body>
   <div class="scroll-progress" id="scrollProgress"></div>
 
+  <!-- GEEOOH BOOT EXPERIENCE (4-STAGE SYMBOL & WORDMARK ENTRY) -->
+  <div class="boot-screen powerup-screen" id="loadingScreen" data-boot-stage="1" role="dialog" aria-modal="true" aria-label="GEEOOH">
+    <canvas class="powerup-canvas" id="powerupCanvas" aria-hidden="true"></canvas>
+    <div class="geeooh-boot-lockup" id="geeoohBootLockup">
+      <div class="geeooh-boot-symbol-wrap" aria-hidden="true">
+        <svg class="geeooh-boot-symbol" id="geeoohBootSymbol" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <clipPath id="bootClipUpper" clipPathUnits="userSpaceOnUse">
+              <polygon id="bootClipUpperPoly" points="-10,-10 110,-10 110,110 -10,110" transform="translate(76, -72)" />
+            </clipPath>
+            <clipPath id="bootClipBowl" clipPathUnits="userSpaceOnUse">
+              <polygon id="bootClipBowlPoly" points="-10,-10 110,-10 110,110 -10,110" transform="translate(-84, 0)" />
+            </clipPath>
+            <clipPath id="bootClipOrbitSweep" clipPathUnits="userSpaceOnUse">
+              <polygon id="bootClipOrbitSweepPoly" points="-10,-10 110,-10 92,110 -28,110" transform="translate(-104, 52)" />
+            </clipPath>
+            <clipPath id="bootClipOrbitWing" clipPathUnits="userSpaceOnUse">
+              <polygon id="bootClipOrbitWingPoly" points="-10,-10 110,-10 95,110 -25,110" transform="translate(-52, 34)" />
+            </clipPath>
+          </defs>
+          <g class="boot-frag boot-frag-upper" clip-path="url(#bootClipUpper)">
+            <path id="bootPathUpper" d="M 70.85 21.89 C 68.10 23.60 65.10 25.50 61.75 28.45 C 54.40 24.10 42.20 24.40 34.40 31.10 C 25.15 39.89 25.43 49.03 28.47 56.51 L 20.16 62.05 C 17.12 58.45 16.01 51.25 16.01 47.92 C 16.01 31.30 30.96 15.52 51.04 15.52 C 57.83 15.52 65.17 18.01 70.85 21.89 Z" fill="currentColor" />
+          </g>
+          <g class="boot-frag boot-frag-bowl" clip-path="url(#bootClipBowl)">
+            <path id="bootPathBowl" d="M 34.57 62.60 C 39.55 68.14 48.41 68.97 55.48 68.97 C 52.29 72.43 49.80 76.59 46.75 79.91 C 37.47 79.22 30.69 74.79 24.04 68.42 L 32.90 62.60 Z" fill="currentColor" />
+          </g>
+          <g class="boot-frag boot-frag-orbit-sweep" clip-path="url(#bootClipOrbitSweep)">
+            <path id="bootPathOrbitSweep" d="M 15.45 54.02 C 11.30 59.28 8.81 65.09 9.08 66.76 C 9.92 67.86 12.41 68.70 20.72 63.71 C 31.80 57.06 40.94 49.58 50.63 42.66 L 87.74 42.66 L 71.40 68.28 C 66.97 75.07 56.17 79.22 45.37 84.48 L 72.51 50.14 L 49.80 50.14 C 44.54 50.97 30.96 60.94 16.29 68.42 C 9.36 71.74 6.04 72.30 5.21 70.63 C 4.10 68.14 7.42 62.05 15.45 54.02 Z" fill="currentColor" />
+          </g>
+          <g class="boot-frag boot-frag-orbit-wing" clip-path="url(#bootClipOrbitWing)">
+            <path id="bootPathOrbitWing" d="M 76.66 20.23 C 87.47 17.73 95.77 16.07 94.94 21.61 C 95.22 24.66 89.96 31.86 76.66 39.61 L 66.42 39.61 C 83.31 30.89 90.79 23.55 89.68 20.78 C 89.13 19.12 84.97 19.12 76.66 20.23 Z" fill="currentColor" />
+          </g>
+        </svg>
+      </div>
+      <div class="geeooh-boot-wordmark" id="geeoohBootWordmark" aria-label="GEEOOH">
+        <span class="boot-letter" style="--li:0">G</span><span class="boot-letter" style="--li:1">E</span><span class="boot-letter" style="--li:2">E</span><span class="boot-letter" style="--li:3">O</span><span class="boot-letter" style="--li:4">O</span><span class="boot-letter" style="--li:5">H</span>
+      </div>
+    </div>
+    <div class="powerup-status-sr" id="powerupStatus" aria-live="polite">Entering GEEOOH…</div>
+  </div>
+
   <header class="header" id="header">
     <div class="header-container">
       <div class="logo">
-        <a href="/index.html?skipboot=true" class="logo-icon-link" aria-hidden="true" tabindex="-1">
-          <svg class="logo-mark" viewBox="0 0 40 40" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="geeoohLogoGrad" x1="4" y1="4" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-                <stop offset="0%" stop-color="#3B82F6"/>
-                <stop offset="50%" stop-color="#8B5CF6"/>
-                <stop offset="100%" stop-color="#06B6D4"/>
-              </linearGradient>
-            </defs>
-            <rect x="1.5" y="1.5" width="37" height="37" rx="10" fill="#0B1021" stroke="url(#geeoohLogoGrad)" stroke-width="2"/>
-            <path d="M27 14.5C25.2 12.6 22.8 11.5 20 11.5C14.75 11.5 10.5 15.53 10.5 20.5C10.5 25.47 14.75 29.5 20 29.5C24.85 29.5 28.65 26.2 29.35 21.5H20.5V18.2H32.5V20.5C32.5 27.4 26.9 32.5 20 32.5C13.1 32.5 7.5 27.13 7.5 20.5C7.5 13.87 13.1 8.5 20 8.5C23.8 8.5 27.15 10.05 29.4 12.65L27 14.5Z" fill="url(#geeoohLogoGrad)"/>
-          </svg>
+        <a href="/" class="logo-icon-link" aria-hidden="true" tabindex="-1">
+          <span class="logo-mark geeooh-symbol" aria-hidden="true"></span>
         </a>
-        <div class="logo-text-group">
-          <a href="/index.html?skipboot=true" class="logo-text">GEEOOH</a>
-          <span class="logo-subtext">BUILT DIFFERENT</span>
-        </div>
+        <a href="/" class="logo-text">GEEOOH</a>
       </div>
       <button class="hamburger" id="hamburgerBtn" aria-label="Menu" aria-expanded="false">
         <span></span><span></span><span></span>
       </button>
       <nav class="navigation" id="navbar">
         <ul>
-          <li><a href="/index.html?skipboot=true#home" class="nav-link">Home</a></li>
-          <li><a href="/index.html?skipboot=true#about" class="nav-link">About</a></li>
+          <li><a href="/" class="nav-link">Home</a></li>
+          <li><a href="/#about" class="nav-link">About</a></li>
           <li><a href="/projects.html" class="nav-link active">Projects</a></li>
-          <li><a href="/index.html?skipboot=true#skills" class="nav-link">Skills</a></li>
-          <li><a href="/index.html?skipboot=true#experience" class="nav-link">Experience</a></li>
-          <li><a href="/index.html?skipboot=true#testimonials" class="nav-link">Testimonials</a></li>
+          <li><a href="/#skills" class="nav-link">Skills</a></li>
+          <li><a href="/#experience" class="nav-link">Experience</a></li>
+          <li><a href="/#testimonials" class="nav-link">Testimonials</a></li>
           <li><a href="/blog.html" class="nav-link">Blog</a></li>
-          <li><a href="/index.html?skipboot=true#contact" class="nav-link">Contact</a></li>
+          <li><a href="/#contact" class="nav-link">Contact</a></li>
         </ul>
       </nav>
       <div class="header-actions">
@@ -119,6 +265,7 @@
             <button type="button" class="filter-pill" data-category="frontend">Frontend</button>
             <button type="button" class="filter-pill" data-category="backend">Backend</button>
             <button type="button" class="filter-pill" data-category="ai">AI &amp; Tools</button>
+            <button type="button" class="filter-pill" data-category="mobile">Mobile</button>
           </div>
         </div>
       </div>
@@ -146,28 +293,31 @@
     <div class="container">
       <div class="footer-grid">
         <div class="footer-brand">
-          <h3>GEEOOH</h3>
+          <div class="footer-brand-lockup">
+            <span class="geeooh-symbol footer-brand-symbol" aria-hidden="true"></span>
+            <h3>GEEOOH</h3>
+          </div>
           <p>Building premium digital experiences</p>
         </div>
         <div class="footer-links">
           <h4>Quick Links</h4>
-          <a href="/index.html?skipboot=true#home">Home</a>
-          <a href="/index.html?skipboot=true#about">About</a>
+          <a href="/">Home</a>
+          <a href="/#about">About</a>
           <a href="/projects.html">Projects</a>
           <a href="/blog.html">Blog</a>
-          <a href="/index.html?skipboot=true#contact">Contact</a>
+          <a href="/#contact">Contact</a>
         </div>
         <div class="footer-social">
           <h4>Connect</h4>
-         <div class="footer-social-icons">
-            <a href="https://github.com/geeooh25" target="_blank" rel="noopener">
-              <svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/></svg>
+          <div class="footer-social-icons">
+            <a href="https://github.com/geeooh25" target="_blank" rel="noopener noreferrer" data-social="github" aria-label="GitHub profile (opens in new tab)">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" focusable="false" class="social-icon-svg social-icon-github"><path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12"/></svg>
             </a>
-            <a href="https://linkedin.com/in/geeooh" target="_blank" rel="noopener">
-              <svg viewBox="0 0 24 24" width="20" height="20"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
+            <a href="https://linkedin.com/in/geeooh" target="_blank" rel="noopener noreferrer" data-social="linkedin" aria-label="LinkedIn profile (opens in new tab)">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" focusable="false" class="social-icon-svg social-icon-linkedin"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
             </a>
-            <a href="https://twitter.com/geeooh_dev" target="_blank" rel="noopener">
-              <svg viewBox="0 0 24 24" width="20" height="20"><path d="M23.953 4.57a10 10 0 01-2.825.775 4.958 4.958 0 002.163-2.723c-.951.555-2.005.959-3.127 1.184a4.92 4.92 0 00-8.384 4.482C7.69 8.095 4.067 6.13 1.64 3.162a4.822 4.822 0 00-.666 2.475c0 1.71.87 3.213 2.188 4.096a4.904 4.904 0 01-2.228-.616v.06a4.923 4.923 0 003.946 4.827 4.996 4.996 0 01-2.212.085 4.936 4.936 0 004.604 3.417 9.867 9.867 0 01-6.102 2.105c-.39 0-.779-.023-1.17-.067a13.995 13.995 0 007.557 2.209c9.053 0 13.998-7.496 13.998-13.985 0-.21 0-.42-.015-.63A9.935 9.935 0 0024 4.59z"/></svg>
+            <a href="https://twitter.com/geeooh_dev" target="_blank" rel="noopener noreferrer" data-social="x" aria-label="X profile (opens in new tab)">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" focusable="false" class="social-icon-svg social-icon-x"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
             </a>
           </div>
         </div>
@@ -187,7 +337,7 @@
     <div class="chat-window" id="chatWindow">
       <div class="chat-header">
         <div class="chat-header-info">
-          <div class="chat-avatar">G</div>
+          <div class="chat-avatar"><span class="geeooh-symbol chat-avatar-symbol" aria-hidden="true"></span></div>
           <div><h4>Chat with Ganiyu</h4><span class="chat-status online">Online</span></div>
         </div>
         <button class="chat-close" id="chatClose">×</button>
@@ -218,7 +368,12 @@
 
   <script src="/socket.io/socket.io.js"></script>
   <script src="/assets/js/api.js"></script>
+  <script src="/assets/js/nav-intent.js"></script>
   <script src="/assets/js/theme.js"></script>
+  <script src="/assets/js/brand-symbol.js"></script>
+  <script src="/assets/js/social-links.js"></script>
+  <script src="/assets/js/powerup-engine.js"></script>
+  <script src="/assets/js/boot.js"></script>
   <script src="/assets/js/chat-markdown.js"></script>
   <script src="/assets/js/chat-widget.js"></script>
   <script src="/assets/js/projects-list.js"></script>

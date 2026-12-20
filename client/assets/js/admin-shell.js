@@ -4,7 +4,12 @@
 (function (window) {
   'use strict';
 
-  var rawPage = (window.location.pathname.split('/').pop() || 'dashboard.html').toLowerCase();
+  if (document.documentElement) {
+    document.documentElement.classList.add('auth-checking');
+  }
+
+  var rawPath = (window.location.pathname || '').replace(/\/+$/, '');
+  var rawPage = (rawPath.split('/').pop() || 'dashboard.html').toLowerCase();
   var currentPage = rawPage.endsWith('.html') ? rawPage : rawPage + '.html';
   var currentTab = (new URLSearchParams(window.location.search).get('tab') || '').toLowerCase();
 
@@ -12,37 +17,41 @@
     {
       title: 'Overview',
       items: [
-        { href: './dashboard.html', page: 'dashboard.html', icon: 'dashboard', label: 'Dashboard' },
-        { href: './assistant.html', page: 'assistant.html', icon: 'neurology', label: 'AI Copilot' }
+        { href: '/pages/admin/dashboard', page: 'dashboard.html', icon: 'dashboard', label: 'Dashboard' },
+        { href: '/admin/assistant.html', page: 'assistant.html', icon: 'neurology', label: 'AI Copilot' }
       ]
     },
     {
       title: 'Content',
       items: [
-        { href: './settings.html?tab=hero', page: 'settings.html', tab: 'hero', icon: 'web', label: 'Website Content' },
-        { href: './projects.html', page: 'projects.html', icon: 'deployed_code', label: 'Projects' },
-        { href: './blog.html', page: 'blog.html', icon: 'edit_note', label: 'Blog' },
-        { href: './skills.html', page: 'skills.html', icon: 'trophy', label: 'Skills' },
-        { href: './experience.html', page: 'experience.html', icon: 'work_history', label: 'Experience' },
-        { href: './settings.html?tab=media', page: 'settings.html', tab: 'media', icon: 'perm_media', label: 'Media & Résumé' }
+        { href: '/admin/settings.html?tab=hero', page: 'settings.html', tab: 'hero', icon: 'web', label: 'Website Content' },
+        { href: '/admin/projects.html', page: 'projects.html', icon: 'deployed_code', label: 'Projects' },
+        { href: '/admin/blog.html', page: 'blog.html', icon: 'edit_note', label: 'Blog' },
+        { href: '/admin/skills.html', page: 'skills.html', icon: 'trophy', label: 'Skills' },
+        { href: '/admin/experience.html', page: 'experience.html', icon: 'work_history', label: 'Experience' },
+        { href: '/admin/settings.html?tab=media', page: 'settings.html', tab: 'media', icon: 'perm_media', label: 'Media & Résumé' }
       ]
     },
     {
       title: 'Engagement',
       items: [
-        { href: './messages.html', page: 'messages.html', icon: 'chat', label: 'Messages', badgeId: 'messageBadge' },
-        { href: './testimonials.html', page: 'testimonials.html', icon: 'reviews', label: 'Testimonials' },
-        { href: './newsletter.html', page: 'newsletter.html', icon: 'mark_email_unread', label: 'Newsletter' }
+        { href: '/admin/messages.html', page: 'messages.html', icon: 'chat', label: 'Messages', badgeId: 'messageBadge' },
+        { href: '/admin/testimonials.html', page: 'testimonials.html', icon: 'reviews', label: 'Testimonials' },
+        { href: '/admin/newsletter.html', page: 'newsletter.html', icon: 'mark_email_unread', label: 'Newsletter' }
       ]
     },
     {
       title: 'System & Access',
       items: [
-        { href: './themes.html', page: 'themes.html', icon: 'palette', label: 'Themes' },
-        { href: './settings.html?tab=general', page: 'settings.html', tab: 'general', icon: 'tune', label: 'Site & Settings' },
-        { href: './settings.html?tab=contact', page: 'settings.html', tab: 'contact', icon: 'hub', label: 'Contact & Socials' },
-        { href: './settings.html?tab=team', page: 'settings.html', tab: 'team', icon: 'admin_panel_settings', label: 'Users & RBAC' },
-        { href: './settings.html?tab=audit', page: 'settings.html', tab: 'audit', icon: 'history', label: 'Activity Logs' },
+        { href: '/admin/themes.html', page: 'themes.html', icon: 'palette', label: 'Themes' },
+        { href: '/admin/settings.html?tab=brand', page: 'settings.html', tab: 'brand', icon: 'verified', label: 'Brand Assets' },
+        { href: '/admin/settings.html?tab=email', page: 'settings.html', tab: 'email', icon: 'mail', label: 'Email Branding' },
+        { href: '/admin/settings.html?tab=general', page: 'settings.html', tab: 'general', icon: 'tune', label: 'Site & Settings' },
+        { href: '/admin/settings.html?tab=contact', page: 'settings.html', tab: 'contact', icon: 'hub', label: 'Contact & Socials' },
+        { href: '/admin/settings.html?tab=team', page: 'settings.html', tab: 'team', icon: 'admin_panel_settings', label: 'Users & RBAC' },
+        { href: '/admin/settings.html?tab=security', page: 'settings.html', tab: 'security', icon: 'verified_user', label: 'Security & 2FA' },
+        { href: '/admin/monitoring.html', page: 'monitoring.html', icon: 'monitor_heart', label: 'System & Monitoring', badgeId: 'monitoringBadge' },
+        { href: '/admin/settings.html?tab=audit', page: 'settings.html', tab: 'audit', icon: 'history', label: 'Activity Logs' },
         { href: '/index.html', page: '__live__', icon: 'open_in_new', label: 'View Live Site', external: true }
       ]
     }
@@ -142,6 +151,9 @@
     var sidebarHeader = sidebar ? sidebar.querySelector('.sidebar-header') : null;
 
     if (sidebarHeader) {
+      var logoLink = sidebarHeader.querySelector('.sidebar-logo-link');
+      if (logoLink) logoLink.setAttribute('href', '/pages/admin/dashboard');
+
       if (!sidebarHeader.querySelector('#sidebarCollapseBtn')) {
         var collapseBtn = document.createElement('button');
         collapseBtn.type = 'button';
@@ -279,6 +291,14 @@
           setDrawerOpen(false);
         }
       });
+      window.addEventListener('popstate', function () {
+        var nextTab = (new URLSearchParams(window.location.search).get('tab') || '').toLowerCase();
+        syncActiveNavTab(nextTab);
+        setDrawerOpen(false);
+      });
+      window.addEventListener('pageshow', function () {
+        setDrawerOpen(false);
+      });
     }
   }
 
@@ -299,7 +319,7 @@
       bc.className = 'admin-breadcrumb';
       bc.setAttribute('aria-label', 'Breadcrumb');
       bc.innerHTML =
-        '<a href="./dashboard.html">Admin</a>' +
+        '<a href="/pages/admin/dashboard">Admin</a>' +
         '<span aria-hidden="true">/</span>' +
         '<span>' + activeSection + '</span>' +
         '<span aria-hidden="true">/</span>' +
@@ -333,7 +353,7 @@
         var next = current === 'dark' ? 'light' : 'dark';
         if (typeof window.setTheme === 'function') {
           var rect = btn.getBoundingClientRect();
-          window.setTheme(next, true, rect.left + rect.width / 2, rect.top + rect.height / 2);
+          window.setTheme(next, true, rect.left + rect.width / 2, rect.top + rect.height / 2, true);
         }
       });
     });
@@ -341,10 +361,9 @@
     // Unread messages pill link in header actions
     if (!actions.querySelector('#topbarUnreadLink') && currentPage !== 'messages.html') {
       var pill = document.createElement('a');
-      pill.href = './messages.html';
+      pill.href = '/admin/messages.html';
       pill.id = 'topbarUnreadLink';
-      pill.className = 'topbar-unread-pill';
-      pill.style.display = 'none';
+      pill.className = 'topbar-unread-pill is-hidden';
       pill.title = 'Unread visitor messages';
       pill.innerHTML =
         '<span class="material-symbols-outlined">mark_chat_unread</span>' +
@@ -352,7 +371,20 @@
       actions.insertBefore(pill, actions.firstChild);
     }
 
-    // 6-accent palette bar in header actions
+    // System health / open monitoring alert pill in header actions
+    if (!actions.querySelector('#topbarHealthLink')) {
+      var healthPill = document.createElement('a');
+      healthPill.href = '/admin/monitoring.html';
+      healthPill.id = 'topbarHealthLink';
+      healthPill.className = 'topbar-health-pill is-hidden';
+      healthPill.title = 'System Health & Open Errors';
+      healthPill.innerHTML =
+        '<span class="material-symbols-outlined">monitor_heart</span>' +
+        '<span id="topbarHealthLabel">Issues</span>';
+      actions.insertBefore(healthPill, actions.firstChild);
+    }
+
+    // Accent palette bar in header actions
     if (!actions.querySelector('[data-accent-bar]')) {
       var html =
         '<div class="accent-palette-bar" data-accent-bar role="radiogroup" aria-label="Accent Theme">' +
@@ -364,6 +396,13 @@
         '  <button type="button" class="accent-swatch swatch-cyan" data-accent="cyan" title="Cyan" aria-label="Cyan"></button>' +
         '</div>';
       actions.insertAdjacentHTML('afterbegin', html);
+    }
+
+    if (window.geeoohThemeRegistry && typeof window.geeoohThemeRegistry.renderSwatches === 'function') {
+      var regThemes = window.geeoohThemeRegistry.getThemes();
+      if (Array.isArray(regThemes) && regThemes.length) {
+        window.geeoohThemeRegistry.renderSwatches(regThemes);
+      }
     }
 
     var currentAccent = document.documentElement.getAttribute('data-accent') || 'orange';
@@ -386,11 +425,22 @@
 
   function applyRbacHints(user) {
     var role = String(user?.role || 'admin').toLowerCase();
+    var isTemp = Boolean(user?.isTemporary);
     var nameEl = document.getElementById('userName');
     var roleEl = document.getElementById('userRole');
     var avatarEl = document.getElementById('userAvatar');
     if (nameEl && user?.name) nameEl.textContent = user.name;
-    if (roleEl) roleEl.textContent = role.charAt(0).toUpperCase() + role.slice(1);
+    if (roleEl) {
+      var roleLabel = role.charAt(0).toUpperCase() + role.slice(1);
+      if (isTemp) {
+        var expLabel = user?.expiresAt ? (' (expires ' + new Date(user.expiresAt).toISOString().replace('T', ' ').slice(0, 16) + ' UTC)') : '';
+        roleEl.textContent = roleLabel + ' · Temp';
+        roleEl.title = 'Temporary account' + expLabel;
+      } else {
+        roleEl.textContent = roleLabel;
+        roleEl.removeAttribute('title');
+      }
+    }
     if (avatarEl && user?.name) avatarEl.textContent = user.name.trim().charAt(0).toUpperCase() || 'G';
 
     var allowed = {
@@ -418,6 +468,58 @@
     });
   }
 
+  var _tempExpiryTimer = null;
+  var _tempVerifyInterval = null;
+  function redirectExpiredTempSession(reason) {
+    if (_tempExpiryTimer) {
+      clearTimeout(_tempExpiryTimer);
+      _tempExpiryTimer = null;
+    }
+    if (_tempVerifyInterval) {
+      clearInterval(_tempVerifyInterval);
+      _tempVerifyInterval = null;
+    }
+    var safeReason = ['expired', 'revoked', 'inactive'].indexOf(reason) !== -1 ? reason : 'expired';
+    window.location.replace('/pages/admin/login?reason=' + encodeURIComponent(safeReason));
+  }
+
+  function startTemporaryAccessMonitor(user) {
+    if (!user || !user.isTemporary) return;
+    if (_tempExpiryTimer) {
+      clearTimeout(_tempExpiryTimer);
+      _tempExpiryTimer = null;
+    }
+    if (_tempVerifyInterval) {
+      clearInterval(_tempVerifyInterval);
+      _tempVerifyInterval = null;
+    }
+    var expMs = user.expiresAt ? Date.parse(user.expiresAt) : NaN;
+    if (Number.isFinite(expMs)) {
+      var remainingMs = expMs - Date.now();
+      if (remainingMs <= 0) {
+        redirectExpiredTempSession('expired');
+        return;
+      }
+      _tempExpiryTimer = setTimeout(function () {
+        redirectExpiredTempSession('expired');
+      }, Math.min(remainingMs + 500, 2147483000));
+    }
+    _tempVerifyInterval = setInterval(async function () {
+      if (!window.Admin || typeof window.Admin.verifyAuth !== 'function') return;
+      try {
+        var check = await window.Admin.verifyAuth();
+        if (!check || !check.authenticated) {
+          var reason = check?.reason || (check?.user?.accessStatus === 'revoked' ? 'revoked' : 'expired');
+          redirectExpiredTempSession(reason);
+        } else if (check.user && check.user.isTemporary && check.user.expiresAt) {
+          if (Date.parse(check.user.expiresAt) <= Date.now()) {
+            redirectExpiredTempSession('expired');
+          }
+        }
+      } catch (_) {}
+    }, 20000);
+  }
+
   function syncUnreadIndicators(unread) {
     var count = Number(unread || 0);
     var badge = document.getElementById('messageBadge');
@@ -435,6 +537,61 @@
     }
   }
 
+  function syncMonitoringIndicators(data) {
+    var ov = data || {};
+    var counts = ov.counts || {};
+    var openCount = typeof ov.openGroups === 'number' ? ov.openGroups : Number(counts.openGroups || 0);
+    var criticalOpen = typeof ov.criticalOpen === 'number' ? ov.criticalOpen : Number(counts.criticalOpen || 0);
+    var securityOpen = typeof ov.securityOpen === 'number' ? ov.securityOpen : Number(counts.securityOpen || 0);
+    var overall = String(ov.overallStatus || 'healthy').toLowerCase();
+    var services = Array.isArray(ov.services) ? ov.services : [];
+    var downServices = services.filter(function (s) { return s.status === 'down'; }).length;
+    var degradedServices = services.filter(function (s) { return s.status === 'degraded'; }).length;
+
+    var hasServiceProblem = overall === 'down' || overall === 'degraded' || downServices > 0 || degradedServices > 0;
+    var isDanger = overall === 'down' || downServices > 0 || criticalOpen > 0 || securityOpen > 0;
+    var hasAlert = openCount > 0 || hasServiceProblem;
+
+    var badge = document.getElementById('monitoringBadge');
+    if (badge) {
+      if (openCount > 0) {
+        badge.textContent = String(openCount);
+        badge.classList.remove('is-hidden');
+        badge.classList.toggle('is-danger', isDanger);
+      } else if (hasServiceProblem) {
+        badge.textContent = overall === 'down' ? 'DOWN' : 'WARN';
+        badge.classList.remove('is-hidden');
+        badge.classList.toggle('is-danger', isDanger);
+      } else {
+        badge.textContent = '0';
+        badge.classList.add('is-hidden');
+        badge.classList.remove('is-danger');
+      }
+      badge.style.display = '';
+    }
+
+    var pill = document.getElementById('topbarHealthLink');
+    var label = document.getElementById('topbarHealthLabel');
+    if (pill && label) {
+      if (!hasAlert || currentPage === 'monitoring.html') {
+        pill.classList.add('is-hidden');
+        pill.classList.remove('is-danger');
+      } else {
+        var targetTab = openCount > 0 && !downServices && !degradedServices ? 'errors' : 'health';
+        if (openCount > 0 && hasServiceProblem) {
+          label.textContent = openCount + ' err · ' + overall.toUpperCase();
+        } else if (openCount > 0) {
+          label.textContent = openCount + ' error' + (openCount === 1 ? '' : 's');
+        } else {
+          label.textContent = 'System ' + overall.toUpperCase();
+        }
+        pill.href = '/admin/monitoring.html?tab=' + targetTab;
+        pill.classList.remove('is-hidden');
+        pill.classList.toggle('is-danger', isDanger);
+      }
+    }
+  }
+
   var resolveReady;
   var readyPromise = new Promise(function (resolve) {
     resolveReady = resolve;
@@ -446,23 +603,36 @@
     injectHeaderControls();
 
     if (!window.Admin || typeof window.Admin.verifyAuth !== 'function') {
+      if (document.documentElement) document.documentElement.classList.remove('auth-checking');
       resolveReady(null);
       return;
     }
 
     var auth = await window.Admin.verifyAuth();
     if (!auth || !auth.authenticated) {
-      window.location.href = '/pages/admin/login.html';
+      var returnTo = window.location.pathname + (window.location.search || '');
+      var loginUrl = '/pages/admin/login' + (returnTo && returnTo.indexOf('/login') === -1 ? ('?returnTo=' + encodeURIComponent(returnTo)) : '');
+      window.location.replace(loginUrl);
       return;
     }
 
+    if (document.documentElement) document.documentElement.classList.remove('auth-checking');
     window.Admin.currentUser = auth.user;
     applyRbacHints(auth.user);
+    startTemporaryAccessMonitor(auth.user);
 
     try {
       var statsRes = await window.api.getAdminStats();
       syncUnreadIndicators(statsRes?.stats?.unreadMessages || 0);
     } catch (_) {}
+
+    if (String(auth.user?.role || '').toLowerCase() === 'admin' && window.api && typeof window.api.getMonitoringOverview === 'function') {
+      window.api.getMonitoringOverview()
+        .then(function (monRes) {
+          if (monRes && monRes.overview) syncMonitoringIndicators(monRes.overview);
+        })
+        .catch(function () {});
+    }
 
     resolveReady(auth.user);
   }
@@ -473,6 +643,7 @@
     },
     applyRbacHints: applyRbacHints,
     syncUnreadIndicators: syncUnreadIndicators,
+    syncMonitoringIndicators: syncMonitoringIndicators,
     syncActiveNavTab: syncActiveNavTab
   };
 

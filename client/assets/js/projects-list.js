@@ -11,6 +11,19 @@
       .replace(/'/g, '&#39;');
   }
 
+  function safeUrl(raw) {
+    const val = String(raw || '').trim();
+    if (!val || val === '#') return '';
+    if (val.startsWith('/')) return val;
+    try {
+      const parsed = new URL(val, window.location.origin);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return parsed.href;
+      }
+    } catch (_) {}
+    return '';
+  }
+
   function showToast(msg) {
     const toast = document.getElementById('pdCopyToast');
     if (!toast) return;
@@ -69,8 +82,8 @@
         const heroObj = imgs.find((i) => i && typeof i === 'object' && i.isHero) || imgs[0];
         const rawImg = (typeof heroObj === 'string' ? heroObj : heroObj?.url) || p.heroImage || p.coverImage || p.image || '';
         const heroImg = rawImg || `/og-image/project/${encodeURIComponent(projKey)}.svg`;
-        const liveHref = p.links?.live && p.links.live !== '#' ? p.links.live : '';
-        const githubHref = p.links?.github && p.links.github !== '#' ? p.links.github : '';
+        const liveHref = safeUrl(p.links?.live);
+        const githubHref = safeUrl(p.links?.github);
         const detailHref = `/projects/${encodeURIComponent(projKey)}`;
 
         return `

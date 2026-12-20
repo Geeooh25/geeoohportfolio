@@ -1,7 +1,7 @@
 {
   "username": "geeooh25",
-  "lastSyncAt": "2026-11-28T13:35:39.163Z",
-  "lastAttemptAt": "2026-11-28T13:35:22.909Z",
+  "lastSyncAt": "2026-12-20T17:59:55.169Z",
+  "lastAttemptAt": "2026-12-20T17:59:37.739Z",
   "syncStatus": "ok",
   "lastError": null,
   "profile": {
@@ -24,24 +24,25 @@
       "description": "ganiyu usman portfolio",
       "primaryLanguage": "JavaScript",
       "languages": {
-        "JavaScript": 466133,
-        "CSS": 335053,
-        "HTML": 181239
+        "JavaScript": 1480817,
+        "CSS": 466671,
+        "HTML": 233203
       },
       "frameworks": [
         "express",
         "mongoose",
         "socket.io",
         "cloudinary",
-        "nodemailer"
+        "nodemailer",
+        "@google/genai"
       ],
       "topics": [],
       "stars": 1,
       "forks": 0,
-      "sizeKb": 10933,
+      "sizeKb": 11609,
       "createdAt": "2026-07-26T21:58:40Z",
       "updatedAt": "2026-11-09T16:27:15Z",
-      "pushedAt": "2026-11-22T06:24:43Z",
+      "pushedAt": "2026-12-06T18:29:03Z",
       "readmeSummary": "# Geeooh Portfolio Modern portfolio website with admin panel and real-time chat.",
       "autoStatus": "in_development"
     },

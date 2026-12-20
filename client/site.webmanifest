@@ -1,0 +1,29 @@
+{
+  "name": "GEEOOH — Ganiyu Usman Portfolio",
+  "short_name": "GEEOOH",
+  "description": "Full-stack developer portfolio and real-time engineering showcase by Ganiyu Usman (GEEOOH).",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0B0F19",
+  "theme_color": "#0B0F19",
+  "icons": [
+    {
+      "src": "/assets/images/geeooh-symbol.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/images/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/images/favicon-32x32.png",
+      "sizes": "32x32",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

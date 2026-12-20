@@ -4,38 +4,85 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Admin Login · GEEOOH Portfolio</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/assets/css/theme.css" />
-  <link rel="stylesheet" href="/assets/css/admin.css" />
+  <link rel="icon" type="image/svg+xml" href="/assets/images/geeooh-symbol.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Sora:wght@600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
   <script>
     (function() {
-      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme');
+      var theme = localStorage.getItem('portfolio_theme') || localStorage.getItem('geeooh_theme') || localStorage.getItem('admin_theme') || localStorage.getItem('portfolio_server_theme');
       if (theme !== 'dark' && theme !== 'light') {
         theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
       }
-      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || 'orange';
+      var accent = localStorage.getItem('portfolio_accent') || localStorage.getItem('geeooh_accent') || localStorage.getItem('admin_accent') || localStorage.getItem('portfolio_server_accent') || 'orange';
+      accent = String(accent).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '') || 'orange';
       if (accent === 'green') accent = 'emerald';
+
+      var cachedThemes = [];
+      try {
+        var rawCache = localStorage.getItem('portfolio_themes_cache_v1');
+        if (rawCache) {
+          var parsed = JSON.parse(rawCache);
+          if (Array.isArray(parsed)) cachedThemes = parsed;
+        }
+      } catch (_) {}
+      try {
+        var rawSnap = localStorage.getItem('portfolio_active_theme_snapshot_v1');
+        if (rawSnap) {
+          var snap = JSON.parse(rawSnap);
+          if (snap && snap.slug && snap.tokens) {
+            var sSlug = String(snap.slug).toLowerCase().trim().replace(/[^a-z0-9-]+/g, '');
+            if (!cachedThemes.some(function(x) { return x && String(x.slug || '').toLowerCase().trim() === sSlug; })) cachedThemes.push(snap);
+          }
+        }
+      } catch (_) {}
 
       window.__INITIAL_LOGIN_THEME__ = theme;
       window.__INITIAL_LOGIN_ACCENT__ = accent;
 
-      document.documentElement.setAttribute('data-theme', theme);
-      document.documentElement.setAttribute('data-accent', accent);
-      document.documentElement.classList.remove('dark-theme', 'light-theme');
-      document.documentElement.classList.add(theme + '-theme', 'accent-' + accent);
+      var root = document.documentElement;
+      root.setAttribute('data-theme', theme);
+      root.setAttribute('data-accent', accent);
+      root.style.colorScheme = theme;
+      root.classList.remove('dark-theme', 'light-theme');
+      root.classList.add(theme + '-theme', 'accent-' + accent);
+
+      for (var j = 0; j < cachedThemes.length; j++) {
+        var t = cachedThemes[j];
+        if (!t || String(t.slug || '').toLowerCase().trim() !== accent || !t.tokens) continue;
+        var p = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.primary || '').trim()) ? String(t.tokens.primary).trim().toUpperCase() : '';
+        if (p) {
+          var sec = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.secondary || '').trim()) ? String(t.tokens.secondary).trim().toUpperCase() : p;
+          var hov = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.hover || '').trim()) ? String(t.tokens.hover).trim().toUpperCase() : p;
+          var n = parseInt(p.slice(1), 16);
+          var rgb = ((n >> 16) & 255) + ', ' + ((n >> 8) & 255) + ', ' + (n & 255);
+          var css = 'html[data-accent="' + accent + '"], body.accent-' + accent + ' { --accent-primary:' + p + ';--accent-secondary:' + sec + ';--accent-hover:' + hov + ';--accent-soft:rgba(' + rgb + ',0.14);--accent-border:rgba(' + rgb + ',0.34);--gradient-primary:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%);--shadow-glow:0 0 25px rgba(' + rgb + ',0.32);--admin-accent:' + p + ';--admin-accent-hover:' + hov + ';--admin-accent-light:' + sec + ';--admin-accent-soft:rgba(' + rgb + ',0.14);--admin-accent-glow:rgba(' + rgb + ',0.32);--chat-accent:' + p + ';--chat-accent-gradient:linear-gradient(135deg,' + p + ' 0%,' + sec + ' 100%); }';
+          var dBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkBg || '').trim()) ? String(t.tokens.darkBg).trim().toUpperCase() : '';
+          var dSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.darkSurface || '').trim()) ? String(t.tokens.darkSurface).trim().toUpperCase() : '';
+          if (dBg || dSf) css += '\nhtml[data-theme="dark"][data-accent="' + accent + '"], body.dark-theme.accent-' + accent + ' {' + (dBg ? '--bg-primary:' + dBg + ';--admin-bg:' + dBg + ';' : '') + (dSf ? '--bg-secondary:' + dSf + ';--bg-card:' + dSf + ';--admin-card:' + dSf + ';--admin-surface:' + dSf + ';' : '') + '}';
+          var lBg = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightBg || '').trim()) ? String(t.tokens.lightBg).trim().toUpperCase() : '';
+          var lSf = /^#[0-9a-fA-F]{6}$/.test(String(t.tokens.lightSurface || '').trim()) ? String(t.tokens.lightSurface).trim().toUpperCase() : '';
+          if (lBg || lSf) css += '\nhtml[data-theme="light"][data-accent="' + accent + '"], body.light-theme.accent-' + accent + ' {' + (lBg ? '--bg-primary:' + lBg + ';--admin-bg:' + lBg + ';' : '') + (lSf ? '--bg-secondary:' + lSf + ';--bg-card:' + lSf + ';--admin-card:' + lSf + ';--admin-surface:' + lSf + ';' : '') + '}';
+          var st = document.createElement('style');
+          st.id = 'geeoohDynamicThemeCss';
+          st.textContent = css;
+          (document.head || root).appendChild(st);
+        }
+        break;
+      }
     })();
   </script>
+  <link rel="stylesheet" href="/assets/css/theme.css" />
+  <link rel="stylesheet" href="/assets/css/admin.css" />
 </head>
 <body class="login-page">
   <script>
     (function() {
       var t = window.__INITIAL_LOGIN_THEME__ || 'dark';
       var a = window.__INITIAL_LOGIN_ACCENT__ || 'orange';
-      document.body.classList.remove('dark-theme', 'light-theme', 'accent-orange', 'accent-blue', 'accent-emerald', 'accent-green', 'accent-purple', 'accent-rose', 'accent-cyan');
-      document.body.classList.add(t + '-theme');
-      if (a && a !== 'orange') {
-        document.body.classList.add('accent-' + a);
-      }
+      document.body.classList.remove('dark-theme', 'light-theme');
+      document.body.classList.add(t + '-theme', 'accent-' + a);
     })();
   </script>
   <div class="login-bg">
@@ -67,36 +114,43 @@
   <div class="login-container">
     <div class="login-card">
       <div class="login-logo">
+        <span class="geeooh-symbol login-brand-symbol" aria-hidden="true"></span>
         <h1>GEEOOH</h1>
         <p id="loginSubtitle">Admin Dashboard</p>
       </div>
 
-      <div class="error-message" id="errorMessage">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+      <div class="error-message" id="errorMessage" role="alert" aria-live="assertive">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
         <span id="errorText"></span>
       </div>
 
-      <form id="loginForm">
+      <div class="login-status-message is-hidden" id="statusMessage" role="status" aria-live="polite">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+        <span id="statusText"></span>
+      </div>
+
+      <!-- VIEW 1: SIGN IN / FIRST-RUN BOOTSTRAP -->
+      <form id="loginForm" novalidate>
         <div class="form-group is-hidden" id="nameGroup">
           <label for="adminName">Admin Name</label>
           <div class="input-wrapper">
-            <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-            <input type="text" id="adminName" placeholder="Ganiyu Usman" value="Ganiyu Usman" autocomplete="name" />
+            <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <input type="text" id="adminName" placeholder="Full Name" autocomplete="name" />
           </div>
         </div>
 
         <div class="form-group">
           <label for="email">Email Address</label>
           <div class="input-wrapper">
-            <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
-            <input type="email" id="email" placeholder="ganiyuusman43@gmail.com" required autocomplete="email" />
+            <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
+            <input type="email" id="email" placeholder="Enter your email address" required autocomplete="email" />
           </div>
         </div>
 
         <div class="form-group">
           <label for="password" id="passwordLabel">Password</label>
           <div class="input-wrapper has-toggle">
-            <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM12 17c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1s3.1 1.39 3.1 3.1v2z"/></svg>
+            <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zM12 17c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1s3.1 1.39 3.1 3.1v2z"/></svg>
             <input type="password" id="password" placeholder="Enter your password" required autocomplete="current-password" />
             <button
               type="button"
@@ -126,15 +180,175 @@
           <button type="button" id="forgotPasswordBtn" class="forgot-password">Forgot password?</button>
         </div>
 
-        <div id="forgotHelpBox" class="login-forgot-help is-hidden">
-          Set <code>ADMIN_EMAIL</code> and <code>ADMIN_PASSWORD</code> in your server environment variables, or delete <code>data/admin-auth.json</code> on the server to re-run first-time admin setup.
-        </div>
-
         <button type="submit" class="login-btn" id="loginBtn">
           <span class="spinner" id="loginSpinner"></span>
           <span id="loginText">Sign In</span>
         </button>
       </form>
+
+      <!-- VIEW 2: FORGOT PASSWORD -->
+      <form id="forgotForm" class="is-hidden" novalidate>
+        <p class="login-view-intro">
+          Enter the email address associated with your admin account and we will send a single-use password reset link.
+        </p>
+        <div class="form-group">
+          <label for="forgotEmail">Account Email</label>
+          <div class="input-wrapper">
+            <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/></svg>
+            <input type="email" id="forgotEmail" placeholder="Enter your email address" required autocomplete="email" />
+          </div>
+        </div>
+        <button type="submit" class="login-btn" id="forgotSubmitBtn">
+          <span class="spinner" id="forgotSpinner"></span>
+          <span id="forgotSubmitText">Send Reset Link</span>
+        </button>
+        <div class="login-secondary-actions">
+          <button type="button" class="login-text-link" id="backToLoginFromForgot">← Back to Sign In</button>
+        </div>
+      </form>
+
+      <!-- VIEW 3: RESET PASSWORD (FROM EMAIL LINK) -->
+      <form id="resetForm" class="is-hidden" novalidate>
+        <div class="login-account-badge is-hidden" id="resetAccountBadge"></div>
+        <p class="login-view-intro" id="resetIntro">
+          Choose a new password for your account. All active sessions will be signed out once updated.
+        </p>
+        <div id="resetFieldsWrap">
+          <div class="form-group">
+            <label for="resetPassword">New Password</label>
+            <div class="input-wrapper has-toggle">
+              <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2z"/></svg>
+              <input type="password" id="resetPassword" placeholder="Minimum 8 chars with letter & number/symbol" required autocomplete="new-password" />
+              <button type="button" class="password-toggle js-pw-toggle" data-target="resetPassword" aria-label="Show password" aria-pressed="false" title="Show password">
+                <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="resetConfirmPassword">Confirm New Password</label>
+            <div class="input-wrapper has-toggle">
+              <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 12l2 2 4-4"/><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              <input type="password" id="resetConfirmPassword" placeholder="Re-enter your new password" required autocomplete="new-password" />
+              <button type="button" class="password-toggle js-pw-toggle" data-target="resetConfirmPassword" aria-label="Show password" aria-pressed="false" title="Show password">
+                <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+              </button>
+            </div>
+          </div>
+          <button type="submit" class="login-btn" id="resetSubmitBtn">
+            <span class="spinner" id="resetSpinner"></span>
+            <span id="resetSubmitText">Reset Password</span>
+          </button>
+        </div>
+        <div class="login-secondary-actions">
+          <button type="button" class="login-text-link is-hidden" id="resetRequestNewBtn">Request a New Reset Link</button>
+          <button type="button" class="login-text-link" id="backToLoginFromReset">← Back to Sign In</button>
+        </div>
+      </form>
+
+      <!-- VIEW 4: 2FA VERIFICATION CHALLENGE -->
+      <form id="twoFaVerifyForm" class="is-hidden" novalidate>
+        <div class="login-account-badge" id="twoFaAccountBadge"></div>
+        <p class="login-view-intro" id="twoFaVerifyIntro">
+          Enter the 6-digit verification code from Google Authenticator to complete sign in.
+        </p>
+        <div class="form-group">
+          <label for="twoFaCodeInput" id="twoFaCodeLabel">6-Digit Authenticator Code</label>
+          <div class="input-wrapper">
+            <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <input
+              type="text"
+              id="twoFaCodeInput"
+              class="login-otp-input"
+              placeholder="000000"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="10"
+              required
+            />
+          </div>
+        </div>
+        <div class="remember-forgot">
+          <label class="remember-me">
+            <input type="checkbox" id="twoFaTrustDevice" />
+            Trust this browser for 30 days
+          </label>
+          <button type="button" id="toggleRecoveryModeBtn" class="forgot-password">Use backup recovery code</button>
+        </div>
+        <button type="submit" class="login-btn" id="twoFaVerifyBtn">
+          <span class="spinner" id="twoFaVerifySpinner"></span>
+          <span id="twoFaVerifyText">Verify &amp; Continue</span>
+        </button>
+        <div class="login-secondary-actions">
+          <button type="button" class="login-text-link" id="cancelTwoFaBtn">← Use another account</button>
+        </div>
+      </form>
+
+      <!-- VIEW 5: MANDATORY 2FA ENROLLMENT -->
+      <div id="twoFaEnrollView" class="is-hidden">
+        <div class="login-account-badge" id="enrollAccountBadge"></div>
+        <div id="enrollQrStage">
+          <p class="login-view-intro">
+            Two-factor authentication is required for your role. Scan this QR code in Google Authenticator, then enter the 6-digit code below.
+          </p>
+          <div class="login-qr-frame" id="enrollQrFrame" aria-label="Google Authenticator QR code">
+            <span class="login-qr-loading">Generating secure QR code...</span>
+          </div>
+          <div class="login-manual-secret">
+            <span class="login-manual-label">Manual Setup Key</span>
+            <div class="login-manual-row">
+              <code id="enrollSecretText">—</code>
+              <button type="button" class="login-mini-btn" id="copyEnrollSecretBtn">Copy</button>
+            </div>
+          </div>
+          <form id="twoFaEnrollForm" novalidate>
+            <div class="form-group">
+              <label for="enrollVerifyCode">Confirm 6-Digit Code</label>
+              <div class="input-wrapper">
+                <svg class="input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <input
+                  type="text"
+                  id="enrollVerifyCode"
+                  class="login-otp-input"
+                  placeholder="000000"
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  maxlength="6"
+                  required
+                />
+              </div>
+            </div>
+            <div class="remember-forgot">
+              <label class="remember-me">
+                <input type="checkbox" id="enrollTrustDevice" />
+                Trust this browser for 30 days
+              </label>
+            </div>
+            <button type="submit" class="login-btn" id="enrollSubmitBtn">
+              <span class="spinner" id="enrollSpinner"></span>
+              <span id="enrollSubmitText">Activate 2FA &amp; Continue</span>
+            </button>
+          </form>
+          <div class="login-secondary-actions">
+            <button type="button" class="login-text-link" id="cancelEnrollBtn">← Use another account</button>
+          </div>
+        </div>
+
+        <div id="enrollRecoveryStage" class="is-hidden">
+          <p class="login-view-intro">
+            Save these single-use backup recovery codes in a secure place. They are shown only once and work if you lose access to Google Authenticator.
+          </p>
+          <div class="login-recovery-grid" id="enrollRecoveryCodesGrid"></div>
+          <div class="login-recovery-tools">
+            <button type="button" class="login-mini-btn" id="copyRecoveryCodesBtn">Copy All</button>
+            <button type="button" class="login-mini-btn" id="downloadRecoveryCodesBtn">Download .txt</button>
+          </div>
+          <button type="button" class="login-btn" id="finishEnrollDashboardBtn">
+            <span>I've Saved These Codes · Open Dashboard</span>
+          </button>
+        </div>
+      </div>
 
       <a href="/" class="back-link">← Back to Portfolio</a>
     </div>
@@ -146,111 +360,695 @@
   <script src="/assets/js/api.js"></script>
   <script src="/assets/js/nav-intent.js"></script>
   <script src="/assets/js/theme.js"></script>
+  <script src="/assets/js/brand-symbol.js"></script>
   <script>
-    let isBootstrapMode = false;
+    (function () {
+      'use strict';
 
-    const loginSubtitle = document.getElementById('loginSubtitle');
-    const nameGroup = document.getElementById('nameGroup');
-    const adminNameInput = document.getElementById('adminName');
-    const emailInput = document.getElementById('email');
-    const passwordInput = document.getElementById('password');
-    const passwordLabel = document.getElementById('passwordLabel');
-    const togglePasswordBtn = document.getElementById('togglePassword');
-    const forgotPasswordBtn = document.getElementById('forgotPasswordBtn');
-    const forgotHelpBox = document.getElementById('forgotHelpBox');
-    const form = document.getElementById('loginForm');
-    const errorMessage = document.getElementById('errorMessage');
-    const errorText = document.getElementById('errorText');
-    const loginBtn = document.getElementById('loginBtn');
-    const loginSpinner = document.getElementById('loginSpinner');
-    const loginText = document.getElementById('loginText');
+      var params = new URLSearchParams(window.location.search);
+      var urlMode = (params.get('mode') || '').toLowerCase();
+      var resetToken = (params.get('token') || '').trim();
+      var rawReturnTo = (params.get('returnTo') || '').trim();
+      var sessionReason = (params.get('reason') || '').toLowerCase();
 
-    function setBootstrapUI(active) {
-      isBootstrapMode = !!active;
-      if (isBootstrapMode) {
-        loginSubtitle.textContent = 'First-Run Setup · Create Admin Account';
-        nameGroup.classList.remove('is-hidden');
-        passwordLabel.textContent = 'Create Admin Password (min 8 chars)';
-        passwordInput.placeholder = 'Create a strong password';
-        passwordInput.setAttribute('autocomplete', 'new-password');
-        loginText.textContent = 'Create Admin Account';
-        if (!emailInput.value) emailInput.value = 'ganiyuusman43@gmail.com';
-      } else {
-        loginSubtitle.textContent = 'Admin Dashboard';
-        nameGroup.classList.add('is-hidden');
-        passwordLabel.textContent = 'Password';
-        passwordInput.placeholder = 'Enter your password';
-        passwordInput.setAttribute('autocomplete', 'current-password');
-        loginText.textContent = 'Sign In';
-      }
-    }
+      var currentView = 'login';
+      var isBootstrapMode = false;
+      var useRecoveryMode = false;
+      var pendingRedirectTo = '/pages/admin/dashboard';
+      var cooldownTimer = null;
+      var generatedRecoveryCodes = [];
 
-    (async function initAuthState() {
-      const me = await api.getMe();
-      if (me && me.authenticated) {
-        window.location.href = '/admin/dashboard.html';
-        return;
-      }
-      if (me && me.needsBootstrap) {
-        setBootstrapUI(true);
-      }
-    })();
+      var loginSubtitle = document.getElementById('loginSubtitle');
+      var errorMessage = document.getElementById('errorMessage');
+      var errorText = document.getElementById('errorText');
+      var statusMessage = document.getElementById('statusMessage');
+      var statusText = document.getElementById('statusText');
 
-    if (forgotPasswordBtn && forgotHelpBox) {
-      forgotPasswordBtn.addEventListener('click', () => {
-        forgotHelpBox.classList.toggle('is-hidden');
-      });
-    }
+      var loginForm = document.getElementById('loginForm');
+      var forgotForm = document.getElementById('forgotForm');
+      var resetForm = document.getElementById('resetForm');
+      var twoFaVerifyForm = document.getElementById('twoFaVerifyForm');
+      var twoFaEnrollView = document.getElementById('twoFaEnrollView');
 
-    if (passwordInput && togglePasswordBtn) {
-      togglePasswordBtn.addEventListener('click', () => {
-        const isVisible = passwordInput.type === 'text';
-        passwordInput.type = isVisible ? 'password' : 'text';
-        togglePasswordBtn.setAttribute('aria-pressed', String(!isVisible));
-        togglePasswordBtn.setAttribute('aria-label', isVisible ? 'Show password' : 'Hide password');
-        togglePasswordBtn.setAttribute('title', isVisible ? 'Show password' : 'Hide password');
-      });
-    }
+      var nameGroup = document.getElementById('nameGroup');
+      var adminNameInput = document.getElementById('adminName');
+      var emailInput = document.getElementById('email');
+      var passwordInput = document.getElementById('password');
+      var passwordLabel = document.getElementById('passwordLabel');
+      var togglePasswordBtn = document.getElementById('togglePassword');
+      var forgotPasswordBtn = document.getElementById('forgotPasswordBtn');
+      var loginBtn = document.getElementById('loginBtn');
+      var loginSpinner = document.getElementById('loginSpinner');
+      var loginText = document.getElementById('loginText');
 
-    form.addEventListener('submit', async (e) => {
-      e.preventDefault();
+      var forgotEmailInput = document.getElementById('forgotEmail');
+      var forgotSubmitBtn = document.getElementById('forgotSubmitBtn');
+      var forgotSpinner = document.getElementById('forgotSpinner');
+      var forgotSubmitText = document.getElementById('forgotSubmitText');
 
-      const email = emailInput.value.trim();
-      const password = passwordInput.value;
-      const name = adminNameInput.value.trim();
+      var resetAccountBadge = document.getElementById('resetAccountBadge');
+      var resetIntro = document.getElementById('resetIntro');
+      var resetFieldsWrap = document.getElementById('resetFieldsWrap');
+      var resetRequestNewBtn = document.getElementById('resetRequestNewBtn');
+      var resetPasswordInput = document.getElementById('resetPassword');
+      var resetConfirmInput = document.getElementById('resetConfirmPassword');
+      var resetSubmitBtn = document.getElementById('resetSubmitBtn');
+      var resetSpinner = document.getElementById('resetSpinner');
+      var resetSubmitText = document.getElementById('resetSubmitText');
 
-      loginBtn.disabled = true;
-      loginSpinner.style.display = 'inline-block';
-      loginText.textContent = isBootstrapMode ? 'Creating Admin...' : 'Signing in...';
-      errorMessage.classList.remove('show');
+      var twoFaAccountBadge = document.getElementById('twoFaAccountBadge');
+      var twoFaVerifyIntro = document.getElementById('twoFaVerifyIntro');
+      var twoFaCodeLabel = document.getElementById('twoFaCodeLabel');
+      var twoFaCodeInput = document.getElementById('twoFaCodeInput');
+      var twoFaTrustDevice = document.getElementById('twoFaTrustDevice');
+      var toggleRecoveryModeBtn = document.getElementById('toggleRecoveryModeBtn');
+      var twoFaVerifyBtn = document.getElementById('twoFaVerifyBtn');
+      var twoFaVerifySpinner = document.getElementById('twoFaVerifySpinner');
+      var twoFaVerifyText = document.getElementById('twoFaVerifyText');
 
-      try {
-        const rememberMe = Boolean(document.getElementById('remember')?.checked);
-        const result = isBootstrapMode
-          ? await api.bootstrapAdmin(email, password, name)
-          : await api.login(email, password, rememberMe);
+      var enrollAccountBadge = document.getElementById('enrollAccountBadge');
+      var enrollQrStage = document.getElementById('enrollQrStage');
+      var enrollRecoveryStage = document.getElementById('enrollRecoveryStage');
+      var enrollQrFrame = document.getElementById('enrollQrFrame');
+      var enrollSecretText = document.getElementById('enrollSecretText');
+      var copyEnrollSecretBtn = document.getElementById('copyEnrollSecretBtn');
+      var twoFaEnrollForm = document.getElementById('twoFaEnrollForm');
+      var enrollVerifyCode = document.getElementById('enrollVerifyCode');
+      var enrollTrustDevice = document.getElementById('enrollTrustDevice');
+      var enrollSubmitBtn = document.getElementById('enrollSubmitBtn');
+      var enrollSpinner = document.getElementById('enrollSpinner');
+      var enrollSubmitText = document.getElementById('enrollSubmitText');
+      var enrollRecoveryCodesGrid = document.getElementById('enrollRecoveryCodesGrid');
 
-        if (result.success) {
-          window.location.href = '/admin/dashboard.html';
-        } else {
-          throw new Error(result.message || 'Authentication failed');
+      function getSafeReturnTo(candidate) {
+        var raw = String(candidate || rawReturnTo || '').trim();
+        if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\') || raw.indexOf('\\') !== -1) {
+          return '/pages/admin/dashboard';
         }
-      } catch (error) {
-        if (error.data && error.data.needsBootstrap) {
-          setBootstrapUI(true);
-        }
-        errorText.textContent = error.message || 'Invalid email or password';
+        try {
+          var parsed = new URL(raw, window.location.origin);
+          if (parsed.origin !== window.location.origin) return '/pages/admin/dashboard';
+          var p = parsed.pathname.toLowerCase();
+          if (p.indexOf('/login') !== -1) return '/pages/admin/dashboard';
+          if (p === '/admin/dashboard' || p === '/admin/dashboard/' || p === '/admin/dashboard.html' || p === '/pages/admin/dashboard.html') {
+            return '/pages/admin/dashboard' + parsed.search + parsed.hash;
+          }
+          if (p === '/pages/admin/dashboard' || p.startsWith('/admin/')) {
+            return parsed.pathname + parsed.search + parsed.hash;
+          }
+        } catch (_) {}
+        return '/pages/admin/dashboard';
+      }
+
+      pendingRedirectTo = getSafeReturnTo(rawReturnTo);
+
+      function clearNotices() {
+        errorMessage.classList.remove('show');
+        errorText.textContent = '';
+        statusMessage.classList.add('is-hidden');
+        statusText.textContent = '';
+      }
+
+      function showError(msg) {
+        statusMessage.classList.add('is-hidden');
+        errorText.textContent = msg;
         errorMessage.classList.add('show');
-
-        form.classList.remove('login-form-shake');
-        void form.offsetWidth;
-        form.classList.add('login-form-shake');
-      } finally {
-        loginBtn.disabled = false;
-        loginSpinner.style.display = 'none';
-        loginText.textContent = isBootstrapMode ? 'Create Admin Account' : 'Sign In';
       }
-    });
+
+      function showStatus(msg) {
+        errorMessage.classList.remove('show');
+        statusText.textContent = msg;
+        statusMessage.classList.remove('is-hidden');
+      }
+
+      function shakeEl(el) {
+        if (!el) return;
+        el.classList.remove('login-form-shake');
+        void el.offsetWidth;
+        el.classList.add('login-form-shake');
+      }
+
+      function startRateLimitCooldown(btn, labelEl, baseLabel, retryAfterSeconds) {
+        if (cooldownTimer) {
+          clearInterval(cooldownTimer);
+          cooldownTimer = null;
+        }
+        var remaining = Math.max(1, Number(retryAfterSeconds) || 30);
+        btn.disabled = true;
+        labelEl.textContent = 'Wait ' + remaining + 's...';
+        cooldownTimer = setInterval(function () {
+          remaining -= 1;
+          if (remaining <= 0) {
+            clearInterval(cooldownTimer);
+            cooldownTimer = null;
+            btn.disabled = false;
+            labelEl.textContent = baseLabel;
+          } else {
+            labelEl.textContent = 'Wait ' + remaining + 's...';
+          }
+        }, 1000);
+      }
+
+      function setView(viewName) {
+        currentView = viewName;
+        clearNotices();
+        loginForm.classList.toggle('is-hidden', viewName !== 'login' && viewName !== 'bootstrap');
+        forgotForm.classList.toggle('is-hidden', viewName !== 'forgot');
+        resetForm.classList.toggle('is-hidden', viewName !== 'reset');
+        twoFaVerifyForm.classList.toggle('is-hidden', viewName !== '2fa_verify');
+        twoFaEnrollView.classList.toggle('is-hidden', viewName !== '2fa_enroll');
+
+        if (viewName === 'bootstrap') {
+          isBootstrapMode = true;
+          loginSubtitle.textContent = 'First-Run Setup · Create Admin Account';
+          nameGroup.classList.remove('is-hidden');
+          passwordLabel.textContent = 'Create Admin Password (min 8 chars)';
+          passwordInput.placeholder = 'Letters + number/symbol (min 8 chars)';
+          passwordInput.setAttribute('autocomplete', 'new-password');
+          loginText.textContent = 'Create Admin Account';
+          forgotPasswordBtn.classList.add('is-hidden');
+        } else if (viewName === 'login') {
+          isBootstrapMode = false;
+          loginSubtitle.textContent = 'Admin Dashboard';
+          nameGroup.classList.add('is-hidden');
+          passwordLabel.textContent = 'Password';
+          passwordInput.placeholder = 'Enter your password';
+          passwordInput.setAttribute('autocomplete', 'current-password');
+          loginText.textContent = 'Sign In';
+          forgotPasswordBtn.classList.remove('is-hidden');
+        } else if (viewName === 'forgot') {
+          loginSubtitle.textContent = 'Password Recovery';
+          if (emailInput.value.trim() && !forgotEmailInput.value.trim()) {
+            forgotEmailInput.value = emailInput.value.trim();
+          }
+        } else if (viewName === 'reset') {
+          loginSubtitle.textContent = 'Set New Password';
+        } else if (viewName === '2fa_verify') {
+          loginSubtitle.textContent = 'Two-Factor Verification';
+          setRecoveryMode(false);
+          setTimeout(function () { twoFaCodeInput.focus(); }, 40);
+        } else if (viewName === '2fa_enroll') {
+          loginSubtitle.textContent = 'Set Up Google Authenticator';
+        }
+      }
+
+      function setRecoveryMode(active) {
+        useRecoveryMode = Boolean(active);
+        twoFaCodeInput.value = '';
+        if (useRecoveryMode) {
+          twoFaCodeLabel.textContent = 'Single-Use Backup Recovery Code';
+          twoFaCodeInput.placeholder = 'XXXX-XXXX';
+          twoFaCodeInput.setAttribute('inputmode', 'text');
+          twoFaCodeInput.maxLength = 12;
+          twoFaVerifyIntro.textContent = 'Enter one of your 8-character backup recovery codes (each code works once).';
+          toggleRecoveryModeBtn.textContent = 'Use Google Authenticator app';
+        } else {
+          twoFaCodeLabel.textContent = '6-Digit Authenticator Code';
+          twoFaCodeInput.placeholder = '000000';
+          twoFaCodeInput.setAttribute('inputmode', 'numeric');
+          twoFaCodeInput.maxLength = 6;
+          twoFaVerifyIntro.textContent = 'Enter the 6-digit verification code from Google Authenticator to complete sign in.';
+          toggleRecoveryModeBtn.textContent = 'Use backup recovery code';
+        }
+      }
+
+      async function beginMandatoryTwoFactorSetup(emailMasked) {
+        enrollAccountBadge.textContent = emailMasked ? ('Account: ' + emailMasked) : 'Two-Factor Security Required';
+        enrollQrStage.classList.remove('is-hidden');
+        enrollRecoveryStage.classList.add('is-hidden');
+        enrollQrFrame.innerHTML = '<span class="login-qr-loading">Generating secure QR code...</span>';
+        enrollSecretText.textContent = '—';
+        enrollVerifyCode.value = '';
+        setView('2fa_enroll');
+        try {
+          var res = await api.getTwoFactorSetup(true);
+          if (res && res.success) {
+            enrollQrFrame.innerHTML = res.qrSvg || '';
+            enrollSecretText.textContent = res.secret || '';
+            setTimeout(function () { enrollVerifyCode.focus(); }, 40);
+          } else {
+            showError((res && res.message) || 'Could not initialize 2FA setup.');
+          }
+        } catch (err) {
+          showError(err.message || 'Could not initialize 2FA setup.');
+        }
+      }
+
+      async function initResetMode(token) {
+        setView('reset');
+        resetFieldsWrap.classList.add('is-hidden');
+        resetRequestNewBtn.classList.add('is-hidden');
+        resetAccountBadge.classList.add('is-hidden');
+        resetIntro.textContent = 'Verifying your password reset link...';
+
+        if (!token) {
+          resetIntro.textContent = 'This password reset link is missing a valid token.';
+          resetRequestNewBtn.classList.remove('is-hidden');
+          showError('Invalid password reset link.');
+          return;
+        }
+        try {
+          var res = await api.validateResetToken(token);
+          if (res && res.valid) {
+            var isInvite = res.purpose === 'invite';
+            resetAccountBadge.textContent = (isInvite ? 'Invited Team Member: ' : 'Account: ') + (res.emailMasked || 'Verified');
+            resetAccountBadge.classList.remove('is-hidden');
+            if (isInvite) {
+              resetIntro.textContent = res.twoFactorEnabled
+                ? 'Welcome to GEEOOH Admin. Set your password below to activate your account (2FA will be verified when signing in).'
+                : 'Welcome to GEEOOH Admin. Activate your team account by choosing a password below.';
+            } else {
+              resetIntro.textContent = res.twoFactorEnabled
+                ? 'Choose a new password below. Google Authenticator 2FA will remain active when you sign back in.'
+                : 'Choose a new password for your account. All active sessions will be signed out once updated.';
+            }
+            resetFieldsWrap.classList.remove('is-hidden');
+            setTimeout(function () { resetPasswordInput.focus(); }, 40);
+          } else {
+            throw new Error((res && res.message) || 'This password reset link is invalid or has expired.');
+          }
+        } catch (err) {
+          resetIntro.textContent = 'You can request a fresh password reset email below.';
+          resetRequestNewBtn.classList.remove('is-hidden');
+          showError(err.message || 'This password reset link is invalid or has expired.');
+        }
+      }
+
+      // Password toggles (works for login and reset fields)
+      function bindPasswordToggle(btn, input) {
+        if (!btn || !input) return;
+        btn.addEventListener('click', function () {
+          var isVisible = input.type === 'text';
+          input.type = isVisible ? 'password' : 'text';
+          btn.setAttribute('aria-pressed', String(!isVisible));
+          btn.setAttribute('aria-label', isVisible ? 'Show password' : 'Hide password');
+          btn.setAttribute('title', isVisible ? 'Show password' : 'Hide password');
+        });
+      }
+      bindPasswordToggle(togglePasswordBtn, passwordInput);
+      document.querySelectorAll('.js-pw-toggle').forEach(function (btn) {
+        var target = document.getElementById(btn.getAttribute('data-target'));
+        bindPasswordToggle(btn, target);
+      });
+
+      // Navigation bindings between views
+      forgotPasswordBtn.addEventListener('click', function () {
+        setView('forgot');
+        setTimeout(function () { forgotEmailInput.focus(); }, 40);
+      });
+      document.getElementById('backToLoginFromForgot').addEventListener('click', function () {
+        setView(isBootstrapMode ? 'bootstrap' : 'login');
+      });
+      document.getElementById('backToLoginFromReset').addEventListener('click', function () {
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState({}, '', '/pages/admin/login');
+        }
+        setView('login');
+      });
+      resetRequestNewBtn.addEventListener('click', function () {
+        if (window.history && window.history.replaceState) {
+          window.history.replaceState({}, '', '/pages/admin/login');
+        }
+        setView('forgot');
+      });
+      toggleRecoveryModeBtn.addEventListener('click', function () {
+        clearNotices();
+        setRecoveryMode(!useRecoveryMode);
+        twoFaCodeInput.focus();
+      });
+
+      async function cancelChallengeAndReturnToLogin() {
+        try {
+          await fetch((window.API_CONFIG?.BASE_URL || '/api/v1') + '/auth/logout', {
+            method: 'POST',
+            credentials: 'include',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' }
+          });
+        } catch (_) {}
+        passwordInput.value = '';
+        setView('login');
+      }
+      document.getElementById('cancelTwoFaBtn').addEventListener('click', cancelChallengeAndReturnToLogin);
+      document.getElementById('cancelEnrollBtn').addEventListener('click', cancelChallengeAndReturnToLogin);
+
+      copyEnrollSecretBtn.addEventListener('click', async function () {
+        var secret = enrollSecretText.textContent.trim();
+        if (!secret || secret === '—') return;
+        try {
+          await navigator.clipboard.writeText(secret);
+          copyEnrollSecretBtn.textContent = 'Copied';
+          setTimeout(function () { copyEnrollSecretBtn.textContent = 'Copy'; }, 1800);
+        } catch (_) {}
+      });
+
+      document.getElementById('copyRecoveryCodesBtn').addEventListener('click', async function () {
+        if (!generatedRecoveryCodes.length) return;
+        try {
+          await navigator.clipboard.writeText(generatedRecoveryCodes.join('\n'));
+          this.textContent = 'Copied';
+          var btn = this;
+          setTimeout(function () { btn.textContent = 'Copy All'; }, 1800);
+        } catch (_) {}
+      });
+
+      document.getElementById('downloadRecoveryCodesBtn').addEventListener('click', function () {
+        if (!generatedRecoveryCodes.length) return;
+        var text = 'GEEOOH Admin Two-Factor Recovery Codes (Single-Use)\n' +
+          'Generated: ' + new Date().toISOString() + '\n\n' +
+          generatedRecoveryCodes.join('\n') + '\n';
+        var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'geeooh-admin-recovery-codes.txt';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+
+      document.getElementById('finishEnrollDashboardBtn').addEventListener('click', function () {
+        window.location.href = getSafeReturnTo(pendingRedirectTo);
+      });
+
+      // Login / Bootstrap Submit
+      loginForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (loginBtn.disabled) return;
+        clearNotices();
+
+        var email = emailInput.value.trim();
+        var password = passwordInput.value;
+        var name = adminNameInput.value.trim();
+
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          showError('Please enter a valid email address.');
+          shakeEl(loginForm);
+          emailInput.focus();
+          return;
+        }
+        if (!password) {
+          showError('Please enter your password.');
+          shakeEl(loginForm);
+          passwordInput.focus();
+          return;
+        }
+        if (isBootstrapMode && password.length < 8) {
+          showError('Admin password must be at least 8 characters with letters and a number or symbol.');
+          shakeEl(loginForm);
+          passwordInput.focus();
+          return;
+        }
+
+        loginBtn.disabled = true;
+        loginSpinner.style.display = 'inline-block';
+        loginText.textContent = isBootstrapMode ? 'Creating Admin...' : 'Signing in...';
+
+        try {
+          var rememberMe = Boolean(document.getElementById('remember')?.checked);
+          var result = isBootstrapMode
+            ? await api.bootstrapAdmin(email, password, name, rememberMe, pendingRedirectTo)
+            : await api.login(email, password, rememberMe, pendingRedirectTo);
+
+          if (result.redirectTo) {
+            pendingRedirectTo = getSafeReturnTo(result.redirectTo);
+          }
+
+          if (result.requiresTwoFactor) {
+            twoFaAccountBadge.textContent = 'Account: ' + (result.emailMasked || email);
+            setView('2fa_verify');
+            return;
+          }
+
+          if (result.requiresTwoFactorSetup) {
+            await beginMandatoryTwoFactorSetup(result.emailMasked || email);
+            return;
+          }
+
+          if (result.success && result.authenticated) {
+            window.location.href = getSafeReturnTo(pendingRedirectTo);
+            return;
+          }
+
+          throw new Error(result.message || 'Authentication failed');
+        } catch (error) {
+          if (error.data && error.data.needsBootstrap) {
+            setView('bootstrap');
+          }
+          showError(error.message || 'Invalid email or password');
+          shakeEl(loginForm);
+          if (error.status === 429 && error.data && error.data.retryAfterSeconds) {
+            startRateLimitCooldown(loginBtn, loginText, isBootstrapMode ? 'Create Admin Account' : 'Sign In', error.data.retryAfterSeconds);
+            return;
+          }
+        } finally {
+          if (!cooldownTimer) {
+            loginBtn.disabled = false;
+            loginText.textContent = isBootstrapMode ? 'Create Admin Account' : 'Sign In';
+          }
+          loginSpinner.style.display = 'none';
+        }
+      });
+
+      // Forgot Password Submit
+      forgotForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (forgotSubmitBtn.disabled) return;
+        clearNotices();
+
+        var email = forgotEmailInput.value.trim();
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          showError('Please enter a valid email address.');
+          shakeEl(forgotForm);
+          forgotEmailInput.focus();
+          return;
+        }
+
+        forgotSubmitBtn.disabled = true;
+        forgotSpinner.style.display = 'inline-block';
+        forgotSubmitText.textContent = 'Sending...';
+
+        try {
+          var res = await api.forgotPassword(email);
+          showStatus(res.message || 'If an active account exists for that email, a password reset link has been sent.');
+        } catch (error) {
+          var errMsg = error.message || 'Unable to send password reset email right now.';
+          if (error.data && error.data.requestId) {
+            errMsg += ' (Ref: ' + error.data.requestId + ')';
+          }
+          showError(errMsg);
+          shakeEl(forgotForm);
+          if (error.status === 429 && error.data && error.data.retryAfterSeconds) {
+            startRateLimitCooldown(forgotSubmitBtn, forgotSubmitText, 'Send Reset Link', error.data.retryAfterSeconds);
+            return;
+          }
+        } finally {
+          if (!cooldownTimer) {
+            forgotSubmitBtn.disabled = false;
+            forgotSubmitText.textContent = 'Send Reset Link';
+          }
+          forgotSpinner.style.display = 'none';
+        }
+      });
+
+      // Reset Password Submit
+      resetForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (resetSubmitBtn.disabled) return;
+        clearNotices();
+
+        var newPassword = resetPasswordInput.value;
+        var confirmPassword = resetConfirmInput.value;
+        if (!newPassword || newPassword.length < 8) {
+          showError('Password must be at least 8 characters long.');
+          shakeEl(resetForm);
+          return;
+        }
+        if (newPassword !== confirmPassword) {
+          showError('Passwords do not match.');
+          shakeEl(resetForm);
+          return;
+        }
+
+        resetSubmitBtn.disabled = true;
+        resetSpinner.style.display = 'inline-block';
+        resetSubmitText.textContent = 'Updating...';
+
+        try {
+          var res = await api.resetPassword({
+            token: resetToken,
+            password: newPassword,
+            confirmPassword: confirmPassword
+          });
+          resetPasswordInput.value = '';
+          resetConfirmInput.value = '';
+          if (window.history && window.history.replaceState) {
+            window.history.replaceState({}, '', '/pages/admin/login');
+          }
+          setView('login');
+          showStatus(res.message || 'Password updated successfully. You can now sign in with your new password.');
+        } catch (error) {
+          showError(error.message || 'Could not reset password.');
+          shakeEl(resetForm);
+          if (error.status === 429 && error.data && error.data.retryAfterSeconds) {
+            startRateLimitCooldown(resetSubmitBtn, resetSubmitText, 'Reset Password', error.data.retryAfterSeconds);
+            return;
+          }
+        } finally {
+          if (!cooldownTimer) {
+            resetSubmitBtn.disabled = false;
+            resetSubmitText.textContent = 'Reset Password';
+          }
+          resetSpinner.style.display = 'none';
+        }
+      });
+
+      // 2FA Verify Submit
+      twoFaVerifyForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (twoFaVerifyBtn.disabled) return;
+        clearNotices();
+
+        var code = twoFaCodeInput.value.trim();
+        if (!useRecoveryMode && !/^\d{6}$/.test(code.replace(/\s+/g, ''))) {
+          showError('Enter a valid 6-digit code from Google Authenticator.');
+          shakeEl(twoFaVerifyForm);
+          twoFaCodeInput.focus();
+          return;
+        }
+        if (useRecoveryMode && code.replace(/[^a-z0-9]/gi, '').length < 6) {
+          showError('Enter your 8-character backup recovery code.');
+          shakeEl(twoFaVerifyForm);
+          twoFaCodeInput.focus();
+          return;
+        }
+
+        twoFaVerifyBtn.disabled = true;
+        twoFaVerifySpinner.style.display = 'inline-block';
+        twoFaVerifyText.textContent = 'Verifying...';
+
+        try {
+          var res = await api.verifyTwoFactor({
+            code: code,
+            useRecoveryCode: useRecoveryMode,
+            trustDevice: Boolean(twoFaTrustDevice.checked),
+            returnTo: pendingRedirectTo
+          });
+          if (res.success && res.authenticated) {
+            window.location.href = getSafeReturnTo(res.redirectTo || pendingRedirectTo);
+            return;
+          }
+          throw new Error(res.message || 'Verification failed');
+        } catch (error) {
+          if (error.data && error.data.challengeExpired) {
+            setView('login');
+          }
+          showError(error.message || 'Invalid verification code');
+          shakeEl(twoFaVerifyForm);
+          if (error.status === 429 && error.data && error.data.retryAfterSeconds) {
+            startRateLimitCooldown(twoFaVerifyBtn, twoFaVerifyText, 'Verify & Continue', error.data.retryAfterSeconds);
+            return;
+          }
+        } finally {
+          if (!cooldownTimer) {
+            twoFaVerifyBtn.disabled = false;
+            twoFaVerifyText.textContent = 'Verify & Continue';
+          }
+          twoFaVerifySpinner.style.display = 'none';
+        }
+      });
+
+      // Mandatory 2FA Enroll Verify Submit
+      twoFaEnrollForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (enrollSubmitBtn.disabled) return;
+        clearNotices();
+
+        var code = enrollVerifyCode.value.trim().replace(/\s+/g, '');
+        if (!/^\d{6}$/.test(code)) {
+          showError('Enter the 6-digit code shown in Google Authenticator.');
+          shakeEl(twoFaEnrollForm);
+          enrollVerifyCode.focus();
+          return;
+        }
+
+        enrollSubmitBtn.disabled = true;
+        enrollSpinner.style.display = 'inline-block';
+        enrollSubmitText.textContent = 'Activating...';
+
+        try {
+          var res = await api.verifyTwoFactorSetup({
+            code: code,
+            trustDevice: Boolean(enrollTrustDevice.checked),
+            returnTo: pendingRedirectTo
+          });
+          if (res.success && res.enabled) {
+            pendingRedirectTo = getSafeReturnTo(res.redirectTo || pendingRedirectTo);
+            generatedRecoveryCodes = Array.isArray(res.recoveryCodes) ? res.recoveryCodes : [];
+            if (generatedRecoveryCodes.length) {
+              enrollRecoveryCodesGrid.innerHTML = generatedRecoveryCodes
+                .map(function (c) { return '<span class="login-recovery-code">' + c + '</span>'; })
+                .join('');
+              enrollQrStage.classList.add('is-hidden');
+              enrollRecoveryStage.classList.remove('is-hidden');
+              showStatus('Google Authenticator 2FA is now active. Save your backup recovery codes below.');
+            } else {
+              window.location.href = pendingRedirectTo;
+            }
+            return;
+          }
+          throw new Error(res.message || 'Could not verify setup code.');
+        } catch (error) {
+          showError(error.message || 'Invalid 6-digit setup code.');
+          shakeEl(twoFaEnrollForm);
+          if (error.status === 429 && error.data && error.data.retryAfterSeconds) {
+            startRateLimitCooldown(enrollSubmitBtn, enrollSubmitText, 'Activate 2FA & Continue', error.data.retryAfterSeconds);
+            return;
+          }
+        } finally {
+          if (!cooldownTimer) {
+            enrollSubmitBtn.disabled = false;
+            enrollSubmitText.textContent = 'Activate 2FA & Continue';
+          }
+          enrollSpinner.style.display = 'none';
+        }
+      });
+
+      // Initial Page Bootstrap
+      (async function initAuthState() {
+        if (urlMode === 'reset') {
+          await initResetMode(resetToken);
+          return;
+        }
+
+        var me = await api.getMe();
+        if (me && me.authenticated) {
+          window.location.href = getSafeReturnTo(pendingRedirectTo);
+          return;
+        }
+        if (me && me.pendingChallenge) {
+          if (me.pendingChallenge.purpose === '2fa_enroll') {
+            await beginMandatoryTwoFactorSetup(me.pendingChallenge.emailMasked);
+          } else {
+            twoFaAccountBadge.textContent = 'Account: ' + (me.pendingChallenge.emailMasked || '');
+            setView('2fa_verify');
+          }
+          return;
+        }
+        if (me && me.needsBootstrap) {
+          setView('bootstrap');
+          return;
+        }
+        setView('login');
+        if (sessionReason === 'expired') {
+          showError('Your temporary admin workspace access has expired. Contact the Portfolio Owner to extend your access.');
+        } else if (sessionReason === 'revoked') {
+          showError('Your workspace access was revoked by the Portfolio Owner.');
+        } else if (sessionReason === 'inactive') {
+          showError('Your account is currently inactive. Please contact the Portfolio Owner.');
+        }
+      })();
+    })();
   </script>
 </body>
 </html>

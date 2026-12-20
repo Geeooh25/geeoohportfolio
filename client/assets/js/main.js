@@ -6,6 +6,7 @@ class PortfolioApp {
     this.experiences = [];
     this.blogs = [];
     this.testimonials = [];
+    this._testimonialsLoadedFromApi = false;
     this.settings = [];
     this._tmTimer = null;
     this.init();
@@ -29,16 +30,22 @@ class PortfolioApp {
     if (window.GeeoohBoot) {
       setTimeout(() => {
         if (!window.__geeoohBootDone && loadingScreen.parentNode) {
+          try { sessionStorage.setItem('geeooh_boot_completed_v1', '1'); } catch (_) {}
+          document.documentElement.classList.remove('geeooh-boot-pending');
+          document.documentElement.classList.add('geeooh-boot-done');
           document.body.classList.remove('boot-active');
           loadingScreen.classList.add('hidden');
+          if (loadingScreen.parentNode) loadingScreen.parentNode.removeChild(loadingScreen);
           window.__geeoohBootDone = true;
           window.dispatchEvent(new CustomEvent('boot-complete'));
         }
-      }, 34000);
+      }, 6800);
       return;
     }
 
     setTimeout(() => {
+      document.documentElement.classList.remove('geeooh-boot-pending');
+      document.documentElement.classList.add('geeooh-boot-done');
       document.body.classList.remove('boot-active');
       loadingScreen.classList.add('hidden');
     }, 500);
@@ -97,7 +104,7 @@ class PortfolioApp {
 
       navLinks.forEach(link => {
         const href = link.getAttribute('href') || '';
-        const isMatch = href === `#${current}` || href === `/index.html#${current}`;
+        const isMatch = href === `#${current}` || href === `/index.html#${current}` || href === `/#${current}`;
         link.classList.toggle('active', isMatch);
       });
       if (window.scrollY > 50) header?.classList.add('scrolled');
@@ -126,6 +133,7 @@ class PortfolioApp {
       });
       this.updateExperienceMetrics();
       this.initExperienceVisibility();
+      window.__geeoohContentLoaded = true;
       window.dispatchEvent(new CustomEvent('content-loaded'));
       if (typeof window.refreshScrollReveals === 'function') {
         window.refreshScrollReveals();
@@ -139,8 +147,9 @@ class PortfolioApp {
   // ===== PROJECTS =====
   async loadProjects() {
     try {
-      const data = await api.getPublicProjects();
-      if (data.success && Array.isArray(data.projects) && data.projects.length > 0) {
+      const data = await api.getFeaturedProjects();
+      if (data && data.success && Array.isArray(data.projects)) {
+        this._projectsLoadedFromApi = true;
         this.projects = data.projects;
         this.renderProjects(data.projects);
         this.renderProjectFilters(data.projects);
@@ -149,7 +158,7 @@ class PortfolioApp {
     } catch (error) {
       console.log('Using static projects data');
     }
-    this.projects = FALLBACK_CONTENT.projects;
+    this.projects = FALLBACK_CONTENT.projects.filter(p => p.featured === true && p.status !== 'draft');
     this.renderProjects(this.projects);
     this.renderProjectFilters(this.projects);
   }
@@ -167,10 +176,30 @@ class PortfolioApp {
   renderProjects(projects) {
     const gallery = document.getElementById('projectGallery');
     const dotsContainer = document.getElementById('galleryDots');
+    const leftArrow = document.getElementById('galleryArrowLeft');
+    const rightArrow = document.getElementById('galleryArrowRight');
     if (!gallery) return;
 
     gallery.innerHTML = '';
     if (dotsContainer) dotsContainer.innerHTML = '';
+
+    if (!Array.isArray(projects) || projects.length === 0) {
+      gallery.innerHTML = `
+        <div class="gallery-empty-state" style="width:100%;max-width:560px;margin:0 auto;padding:2.25rem 1.5rem;text-align:center;background:var(--bg-card);border:1px dashed var(--border-color);border-radius:var(--radius-xl);">
+          <p style="font-size:1rem;font-weight:600;color:var(--text-primary);margin:0 0 0.5rem;">No featured projects selected for the homepage yet</p>
+          <p style="font-size:0.88rem;color:var(--text-secondary);margin:0 0 1.1rem;">Browse the full portfolio catalog to view all published engineering case studies.</p>
+          <a href="/projects.html" class="btn btn-primary" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;">Explore All Projects →</a>
+        </div>
+      `;
+      if (dotsContainer) dotsContainer.style.display = 'none';
+      if (leftArrow) { leftArrow.disabled = true; leftArrow.style.display = 'none'; }
+      if (rightArrow) { rightArrow.disabled = true; rightArrow.style.display = 'none'; }
+      return;
+    }
+
+    if (dotsContainer) dotsContainer.style.display = projects.length > 1 ? 'flex' : 'none';
+    if (leftArrow) leftArrow.style.display = '';
+    if (rightArrow) rightArrow.style.display = '';
 
     const getFullImageUrl = (url) => {
       if (!url) return '';
@@ -193,6 +222,7 @@ class PortfolioApp {
       card.style.transitionDelay = `${Math.min(index, 4) * 0.08}s`;
       card.setAttribute('data-index', index);
       card.setAttribute('data-project-id', project.slug || project._id);
+      card.setAttribute('data-category', String(project.category || 'fullstack').toLowerCase());
 
       const safeTitle = escape(project.title);
       const safeDesc = escape(project.description || '');
@@ -225,7 +255,8 @@ class PortfolioApp {
 
       card.addEventListener('click', (e) => {
         if (e.target.closest('.gallery-card-overlay') || e.target.closest('a')) return;
-        window.location.href = '/project-detail.html?slug=' + encodeURIComponent(project.slug || project._id);
+        if (typeof window.geeoohMarkInternalNav === 'function') window.geeoohMarkInternalNav();
+        window.location.href = '/projects/' + encodeURIComponent(project.slug || project._id);
       });
 
       gallery.appendChild(card);
@@ -239,9 +270,20 @@ class PortfolioApp {
     });
 
     this.initGallery();
+    this.syncGalleryNavState();
     if (typeof window.refreshScrollReveals === 'function') {
       window.refreshScrollReveals();
     }
+  }
+
+  syncGalleryNavState() {
+    const gallery = document.getElementById('projectGallery');
+    const leftArrow = document.getElementById('galleryArrowLeft');
+    const rightArrow = document.getElementById('galleryArrowRight');
+    if (!gallery) return;
+    const maxScroll = Math.max(0, gallery.scrollWidth - gallery.offsetWidth);
+    if (leftArrow) leftArrow.disabled = gallery.scrollLeft <= 10;
+    if (rightArrow) rightArrow.disabled = maxScroll <= 10 || gallery.scrollLeft >= maxScroll - 10;
   }
 
   initGallery() {
@@ -249,12 +291,17 @@ class PortfolioApp {
     const leftArrow = document.getElementById('galleryArrowLeft');
     const rightArrow = document.getElementById('galleryArrowRight');
     if (!gallery) return;
+    if (gallery.dataset.galleryBound === '1') {
+      setTimeout(() => this.syncGalleryNavState(), 60);
+      return;
+    }
+    gallery.dataset.galleryBound = '1';
 
-    if (leftArrow) leftArrow.addEventListener('click', () => gallery.scrollBy({ left: -400, behavior: 'smooth' }));
-    if (rightArrow) rightArrow.addEventListener('click', () => gallery.scrollBy({ left: 400, behavior: 'smooth' }));
+    if (leftArrow) leftArrow.addEventListener('click', () => gallery.scrollBy({ left: -380, behavior: 'smooth' }));
+    if (rightArrow) rightArrow.addEventListener('click', () => gallery.scrollBy({ left: 380, behavior: 'smooth' }));
 
     gallery.addEventListener('scroll', () => {
-      const cards = gallery.querySelectorAll('.gallery-card');
+      const cards = Array.from(gallery.querySelectorAll('.gallery-card')).filter(c => c.style.display !== 'none');
       const dots = document.querySelectorAll('.gallery-dot');
       const galleryCenter = gallery.scrollLeft + gallery.offsetWidth / 2;
       let activeIndex = 0;
@@ -264,8 +311,7 @@ class PortfolioApp {
         if (galleryCenter >= cardLeft && galleryCenter <= cardRight) activeIndex = index;
       });
       dots.forEach((dot, i) => dot.classList.toggle('active', i === activeIndex));
-      if (leftArrow) leftArrow.disabled = gallery.scrollLeft <= 10;
-      if (rightArrow) rightArrow.disabled = gallery.scrollLeft >= gallery.scrollWidth - gallery.offsetWidth - 10;
+      this.syncGalleryNavState();
     }, { passive: true });
 
     let isDown = false, startX, scrollLeftVal;
@@ -283,7 +329,8 @@ class PortfolioApp {
       gallery.scrollLeft = scrollLeftVal - (x - startX) * 2;
     });
 
-    setTimeout(() => { if (leftArrow) leftArrow.disabled = true; }, 100);
+    window.addEventListener('resize', () => this.syncGalleryNavState(), { passive: true });
+    setTimeout(() => this.syncGalleryNavState(), 100);
   }
 
   scrollToCard(index) {
@@ -302,14 +349,19 @@ class PortfolioApp {
   renderProjectFilters(projects) {
     const filterContainer = document.getElementById('projectFilters');
     if (!filterContainer) return;
-    const categories = ['all', ...new Set(projects.map(p => p.category).filter(Boolean))];
     filterContainer.innerHTML = '';
+    if (!Array.isArray(projects) || projects.length === 0) {
+      filterContainer.style.display = 'none';
+      return;
+    }
+    filterContainer.style.display = '';
+    const categories = ['all', ...new Set(projects.map(p => String(p.category || '').toLowerCase()).filter(Boolean))];
     categories.forEach(category => {
-      const count = category === 'all' ? projects.length : projects.filter(p => p.category === category).length;
+      const count = category === 'all' ? projects.length : projects.filter(p => String(p.category || '').toLowerCase() === category).length;
       const btn = document.createElement('button');
       btn.className = `filter-btn ${category === 'all' ? 'active' : ''}`;
       btn.setAttribute('data-filter', category);
-      btn.innerHTML = `${category.charAt(0).toUpperCase() + category.slice(1)} <span class="filter-count">${count}</span>`;
+      btn.innerHTML = `${this.escapeHtml(category.charAt(0).toUpperCase() + category.slice(1))} <span class="filter-count">${count}</span>`;
       btn.addEventListener('click', () => this.filterProjects(category, btn));
       filterContainer.appendChild(btn);
     });
@@ -318,48 +370,122 @@ class PortfolioApp {
   filterProjects(category, clickedBtn) {
     document.querySelectorAll('.filter-btn').forEach(btn => btn.classList.remove('active'));
     clickedBtn.classList.add('active');
+    const target = String(category || 'all').toLowerCase();
     document.querySelectorAll('.gallery-card').forEach(card => {
-      const cat = card.querySelector('.gallery-card-category')?.textContent;
-      card.style.display = (category === 'all' || cat === category) ? '' : 'none';
+      const cat = String(card.getAttribute('data-category') || card.querySelector('.gallery-card-category')?.textContent || '').toLowerCase();
+      card.style.display = (target === 'all' || cat === target) ? '' : 'none';
     });
+    const gallery = document.getElementById('projectGallery');
+    if (gallery) gallery.scrollTo({ left: 0, behavior: 'smooth' });
+    setTimeout(() => this.syncGalleryNavState(), 120);
   }
 
   // ===== TESTIMONIALS =====
+  setTestimonialsSectionVisible(isVisible) {
+    const visible = Boolean(isVisible);
+    const sectionEl = document.getElementById('testimonials');
+    const heroContainer = document.getElementById('tmHero');
+    const sliderContainer = document.getElementById('tmFloating');
+    if (!visible) {
+      if (this._tmActions && typeof this._tmActions.stopAutoplay === 'function') {
+        this._tmActions.stopAutoplay();
+      }
+      if (this._tmTimer) {
+        clearInterval(this._tmTimer);
+        this._tmTimer = null;
+      }
+      if (heroContainer) heroContainer.innerHTML = '';
+      if (sliderContainer) sliderContainer.innerHTML = '';
+    }
+    if (sectionEl) {
+      sectionEl.hidden = !visible;
+      sectionEl.style.display = visible ? '' : 'none';
+      if (visible) sectionEl.removeAttribute('aria-hidden');
+      else sectionEl.setAttribute('aria-hidden', 'true');
+    }
+    document.querySelectorAll('a[href="#testimonials"]').forEach((link) => {
+      const targetEl = link.closest('li') || link;
+      targetEl.hidden = !visible;
+      targetEl.style.display = visible ? '' : 'none';
+    });
+    window.__geeoohHasTestimonials = visible;
+  }
+
   async loadTestimonials() {
     try {
-      const data = await api.fetchAPI('/public/testimonials');
-      if (data.success && Array.isArray(data.testimonials) && data.testimonials.length > 0) {
+      const data = await api.getTestimonials();
+      if (data && data.success && Array.isArray(data.testimonials)) {
+        this._testimonialsLoadedFromApi = true;
         this.testimonials = data.testimonials;
-        this.buildTestimonials(data.testimonials);
+        if (data.testimonials.length > 0) {
+          this.setTestimonialsSectionVisible(true);
+          this.buildTestimonials(data.testimonials);
+        } else {
+          this.setTestimonialsSectionVisible(false);
+        }
         return;
       }
     } catch (error) { console.log('Using static testimonials data'); }
     this.testimonials = FALLBACK_CONTENT.testimonials;
+    this.setTestimonialsSectionVisible(this.testimonials.length > 0);
     this.buildTestimonials(this.testimonials);
   }
 
   buildTestimonials(testimonials) {
-    if (!testimonials || testimonials.length === 0) return;
+    if (!testimonials || testimonials.length === 0) {
+      this.setTestimonialsSectionVisible(false);
+      return;
+    }
 
+    this.setTestimonialsSectionVisible(true);
     let currentSlide = 0;
+    const sectionEl = document.getElementById('testimonials');
     const heroContainer = document.getElementById('tmHero');
     const sliderContainer = document.getElementById('tmFloating');
     if (!heroContainer) return;
 
     const escape = this.escapeHtml.bind(this);
+    const total = testimonials.length;
+    const self = this;
+
+    const syncActiveIndicator = () => {
+      const dots = document.querySelectorAll('.tm-slider-dot');
+      let activeDot = null;
+      dots.forEach((dot, i) => {
+        const isActive = i === currentSlide;
+        dot.classList.toggle('active', isActive);
+        dot.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        if (isActive) activeDot = dot;
+      });
+
+      const viewport = document.getElementById('tmDotsViewport');
+      if (viewport && activeDot && viewport.scrollWidth > viewport.clientWidth + 2) {
+        const targetLeft = activeDot.offsetLeft - (viewport.clientWidth / 2) + (activeDot.offsetWidth / 2);
+        viewport.scrollTo({ left: Math.max(0, targetLeft), behavior: 'smooth' });
+      }
+
+      const counter = document.getElementById('tmCounter');
+      if (counter) counter.textContent = `${currentSlide + 1} / ${total}`;
+    };
+
     function renderSlide() {
       const t = testimonials[currentSlide];
       const companyName = escape(t.company || '');
       const roleName = escape(t.role || '');
       const fullTitle = [roleName, companyName].filter(Boolean).join(', ');
       const quoteSafe = escape(t.quote || '').replace(/(\d+%)/g, '<em>$1</em>');
+      const ratingNum = Math.min(5, Math.max(1, Math.round(Number(t.rating || 5))));
+      const starsHtml = Array.from({ length: 5 }, (_, i) =>
+        `<span class="tm-star ${i < ratingNum ? 'filled' : ''}" aria-hidden="true">★</span>`
+      ).join('');
 
       heroContainer.innerHTML = `
         <div class="tm-hero-card">
-          <div class="tm-hero-quote-mark">"</div>
+          <div class="tm-hero-quote-mark" aria-hidden="true">"</div>
+          <div class="tm-hero-stars" aria-label="Rated ${ratingNum} out of 5 stars">${starsHtml}</div>
           <p class="tm-hero-quote">${quoteSafe}</p>
           <div class="tm-hero-author">
-            <div class="tm-hero-avatar">${escape((t.name || '?').charAt(0).toUpperCase())}</div>
+            <div class="tm-hero-avatar" aria-hidden="true">${escape((t.name || '?').charAt(0).toUpperCase())}</div>
             <div class="tm-hero-name">${escape(t.name || 'Anonymous')}</div>
             <div class="tm-hero-role">${fullTitle || 'Client'}</div>
           </div>
@@ -376,51 +502,112 @@ class PortfolioApp {
         </div>
       `;
 
-      document.querySelectorAll('.tm-slider-dot').forEach((dot, i) => {
-        dot.classList.toggle('active', i === currentSlide);
-      });
-
-      const counter = document.getElementById('tmCounter');
-      if (counter) counter.textContent = `${currentSlide + 1} / ${testimonials.length}`;
+      syncActiveIndicator();
     }
 
     if (sliderContainer) {
       sliderContainer.innerHTML = `
-        <button class="tm-slider-arrow tm-prev" id="tmPrev" aria-label="Previous testimonial">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
-        </button>
-        <div class="tm-slider-dots" id="tmDots">
-          ${testimonials.map((_, i) => `<span class="tm-slider-dot ${i === 0 ? 'active' : ''}" data-index="${i}"></span>`).join('')}
+        <div class="tm-controls" role="region" aria-label="Client stories navigation">
+          <div class="tm-controls-bar">
+            <button type="button" class="tm-slider-arrow tm-prev" id="tmPrev" aria-label="Previous client story">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+            </button>
+            <div class="tm-slider-dots-viewport" id="tmDotsViewport">
+              <div class="tm-slider-dots" id="tmDots" role="tablist" aria-label="Select client story">
+                ${testimonials.map((_, i) => `<button type="button" class="tm-slider-dot ${i === 0 ? 'active' : ''}" data-index="${i}" role="tab" aria-selected="${i === 0 ? 'true' : 'false'}" aria-label="View story ${i + 1} of ${total}"></button>`).join('')}
+              </div>
+            </div>
+            <button type="button" class="tm-slider-arrow tm-next" id="tmNext" aria-label="Next client story">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+            </button>
+          </div>
+          <div class="tm-counter" id="tmCounter" aria-live="polite">1 / ${total}</div>
         </div>
-        <button class="tm-slider-arrow tm-next" id="tmNext" aria-label="Next testimonial">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18l6-6-6-6"/></svg>
-        </button>
-        <div class="tm-counter" id="tmCounter">1 / ${testimonials.length}</div>
       `;
     }
 
-    function goToSlide(index) {
-      currentSlide = index;
-      if (currentSlide < 0) currentSlide = testimonials.length - 1;
-      if (currentSlide >= testimonials.length) currentSlide = 0;
+    const startAutoplay = () => {
+      if (self._tmTimer) clearInterval(self._tmTimer);
+      if (total <= 1) return;
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      self._tmTimer = setInterval(() => goToSlide(currentSlide + 1, false), 5000);
+    };
+
+    const stopAutoplay = () => {
+      if (self._tmTimer) {
+        clearInterval(self._tmTimer);
+        self._tmTimer = null;
+      }
+    };
+
+    function goToSlide(index, resetTimer) {
+      currentSlide = ((index % total) + total) % total;
       renderSlide();
+      if (resetTimer !== false) startAutoplay();
     }
 
-    function nextSlide() { goToSlide(currentSlide + 1); }
-    function prevSlide() { goToSlide(currentSlide - 1); }
+    function nextSlide() { goToSlide(currentSlide + 1, true); }
+    function prevSlide() { goToSlide(currentSlide - 1, true); }
 
-    setTimeout(() => {
-      document.getElementById('tmNext')?.addEventListener('click', nextSlide);
-      document.getElementById('tmPrev')?.addEventListener('click', prevSlide);
-      document.querySelectorAll('.tm-slider-dot').forEach(dot => {
-        dot.addEventListener('click', () => goToSlide(parseInt(dot.getAttribute('data-index'))));
+    document.getElementById('tmNext')?.addEventListener('click', nextSlide);
+    document.getElementById('tmPrev')?.addEventListener('click', prevSlide);
+    document.querySelectorAll('.tm-slider-dot').forEach(dot => {
+      dot.addEventListener('click', () => {
+        const idx = parseInt(dot.getAttribute('data-index') || '0', 10);
+        if (!Number.isNaN(idx)) goToSlide(idx, true);
       });
-    }, 100);
+    });
+
+    self._tmActions = {
+      prevSlide,
+      nextSlide,
+      startAutoplay,
+      stopAutoplay,
+      syncActiveIndicator
+    };
+
+    if (heroContainer.dataset.swipeBound !== '1') {
+      heroContainer.dataset.swipeBound = '1';
+      let touchStartX = 0;
+      let touchStartY = 0;
+      heroContainer.addEventListener('touchstart', (e) => {
+        const touch = e.changedTouches && e.changedTouches[0];
+        if (!touch) return;
+        touchStartX = touch.clientX;
+        touchStartY = touch.clientY;
+      }, { passive: true });
+      heroContainer.addEventListener('touchend', (e) => {
+        const touch = e.changedTouches && e.changedTouches[0];
+        if (!touch || !self._tmActions) return;
+        const dx = touch.clientX - touchStartX;
+        const dy = touch.clientY - touchStartY;
+        if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) {
+          if (dx < 0) self._tmActions.nextSlide();
+          else self._tmActions.prevSlide();
+        }
+      }, { passive: true });
+    }
+
+    if (sectionEl && sectionEl.dataset.tmNavBound !== '1') {
+      sectionEl.dataset.tmNavBound = '1';
+      sectionEl.addEventListener('mouseenter', () => self._tmActions && self._tmActions.stopAutoplay());
+      sectionEl.addEventListener('mouseleave', () => self._tmActions && self._tmActions.startAutoplay());
+      sectionEl.addEventListener('focusin', () => self._tmActions && self._tmActions.stopAutoplay());
+      sectionEl.addEventListener('focusout', (e) => {
+        if (!sectionEl.contains(e.relatedTarget) && self._tmActions) self._tmActions.startAutoplay();
+      });
+      sectionEl.addEventListener('keydown', (e) => {
+        if (!self._tmActions) return;
+        if (e.key === 'ArrowLeft') { e.preventDefault(); self._tmActions.prevSlide(); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); self._tmActions.nextSlide(); }
+      });
+      window.addEventListener('resize', () => {
+        if (self._tmActions) self._tmActions.syncActiveIndicator();
+      }, { passive: true });
+    }
 
     renderSlide();
-
-    if (this._tmTimer) clearInterval(this._tmTimer);
-    this._tmTimer = setInterval(nextSlide, 5000);
+    startAutoplay();
   }
 
   // ===== SKILLS =====
@@ -456,8 +643,25 @@ class PortfolioApp {
       else if (skill.level >= 50) sizeClass = 'intermediate';
       else sizeClass = 'beginner';
 
+      const safeIcon = String(skill.icon || 'code')
+        .replace(/<[^>]*>/g, ' ')
+        .trim()
+        .toLowerCase()
+        .replace(/[\s-]+/g, '_')
+        .replace(/[^a-z0-9_]/g, '')
+        .slice(0, 48) || 'code';
+
       bubble.className = `skill-bubble ${skill.category || 'frontend'} ${sizeClass}`;
-      bubble.textContent = skill.name;
+      const iconSpan = document.createElement('span');
+      iconSpan.className = 'material-symbols-outlined skill-bubble-icon';
+      iconSpan.setAttribute('aria-hidden', 'true');
+      iconSpan.textContent = safeIcon;
+      const labelSpan = document.createElement('span');
+      labelSpan.className = 'skill-bubble-label';
+      labelSpan.textContent = skill.name;
+      bubble.appendChild(iconSpan);
+      bubble.appendChild(labelSpan);
+
       bubble.setAttribute('data-category', skill.category || 'frontend');
       bubble.setAttribute('data-level', skill.level || 80);
       bubble.setAttribute('data-name', skill.name);
@@ -689,25 +893,47 @@ class PortfolioApp {
   // ===== BLOG PREVIEW =====
   async loadBlogs() {
     try {
-      const data = await api.getPublicBlogs(1, 3);
-      if (data.success && Array.isArray(data.blogs) && data.blogs.length > 0) {
-        this.blogs = data.blogs;
-        this.renderHomeBlogs(data.blogs);
+      const data = typeof api.getFeaturedBlogs === 'function'
+        ? await api.getFeaturedBlogs(3)
+        : await api.getPublicBlogs(1, 3, { featured: true });
+      if (data && data.success && Array.isArray(data.blogs)) {
+        this._blogsLoadedFromApi = true;
+        const featuredBlogs = data.blogs.filter((b) => b && b.featured === true && b.status !== 'draft');
+        this.blogs = featuredBlogs;
+        this.renderHomeBlogs(featuredBlogs);
         return;
       }
     } catch (error) {
-      console.log('Using static blog data');
+      console.log('Using static featured blog data');
     }
-    this.blogs = FALLBACK_CONTENT.blogs;
+    this.blogs = FALLBACK_CONTENT.blogs.filter((b) => b && b.featured === true && b.status !== 'draft');
     this.renderHomeBlogs(this.blogs);
   }
 
   renderHomeBlogs(blogs) {
     const grid = document.getElementById('homeBlogGrid');
-    if (!grid || !Array.isArray(blogs)) return;
+    if (!grid) return;
+
+    const featuredList = Array.isArray(blogs)
+      ? blogs.filter((b) => b && b.featured === true && b.status !== 'draft').slice(0, 3)
+      : [];
+
+    if (featuredList.length === 0) {
+      grid.innerHTML = `
+        <div class="blog-empty-state" style="grid-column:1 / -1;width:100%;max-width:560px;margin:0 auto;padding:2.25rem 1.5rem;text-align:center;background:var(--bg-card);border:1px dashed var(--border-color);border-radius:var(--radius-xl);">
+          <p style="font-size:1rem;font-weight:600;color:var(--text-primary);margin:0 0 0.5rem;">No featured articles selected for the homepage yet</p>
+          <p style="font-size:0.88rem;color:var(--text-secondary);margin:0 0 1.1rem;">Browse the full journal to read all published engineering notes and articles.</p>
+          <a href="/blog.html" class="btn btn-primary" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;">Browse All Articles →</a>
+        </div>
+      `;
+      if (typeof window.refreshScrollReveals === 'function') {
+        window.refreshScrollReveals();
+      }
+      return;
+    }
 
     const escape = this.escapeHtml.bind(this);
-    grid.innerHTML = blogs.slice(0, 3).map((post, idx) => {
+    grid.innerHTML = featuredList.map((post, idx) => {
       const slug = post.slug || post._id || '';
       const fallbackSvg = `/og-image/blog/${encodeURIComponent(slug)}.svg`;
       const cover = post.coverImage || fallbackSvg;
@@ -717,14 +943,14 @@ class PortfolioApp {
       const readTime = Number(post.readTime) || 3;
 
       return `
-        <a href="/blog-detail.html?slug=${encodeURIComponent(slug)}" class="blog-card reveal" style="transition-delay:${Math.min(idx, 3) * 0.08}s">
+        <a href="/blog/${encodeURIComponent(slug)}" class="blog-card reveal" style="transition-delay:${Math.min(idx, 3) * 0.08}s">
           <div class="blog-card-image">
-            <img src="${escape(cover)}" alt="${escape(post.title || 'Article')}" loading="lazy" onerror="this.src='${escape(fallbackSvg)}'" />
+            <img src="${escape(cover)}" alt="${escape(post.coverImageAlt || post.title || 'Article')}" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='${escape(fallbackSvg)}'" />
             <span class="blog-card-category">${escape(post.category || 'engineering')}</span>
           </div>
           <div class="blog-card-body">
             <h3 class="blog-card-title">${escape(post.title || '')}</h3>
-            <p class="blog-card-excerpt">${escape(post.excerpt || '')}</p>
+            <p class="blog-card-excerpt">${escape(post.excerpt || post.subtitle || '')}</p>
             <div class="blog-card-meta">
               <span>${escape(dateStr)}</span>
               <span>${readTime} min read · ♥ ${Number(post.likes) || 0}</span>
@@ -738,9 +964,19 @@ class PortfolioApp {
       window.refreshScrollReveals();
     }
   }
+  extractGithubUsername(url) {
+    const raw = String(url || '').trim();
+    if (!raw) return 'geeooh25';
+    const m = raw.match(/github\.com\/([a-zA-Z0-9-]+)/i);
+    if (m && m[1]) return m[1];
+    if (/^[a-zA-Z0-9-]+$/.test(raw)) return raw;
+    return 'geeooh25';
+  }
+
   // ===== GITHUB STATS =====
-  async loadGitHubStats() {
-    const GITHUB_USERNAME = 'geeooh25';
+  async loadGitHubStats(usernameOverride) {
+    const GITHUB_USERNAME = usernameOverride || this.extractGithubUsername(this.settings?.socialLinks?.github);
+    this._loadedGithubUser = GITHUB_USERNAME;
     const GITHUB_API_BASE = 'https://api.github.com';
     const REQUEST_TIMEOUT_MS = 8000;
     const githubStatsEl = document.getElementById('githubStats');
@@ -958,14 +1194,33 @@ class PortfolioApp {
       if (heroPhoto && h.profileImage) heroPhoto.src = h.profileImage;
     }
 
+    if (settings.socialLinks?.github) {
+      const ghUser = this.extractGithubUsername(settings.socialLinks.github);
+      if (ghUser && this._loadedGithubUser && ghUser !== this._loadedGithubUser) {
+        this.loadGitHubStats(ghUser);
+      }
+    }
+
     if (settings.aboutSection) {
       const ab = settings.aboutSection;
       const aboutTitle = document.querySelector('.about-section-title');
+      const aboutSub = document.getElementById('aboutSubheading');
+      const aboutBio = document.getElementById('aboutBio');
       const aboutSig = document.getElementById('aboutSignatureLine');
       const aboutCaption = document.getElementById('aboutImageReveal');
       const headingVal = ab.heading || ab.headline;
       const captionVal = ab.workspaceCaption || ab.caption;
       if (aboutTitle && headingVal) aboutTitle.textContent = headingVal;
+      if (aboutSub) {
+        const subVal = String(ab.subheading || '').trim();
+        aboutSub.textContent = subVal;
+        aboutSub.hidden = !subVal;
+      }
+      if (aboutBio) {
+        const bioVal = String(ab.bio || '').trim();
+        aboutBio.textContent = bioVal;
+        aboutBio.hidden = !bioVal;
+      }
       if (aboutSig && ab.signatureLine) aboutSig.textContent = ab.signatureLine;
       if (aboutCaption) {
         if (captionVal) {
@@ -1346,8 +1601,8 @@ class PortfolioApp {
   }
 
   useFallbackContent() {
-    if (!this.projects.length) {
-      this.projects = FALLBACK_CONTENT.projects;
+    if (!this._projectsLoadedFromApi && !this.projects.length) {
+      this.projects = FALLBACK_CONTENT.projects.filter(p => p.featured === true && p.status !== 'draft');
       this.renderProjects(this.projects);
       this.renderProjectFilters(this.projects);
     }
@@ -1359,17 +1614,22 @@ class PortfolioApp {
       this.experiences = FALLBACK_CONTENT.experiences;
       this.buildLuxuryExperience(this.experiences);
     }
-    if (!this.blogs.length) {
-      this.blogs = FALLBACK_CONTENT.blogs;
+    if (!this._blogsLoadedFromApi && !this.blogs.length) {
+      this.blogs = FALLBACK_CONTENT.blogs.filter((b) => b && b.featured === true && b.status !== 'draft');
       this.renderHomeBlogs(this.blogs);
     }
-    if (!this.testimonials.length) {
+    if (!this._testimonialsLoadedFromApi && !this.testimonials.length) {
       this.testimonials = FALLBACK_CONTENT.testimonials;
+      this.setTestimonialsSectionVisible(this.testimonials.length > 0);
       this.buildTestimonials(this.testimonials);
+    } else if (this._testimonialsLoadedFromApi && !this.testimonials.length) {
+      this.setTestimonialsSectionVisible(false);
     }
     if (typeof window.refreshScrollReveals === 'function') {
       window.refreshScrollReveals();
     }
+    window.__geeoohContentLoaded = true;
+    window.dispatchEvent(new CustomEvent('content-loaded'));
   }
 }
 
@@ -1380,6 +1640,7 @@ const FALLBACK_CONTENT = {
       title: 'Institutional Crypto & Stock Analytics Engine',
       slug: 'fintech-analytics-engine',
       category: 'fullstack',
+      featured: true,
       description: 'Ultra-low-latency financial dashboard with streaming order book, real-time depth charts, and automated portfolio rebalancing.',
       technologies: ['React 19', 'TypeScript', 'Node.js', 'Socket.IO', 'Tailwind CSS'],
       images: [],
@@ -1391,6 +1652,7 @@ const FALLBACK_CONTENT = {
       title: 'Collaborative Real-time Canvas & Whiteboard',
       slug: 'collab-canvas-whiteboard',
       category: 'frontend',
+      featured: true,
       description: 'Multi-user infinite vector workspace with CRDT-based shape syncing, peer cursor tracking, and instant export.',
       technologies: ['TypeScript', 'Konva', 'WebSockets', 'Tailwind CSS'],
       images: [],
@@ -1402,6 +1664,7 @@ const FALLBACK_CONTENT = {
       title: 'AI Code Intelligence & Telemetry Platform',
       slug: 'ai-telemetry-platform',
       category: 'backend',
+      featured: false,
       description: 'Distributed event processing system analyzing AST telemetry, crash logs, and developer productivity metrics.',
       technologies: ['Node.js', 'Express', 'PostgreSQL', 'Docker'],
       images: [],
@@ -1419,6 +1682,8 @@ const FALLBACK_CONTENT = {
       coverImage: '/og-image/blog/privacy-first-ai-human-handover.svg',
       readTime: 3,
       likes: 4,
+      featured: true,
+      status: 'published',
       publishedAt: '2026-11-25T09:09:29.910Z'
     },
     {
@@ -1430,6 +1695,8 @@ const FALLBACK_CONTENT = {
       coverImage: '/og-image/blog/why-200ms-details-shape-software.svg',
       readTime: 2,
       likes: 2,
+      featured: false,
+      status: 'published',
       publishedAt: '2026-11-25T09:09:29.910Z'
     }
   ],

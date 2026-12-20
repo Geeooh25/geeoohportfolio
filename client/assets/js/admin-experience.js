@@ -5,6 +5,7 @@
   let allExperiences = [];
   let activeType = 'all';
   let currentRole = 'admin';
+  let modalDirty = false;
 
   async function loadExperiences() {
     try {
@@ -33,8 +34,10 @@
         const range = `${exp.startDate || '—'} – ${exp.current ? 'Present' : exp.endDate || '—'}`;
         const highlights = Array.isArray(exp.achievements) ? exp.achievements : [];
         const skills = Array.isArray(exp.skills) ? exp.skills : [];
+        const isVisible = exp.visible !== false;
+        const fullIdx = allExperiences.findIndex((x) => x._id === exp._id);
         return `
-        <div class="timeline-item-admin" data-id="${esc(exp._id)}">
+        <div class="timeline-item-admin ${isVisible ? '' : 'is-hidden-item'}" data-id="${esc(exp._id)}">
           <div class="timeline-dot-admin" title="${esc(exp.type || 'work')}">
             <span class="material-symbols-outlined">${iconFor(exp.type)}</span>
           </div>
@@ -47,7 +50,7 @@
               <div class="exp-meta-row">
                 <span class="timeline-type-badge ${esc(exp.type || 'work')}">${esc(exp.type || 'work')}</span>
                 <span class="timeline-date">${esc(range)}</span>
-                ${exp.visible === false ? '<span class="admin-badge-warn">Hidden</span>' : '<span class="admin-badge-ok">Public</span>'}
+                <span class="${isVisible ? 'admin-badge-ok' : 'admin-badge-warn'}">${isVisible ? 'Public' : 'Hidden'}</span>
               </div>
             </div>
             ${exp.description ? `<p class="timeline-desc">${esc(exp.description)}</p>` : ''}
@@ -66,7 +69,10 @@
             <div class="timeline-actions">
               ${
                 currentRole !== 'viewer'
-                  ? `<button type="button" class="js-edit-exp" data-id="${esc(exp._id)}" title="Edit milestone"><span class="material-symbols-outlined">edit</span></button>`
+                  ? `<button type="button" class="js-move-exp" data-id="${esc(exp._id)}" data-dir="-1" title="Move earlier" ${fullIdx <= 0 ? 'disabled' : ''}><span class="material-symbols-outlined">arrow_upward</span></button>
+                     <button type="button" class="js-move-exp" data-id="${esc(exp._id)}" data-dir="1" title="Move later" ${fullIdx >= allExperiences.length - 1 ? 'disabled' : ''}><span class="material-symbols-outlined">arrow_downward</span></button>
+                     <button type="button" class="js-toggle-exp-vis" data-id="${esc(exp._id)}" title="${isVisible ? 'Hide from public' : 'Show on portfolio'}"><span class="material-symbols-outlined">${isVisible ? 'visibility_off' : 'visibility'}</span></button>
+                     <button type="button" class="js-edit-exp" data-id="${esc(exp._id)}" title="Edit milestone"><span class="material-symbols-outlined">edit</span></button>`
                   : ''
               }
               ${
@@ -85,6 +91,53 @@
       btn.addEventListener('click', () => {
         const exp = allExperiences.find((x) => x._id === btn.getAttribute('data-id'));
         if (exp) openModal(exp);
+      });
+    });
+
+    wrap.querySelectorAll('.js-toggle-exp-vis').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const exp = allExperiences.find((x) => x._id === btn.getAttribute('data-id'));
+        if (!exp) return;
+        const nextVisible = exp.visible === false;
+        window.Admin.setButtonBusy(btn, true);
+        try {
+          const res = await window.api.updateExperience(exp._id, { visible: nextVisible });
+          if (res?.success) {
+            window.Admin.showToast(nextVisible ? `"${exp.title}" is now public` : `"${exp.title}" hidden`, 'success');
+            await loadExperiences();
+          } else {
+            window.Admin.showToast(res?.message || 'Visibility update failed', 'error');
+          }
+        } catch (err) {
+          window.Admin.showToast(err.message || 'Visibility update failed', 'error');
+        } finally {
+          window.Admin.setButtonBusy(btn, false);
+        }
+      });
+    });
+
+    wrap.querySelectorAll('.js-move-exp').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-id');
+        const dir = Number(btn.getAttribute('data-dir') || 0);
+        const idx = allExperiences.findIndex((x) => x._id === id);
+        const swapIdx = idx + dir;
+        if (idx < 0 || swapIdx < 0 || swapIdx >= allExperiences.length) return;
+        const reordered = allExperiences.slice();
+        [reordered[idx], reordered[swapIdx]] = [reordered[swapIdx], reordered[idx]];
+        window.Admin.setButtonBusy(btn, true);
+        try {
+          const res = await window.api.reorderExperiences(reordered.map((x) => x._id));
+          if (res?.success && Array.isArray(res.experiences)) {
+            allExperiences = res.experiences;
+            renderTimeline();
+            window.Admin.showToast('Timeline order updated', 'success');
+          }
+        } catch (err) {
+          window.Admin.showToast(err.message || 'Reorder failed', 'error');
+        } finally {
+          window.Admin.setButtonBusy(btn, false);
+        }
       });
     });
 
@@ -121,7 +174,7 @@
     const isCurrent = document.getElementById('expCurrent')?.checked;
     const endEl = document.getElementById('expEnd');
     if (endEl) {
-      endEl.disabled = Boolean(isCurrent);
+      endEl.disabled = currentRole === 'viewer' || Boolean(isCurrent);
       if (isCurrent) endEl.value = '';
     }
   }
@@ -134,17 +187,40 @@
     document.getElementById('expOrg').value = exp?.organization || '';
     document.getElementById('expLocation').value = exp?.location || '';
     document.getElementById('expStart').value = exp?.startDate || '';
-    document.getElementById('expEnd').value = exp?.endDate || '';
+    document.getElementById('expEnd').value = exp?.current ? '' : (exp?.endDate || '');
     document.getElementById('expCurrent').checked = Boolean(exp?.current);
     document.getElementById('expVisible').checked = exp ? exp.visible !== false : true;
     document.getElementById('expDesc').value = exp?.description || '';
     document.getElementById('expAchievements').value = Array.isArray(exp?.achievements) ? exp.achievements.join('\n') : '';
     document.getElementById('expSkills').value = Array.isArray(exp?.skills) ? exp.skills.join(', ') : '';
     document.getElementById('expOrder').value = exp?.order ?? 0;
+    const colorEl = document.getElementById('expColor');
+    if (colorEl) colorEl.value = exp?.color || '';
     document.getElementById('expModalTitle').textContent = exp ? `Edit: ${exp.title}` : 'Add Experience';
     document.getElementById('deleteExpBtn')?.classList.toggle('is-hidden', !(exp && currentRole === 'admin'));
+
+    const isViewer = currentRole === 'viewer';
+    document.querySelectorAll('#expForm input, #expForm select, #expForm textarea').forEach((el) => {
+      el.disabled = isViewer;
+    });
+
     syncCurrentToggle();
+    modalDirty = false;
     document.getElementById('expModal')?.classList.add('open');
+  }
+
+  async function requestCloseModal() {
+    if (modalDirty && currentRole !== 'viewer') {
+      const ok = await window.Admin.confirm({
+        title: 'Discard Unsaved Changes?',
+        message: 'You have unsaved edits in this experience entry. Leave without saving?',
+        confirmLabel: 'Discard Changes',
+        dangerous: true
+      });
+      if (!ok) return;
+    }
+    modalDirty = false;
+    document.getElementById('expModal')?.classList.remove('open');
   }
 
   async function init() {
@@ -161,19 +237,35 @@
       renderTimeline();
     });
 
+    ['expType', 'expTitle', 'expOrg', 'expLocation', 'expStart', 'expEnd', 'expCurrent', 'expVisible', 'expDesc', 'expAchievements', 'expSkills', 'expOrder', 'expColor'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.addEventListener(el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input', () => {
+        modalDirty = true;
+      });
+    });
+
     document.getElementById('expCurrent')?.addEventListener('change', syncCurrentToggle);
     document.getElementById('newExpBtn')?.addEventListener('click', () => openModal(null));
-    document.getElementById('closeExpModal')?.addEventListener('click', () => document.getElementById('expModal')?.classList.remove('open'));
-    document.getElementById('cancelExpModal')?.addEventListener('click', () => document.getElementById('expModal')?.classList.remove('open'));
+    document.getElementById('closeExpModal')?.addEventListener('click', requestCloseModal);
+    document.getElementById('cancelExpModal')?.addEventListener('click', requestCloseModal);
+    window.Admin?.bindDirtyModal?.(document.getElementById('expModal'), requestCloseModal);
 
     document.getElementById('expForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (currentRole === 'viewer') return;
       const id = document.getElementById('expId').value.trim();
+      const title = document.getElementById('expTitle').value.trim();
+      const organization = document.getElementById('expOrg').value.trim();
+      if (!title || !organization) {
+        window.Admin.showToast('Title and organization are required.', 'error');
+        return;
+      }
       const isCurrent = document.getElementById('expCurrent').checked;
       const payload = {
         type: document.getElementById('expType').value,
-        title: document.getElementById('expTitle').value.trim(),
-        organization: document.getElementById('expOrg').value.trim(),
+        title,
+        organization,
         location: document.getElementById('expLocation').value.trim(),
         startDate: document.getElementById('expStart').value.trim(),
         endDate: isCurrent ? '' : document.getElementById('expEnd').value.trim(),
@@ -190,6 +282,7 @@
           .value.split(',')
           .map((s) => s.trim())
           .filter(Boolean),
+        color: document.getElementById('expColor')?.value.trim() || '',
         order: Number(document.getElementById('expOrder').value) || 0
       };
 
@@ -198,6 +291,7 @@
       try {
         const res = id ? await window.api.updateExperience(id, payload) : await window.api.createExperience(payload);
         if (res?.success) {
+          modalDirty = false;
           window.Admin.showToast(id ? 'Milestone updated!' : 'Milestone added!', 'success');
           document.getElementById('expModal')?.classList.remove('open');
           await loadExperiences();
@@ -225,6 +319,7 @@
       try {
         const res = await window.api.deleteExperience(id);
         if (res?.success) {
+          modalDirty = false;
           window.Admin.showToast('Milestone deleted', 'success');
           document.getElementById('expModal')?.classList.remove('open');
           await loadExperiences();

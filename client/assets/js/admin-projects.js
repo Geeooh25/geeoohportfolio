@@ -4,6 +4,31 @@
   const esc = (v) => (window.Admin ? window.Admin.escapeHTML(v) : String(v || ''));
   let allProjects = [];
   let currentRole = 'admin';
+  let slugManuallyEdited = false;
+  let editingImageCaptions = new Map();
+  let isSavingProject = false;
+
+  const DEFAULT_UPLOAD_HINT = 'Or paste image URLs below (one per line, first image is hero)';
+
+  function slugifyTitle(value) {
+    return String(value || '')
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+  }
+
+  function isValidOptionalUrl(value) {
+    const raw = String(value || '').trim();
+    if (!raw) return true;
+    if (raw.startsWith('/')) return true;
+    try {
+      const parsed = new URL(raw);
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch (_) {
+      return false;
+    }
+  }
 
   function formatMissingField(item) {
     if (!item) return '';
@@ -15,10 +40,127 @@
     if (!tl) return '';
     if (typeof tl === 'string') return tl;
     if (typeof tl === 'object') {
+      if (tl.duration) return String(tl.duration).trim();
       if (tl.start && tl.end) return `${tl.start} – ${tl.end}`;
       return tl.year || tl.start || (tl.current ? 'Ongoing' : '') || '';
     }
     return '';
+  }
+
+  function getImageUrlsFromTextarea() {
+    const area = document.getElementById('projImages');
+    if (!area) return [];
+    const seen = new Set();
+    return area.value
+      .split('\n')
+      .map((u) => u.trim())
+      .filter((u) => {
+        if (!u || seen.has(u)) return false;
+        seen.add(u);
+        return true;
+      });
+  }
+
+  function setImageUrlsToTextarea(urls) {
+    const area = document.getElementById('projImages');
+    if (!area) return;
+    area.value = urls.join('\n');
+    renderImagesPreview();
+  }
+
+  function renderImagesPreview() {
+    const grid = document.getElementById('projImagesPreviewGrid');
+    if (!grid) return;
+    const urls = getImageUrlsFromTextarea();
+    if (!urls.length) {
+      grid.innerHTML = '<div class="proj-images-empty">No custom cover or gallery images yet — auto-generated SVG cover will be used publicly.</div>';
+      return;
+    }
+
+    const canEdit = currentRole !== 'viewer';
+    grid.innerHTML = urls
+      .map((url, idx) => {
+        const isHero = idx === 0;
+        const safeSrc = isValidOptionalUrl(url) ? esc(url) : '';
+        return `
+          <div class="proj-image-preview-card ${isHero ? 'is-hero' : ''}" data-img-index="${idx}">
+            <div class="proj-image-thumb-wrap">
+              ${
+                safeSrc
+                  ? `<img src="${safeSrc}" alt="Project image ${idx + 1}" loading="lazy" class="proj-image-thumb" />`
+                  : `<div class="proj-image-fallback">Invalid URL</div>`
+              }
+              <span class="proj-image-role-badge ${isHero ? 'is-hero' : ''}">${isHero ? 'Hero Cover' : `#${idx + 1}`}</span>
+            </div>
+            <div class="proj-image-meta">
+              <div class="proj-image-url" title="${esc(url)}">${esc(url)}</div>
+              ${
+                canEdit
+                  ? `<div class="proj-image-actions">
+                      ${
+                        !isHero
+                          ? `<button type="button" class="btn-admin-sm js-set-hero-img" data-img-index="${idx}" title="Use as Hero cover image">Set Hero</button>`
+                          : ''
+                      }
+                      <button type="button" class="btn-admin-sm is-danger js-remove-img" data-img-index="${idx}" title="Remove image from project">Remove</button>
+                    </div>`
+                  : ''
+              }
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    grid.querySelectorAll('img.proj-image-thumb').forEach((imgEl) => {
+      imgEl.addEventListener('error', function () {
+        const wrap = this.parentElement;
+        if (!wrap) return;
+        this.remove();
+        const fallback = document.createElement('div');
+        fallback.className = 'proj-image-fallback';
+        fallback.textContent = 'Preview unavailable';
+        wrap.insertBefore(fallback, wrap.firstChild);
+      });
+    });
+
+    grid.querySelectorAll('.js-set-hero-img').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-img-index'));
+        const list = getImageUrlsFromTextarea();
+        if (idx <= 0 || idx >= list.length) return;
+        const [picked] = list.splice(idx, 1);
+        list.unshift(picked);
+        setImageUrlsToTextarea(list);
+      });
+    });
+
+    grid.querySelectorAll('.js-remove-img').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-img-index'));
+        const list = getImageUrlsFromTextarea();
+        if (idx < 0 || idx >= list.length) return;
+        list.splice(idx, 1);
+        setImageUrlsToTextarea(list);
+      });
+    });
+  }
+
+  function renderSummaryBar(filteredCount) {
+    const bar = document.getElementById('projectsSummaryBar');
+    if (!bar) return;
+    const total = allProjects.length;
+    const published = allProjects.filter((p) => p.status === 'published').length;
+    const featured = allProjects.filter((p) => p.status === 'published' && p.featured).length;
+    const hiddenCount = total - published;
+    const showingText = filteredCount !== total ? `${filteredCount} of ${total} shown` : `${total} total`;
+
+    bar.innerHTML = `
+      <span class="projects-summary-chip"><strong>${total}</strong> Total (${esc(showingText)})</span>
+      <span class="projects-summary-chip is-published"><strong>${published}</strong> Published</span>
+      <span class="projects-summary-chip is-featured"><strong>${featured}</strong> Featured on Homepage</span>
+      <span class="projects-summary-chip is-muted"><strong>${hiddenCount}</strong> Draft / Archived</span>
+    `;
   }
 
   async function loadProjects() {
@@ -28,6 +170,7 @@
       renderTable();
     } catch (err) {
       allProjects = [];
+      renderSummaryBar(0);
       const tbody = document.getElementById('projectsTableBody');
       if (tbody) tbody.innerHTML = `<tr><td colspan="5" class="activity-empty">${esc(err.message || 'Unable to load projects.')}</td></tr>`;
       window.Admin.showToast(err.message || 'Unable to load projects', 'error');
@@ -39,7 +182,7 @@
     if (idx < 0) return;
     const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
     if (swapIdx < 0 || swapIdx >= allProjects.length) return;
-    const orderedIds = allProjects.map((p) => p._id);
+    const orderedIds = allProjects.map((p) => p._id || p.slug).filter(Boolean);
     const tmp = orderedIds[idx];
     orderedIds[idx] = orderedIds[swapIdx];
     orderedIds[swapIdx] = tmp;
@@ -65,17 +208,22 @@
     const q = (document.getElementById('projSearchInput')?.value || '').trim().toLowerCase();
     const cat = document.getElementById('projCategoryFilter')?.value || 'all';
     const st = document.getElementById('projStatusFilter')?.value || 'all';
-    const isUnfiltered = !q && cat === 'all' && st === 'all';
+    const feat = document.getElementById('projFeaturedFilter')?.value || 'all';
+    const isUnfiltered = !q && cat === 'all' && st === 'all' && feat === 'all';
 
     const list = allProjects.filter((p) => {
       if (cat !== 'all' && p.category !== cat) return false;
       if (st !== 'all' && p.status !== st) return false;
+      if (feat === 'featured' && !p.featured) return false;
+      if (feat === 'standard' && p.featured) return false;
       if (q && !`${p.title} ${p.slug} ${(p.technologies || []).join(' ')} ${(p.tags || []).join(' ')}`.toLowerCase().includes(q)) return false;
       return true;
     });
 
+    renderSummaryBar(list.length);
+
     if (!list.length) {
-      tbody.innerHTML = '<tr><td colspan="5" class="activity-empty">No projects found.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="5" class="activity-empty">No projects match your current filters.</td></tr>';
       return;
     }
 
@@ -87,25 +235,32 @@
           missingLabels.length > 0
             ? `<span class="admin-badge-warn" title="Missing: ${esc(missingLabels.join(', '))}">${Number(p.completenessScore || 0)}% · ${missingLabels.length} missing</span>`
             : `<span class="admin-badge-ok">100% Complete</span>`;
-        const statusCls = p.status === 'published' ? 'published' : '';
+        const statusCls = p.status === 'published' ? 'published' : (p.status === 'draft' ? 'draft' : '');
+        const isPublished = p.status === 'published';
+        const viewTitle = isPublished
+          ? 'Open published case study page'
+          : 'Unpublished project — public link returns 404 until published';
 
+        const featBadge = p.featured
+          ? (isPublished ? '· ★ Featured' : `· ★ Featured (Hidden while ${p.status})`)
+          : '';
         return `
           <tr>
             <td>
               <div class="table-title">${esc(p.title)}</div>
-              <div class="table-subtitle">/${esc(p.slug)} ${p.featured ? '· ★ Featured' : ''}</div>
+              <div class="table-subtitle">/${esc(p.slug)} ${esc(featBadge)}</div>
             </td>
             <td><span class="table-badge">${esc(p.category)}</span></td>
             <td><span class="table-status ${statusCls}">${esc(p.status)}</span></td>
             <td>${compBadge}</td>
             <td>
               <div class="table-actions-wrap">
-                <a href="/projects/${encodeURIComponent(p.slug || p._id)}" target="_blank" rel="noopener noreferrer" class="btn-admin-sm" title="Preview live page">View</a>
-                <a href="./assistant.html?project=${encodeURIComponent(p._id)}" class="btn-admin-sm" title="Ask AI to interview &amp; fill missing fields">AI Fill</a>
+                <a href="/projects/${encodeURIComponent(p.slug || p._id)}" target="_blank" rel="noopener noreferrer" class="btn-admin-sm ${isPublished ? '' : 'is-muted-link'}" title="${esc(viewTitle)}">${isPublished ? 'View' : 'Preview URL'}</a>
                 ${
                   currentRole !== 'viewer'
-                    ? `<button type="button" class="btn-admin-sm js-toggle-proj-status" data-id="${esc(p._id)}" title="Toggle Published / Draft">${p.status === 'published' ? 'Unpublish' : 'Publish'}</button>
-                       <button type="button" class="btn-admin-sm js-toggle-proj-feat" data-id="${esc(p._id)}" title="Toggle Featured on Homepage">${p.featured ? '★' : '☆'}</button>
+                    ? `<a href="./assistant.html?project=${encodeURIComponent(p._id || p.slug)}" class="btn-admin-sm" title="Ask AI to interview &amp; fill missing fields">AI Fill</a>
+                       <button type="button" class="btn-admin-sm js-toggle-proj-status" data-id="${esc(p._id)}" title="Toggle Published / Draft">${p.status === 'published' ? 'Unpublish' : 'Publish'}</button>
+                       <button type="button" class="btn-admin-sm js-toggle-proj-feat" data-id="${esc(p._id)}" title="Toggle Featured on Homepage">${p.featured ? '★ Featured' : '☆ Feature'}</button>
                        ${
                          isUnfiltered
                            ? `<button type="button" class="btn-admin-sm js-move-proj" data-dir="up" data-id="${esc(p._id)}" ${idx === 0 ? 'disabled' : ''} title="Move Up">↑</button>
@@ -133,10 +288,11 @@
       btn.addEventListener('click', async () => {
         const p = allProjects.find((x) => x._id === btn.getAttribute('data-id'));
         if (!p) return;
+        const targetId = p._id || p.slug;
         const nextStatus = p.status === 'published' ? 'draft' : 'published';
         window.Admin.setButtonBusy(btn, true, '...');
         try {
-          const res = await window.api.updateProject(p._id, { status: nextStatus });
+          const res = await window.api.updateProject(targetId, { status: nextStatus });
           if (res?.success) {
             window.Admin.showToast(`Project marked ${nextStatus}`, 'success');
             await loadProjects();
@@ -155,11 +311,19 @@
       btn.addEventListener('click', async () => {
         const p = allProjects.find((x) => x._id === btn.getAttribute('data-id'));
         if (!p) return;
-        window.Admin.setButtonBusy(btn, true);
+        const targetId = p._id || p.slug;
+        window.Admin.setButtonBusy(btn, true, '...');
         try {
-          const res = await window.api.updateProject(p._id, { featured: !p.featured });
+          const res = await window.api.updateProject(targetId, { featured: !p.featured });
           if (res?.success) {
-            window.Admin.showToast(p.featured ? 'Removed from Featured' : 'Marked as Featured', 'success');
+            window.Admin.showToast(
+              p.featured
+                ? 'Removed from Homepage Featured'
+                : p.status === 'published'
+                  ? 'Featured on Homepage'
+                  : 'Marked Featured (will appear on Homepage once published)',
+              'success'
+            );
             await loadProjects();
           } else {
             window.Admin.showToast(res?.message || 'Update failed', 'error');
@@ -179,11 +343,39 @@
     });
   }
 
+  function applyModalReadOnlyState(readOnly) {
+    const form = document.getElementById('projectForm');
+    if (!form) return;
+    form.querySelectorAll('input, textarea, select').forEach((el) => {
+      if (el.type === 'hidden') return;
+      el.disabled = Boolean(readOnly);
+    });
+    const submitBtn = form.querySelector('button[type="submit"]');
+    if (submitBtn) submitBtn.classList.toggle('is-hidden', Boolean(readOnly));
+  }
+
   function openModal(p = null) {
+    const isReadOnly = currentRole === 'viewer';
+    if (!p && isReadOnly) {
+      window.Admin.showToast('Viewer accounts cannot create projects.', 'error');
+      return;
+    }
+
     const modal = document.getElementById('projectModal');
     const title = document.getElementById('projectModalTitle');
     const delBtn = document.getElementById('deleteProjectModalBtn');
-    document.getElementById('projectForm')?.reset();
+    const form = document.getElementById('projectForm');
+    form?.reset();
+
+    slugManuallyEdited = Boolean(p && p.slug);
+    editingImageCaptions = new Map();
+    if (Array.isArray(p?.images)) {
+      p.images.forEach((img) => {
+        if (img && img.url && img.caption) {
+          editingImageCaptions.set(String(img.url).trim(), String(img.caption));
+        }
+      });
+    }
 
     document.getElementById('projId').value = p?._id || '';
     document.getElementById('projTitle').value = p?.title || '';
@@ -224,9 +416,16 @@
     document.getElementById('projFeedbackName').value = p?.clientFeedback?.name || p?.clientFeedback?.author || '';
     document.getElementById('projFeedbackRole').value = p?.clientFeedback?.role || '';
 
-    document.getElementById('projImages').value = (p?.images || []).map((i) => i.url).join('\n');
+    document.getElementById('projImages').value = (p?.images || []).map((i) => i.url).filter(Boolean).join('\n');
+    const uploadStatus = document.getElementById('projUploadStatus');
+    if (uploadStatus) uploadStatus.textContent = DEFAULT_UPLOAD_HINT;
 
-    if (title) title.textContent = p ? `Edit: ${p.title}` : 'Create New Project';
+    renderImagesPreview();
+    applyModalReadOnlyState(isReadOnly);
+
+    if (title) {
+      title.textContent = p ? (isReadOnly ? `View: ${p.title}` : `Edit: ${p.title}`) : 'Create New Project';
+    }
     if (delBtn) delBtn.classList.toggle('is-hidden', !(p && currentRole === 'admin'));
     modal?.classList.add('open');
   }
@@ -243,30 +442,145 @@
     document.getElementById('projSearchInput')?.addEventListener('input', renderTable);
     document.getElementById('projCategoryFilter')?.addEventListener('change', renderTable);
     document.getElementById('projStatusFilter')?.addEventListener('change', renderTable);
+    document.getElementById('projFeaturedFilter')?.addEventListener('change', renderTable);
 
     document.getElementById('newProjectBtn')?.addEventListener('click', () => openModal(null));
     document.getElementById('closeProjectModal')?.addEventListener('click', closeModal);
     document.getElementById('cancelProjectModal')?.addEventListener('click', closeModal);
 
+    const projectModalEl = document.getElementById('projectModal');
+    projectModalEl?.addEventListener('click', (e) => {
+      if (e.target === projectModalEl && !isSavingProject) closeModal();
+    });
+
+    const ghModal = document.getElementById('githubImportModal');
+    ghModal?.addEventListener('click', (e) => {
+      if (e.target === ghModal) ghModal.classList.remove('open');
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      if (ghModal?.classList.contains('open')) {
+        ghModal.classList.remove('open');
+        return;
+      }
+      if (projectModalEl?.classList.contains('open') && !isSavingProject) {
+        closeModal();
+      }
+    });
+
+    const titleInput = document.getElementById('projTitle');
+    const slugInput = document.getElementById('projSlug');
+    slugInput?.addEventListener('input', () => {
+      slugManuallyEdited = Boolean(slugInput.value.trim());
+    });
+    titleInput?.addEventListener('input', () => {
+      const id = document.getElementById('projId')?.value.trim();
+      if (!id && !slugManuallyEdited && slugInput) {
+        slugInput.value = slugifyTitle(titleInput.value);
+      }
+    });
+
+    document.getElementById('projImages')?.addEventListener('input', renderImagesPreview);
+
     document.getElementById('projImageUpload')?.addEventListener('change', async (e) => {
-      const file = e.target.files?.[0];
+      if (currentRole === 'viewer') return;
+      const inputEl = e.target;
+      const file = inputEl.files?.[0];
       if (!file) return;
+
+      if (!String(file.type || '').startsWith('image/')) {
+        window.Admin.showToast('Please select a valid image file (PNG, JPG, WebP, GIF, SVG).', 'error');
+        inputEl.value = '';
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        window.Admin.showToast('Image exceeds the 10MB upload limit.', 'error');
+        inputEl.value = '';
+        return;
+      }
+
+      const statusEl = document.getElementById('projUploadStatus');
+      inputEl.disabled = true;
+      if (statusEl) statusEl.textContent = `Uploading ${file.name}...`;
+
       try {
         const res = await window.api.uploadFile(file, 'projects');
         if (res?.url) {
           const area = document.getElementById('projImages');
-          area.value = (area.value ? area.value + '\n' : '') + res.url;
+          const currentUrls = getImageUrlsFromTextarea();
+          if (!currentUrls.includes(res.url)) {
+            currentUrls.push(res.url);
+            area.value = currentUrls.join('\n');
+          }
+          renderImagesPreview();
           window.Admin.showToast('Image uploaded to gallery!', 'success');
+        } else {
+          window.Admin.showToast(res?.message || 'Image upload failed', 'error');
         }
       } catch (err) {
         window.Admin.showToast(err.message || 'Image upload failed', 'error');
+      } finally {
+        inputEl.disabled = false;
+        inputEl.value = '';
+        if (statusEl) statusEl.textContent = DEFAULT_UPLOAD_HINT;
       }
-      e.target.value = '';
     });
 
     document.getElementById('projectForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
+      if (currentRole === 'viewer') {
+        window.Admin.showToast('Viewer accounts cannot save project changes.', 'error');
+        return;
+      }
+      if (isSavingProject) return;
+
       const id = document.getElementById('projId').value.trim();
+      const titleVal = document.getElementById('projTitle').value.trim();
+      const descVal = document.getElementById('projDescription').value.trim();
+      const rawSlug = document.getElementById('projSlug').value.trim();
+      const githubVal = document.getElementById('projGithub').value.trim();
+      const liveVal = document.getElementById('projLive').value.trim();
+      const credsUrlVal = document.getElementById('projCredsUrl').value.trim();
+      const imageUrls = getImageUrlsFromTextarea();
+
+      if (!titleVal) {
+        window.Admin.showToast('Project Title is required.', 'error');
+        document.getElementById('projTitle')?.focus();
+        return;
+      }
+      if (!descVal) {
+        window.Admin.showToast('Short Summary is required.', 'error');
+        document.getElementById('projDescription')?.focus();
+        return;
+      }
+      if (rawSlug && !slugifyTitle(rawSlug)) {
+        window.Admin.showToast('Slug must include letters or numbers (e.g., my-project).', 'error');
+        document.getElementById('projSlug')?.focus();
+        return;
+      }
+      if (!isValidOptionalUrl(githubVal)) {
+        window.Admin.showToast('GitHub URL must start with https:// or http:// (or leave blank).', 'error');
+        document.getElementById('projGithub')?.focus();
+        return;
+      }
+      if (!isValidOptionalUrl(liveVal)) {
+        window.Admin.showToast('Live URL must start with https:// or http:// (or leave blank).', 'error');
+        document.getElementById('projLive')?.focus();
+        return;
+      }
+      if (!isValidOptionalUrl(credsUrlVal)) {
+        window.Admin.showToast('Demo Access URL must start with https://, http://, or / (or leave blank).', 'error');
+        document.getElementById('projCredsUrl')?.focus();
+        return;
+      }
+      const badImageUrl = imageUrls.find((u) => !isValidOptionalUrl(u));
+      if (badImageUrl) {
+        window.Admin.showToast(`Invalid image URL: ${badImageUrl}. Use /uploads/... or https://...`, 'error');
+        document.getElementById('projImages')?.focus();
+        return;
+      }
+
       const features = document
         .getElementById('projFeatures')
         .value.split('\n')
@@ -308,24 +622,23 @@
           const [value, ...label] = l.split('|');
           return { value: (value || '').trim(), label: label.join('|').trim() };
         });
-      const images = document
-        .getElementById('projImages')
-        .value.split('\n')
-        .map((u) => u.trim())
-        .filter(Boolean)
-        .map((url, idx) => ({ url, caption: '', isHero: idx === 0 }));
+      const images = imageUrls.map((url, idx) => ({
+        url,
+        caption: editingImageCaptions.get(url) || '',
+        isHero: idx === 0
+      }));
 
       const fbQuote = document.getElementById('projFeedbackQuote').value.trim();
       const fbName = document.getElementById('projFeedbackName').value.trim();
       const fbRole = document.getElementById('projFeedbackRole').value.trim();
 
       const payload = {
-        title: document.getElementById('projTitle').value.trim(),
-        slug: document.getElementById('projSlug').value.trim() || undefined,
+        title: titleVal,
+        slug: rawSlug ? slugifyTitle(rawSlug) : undefined,
         category: document.getElementById('projCategory').value,
         status: document.getElementById('projStatus').value,
         featured: document.getElementById('projFeatured').checked,
-        description: document.getElementById('projDescription').value.trim(),
+        description: descVal,
         longDescription: document.getElementById('projLongDesc').value.trim(),
         purpose: document.getElementById('projPurpose').value.trim(),
         inspiration: document.getElementById('projInspiration').value.trim(),
@@ -334,8 +647,8 @@
         timeline: document.getElementById('projTimeline').value.trim(),
         duration: document.getElementById('projDuration').value.trim(),
         links: {
-          github: document.getElementById('projGithub').value.trim() || '#',
-          live: document.getElementById('projLive').value.trim() || '#'
+          github: githubVal,
+          live: liveVal
         },
         technologies: document
           .getElementById('projTech')
@@ -357,7 +670,7 @@
         },
         credentials: {
           hasCredentials: document.getElementById('projCredsEnabled').checked,
-          adminUrl: document.getElementById('projCredsUrl').value.trim(),
+          adminUrl: credsUrlVal,
           username: document.getElementById('projCredsUser').value.trim(),
           password: document.getElementById('projCredsPass').value.trim(),
           note: document.getElementById('projCredsNote').value.trim()
@@ -372,6 +685,7 @@
       };
 
       const submitBtn = e.target.querySelector('button[type="submit"]');
+      isSavingProject = true;
       window.Admin.setButtonBusy(submitBtn, true, 'Saving...');
       try {
         const res = id ? await window.api.updateProject(id, payload) : await window.api.createProject(payload);
@@ -385,16 +699,22 @@
       } catch (err) {
         window.Admin.showToast(err.message || 'Save failed', 'error');
       } finally {
+        isSavingProject = false;
         window.Admin.setButtonBusy(submitBtn, false);
       }
     });
 
     document.getElementById('deleteProjectModalBtn')?.addEventListener('click', async function () {
+      if (currentRole !== 'admin') {
+        window.Admin.showToast('Only Owners / Admins can delete projects.', 'error');
+        return;
+      }
       const id = document.getElementById('projId').value.trim();
       if (!id) return;
+      const projTitle = document.getElementById('projTitle').value.trim() || 'this project';
       const ok = await window.Admin.confirm({
         title: 'Delete Project',
-        message: 'Delete this project permanently?',
+        message: `Delete "${projTitle}" permanently? Shared media files used by other items are kept safely.`,
         confirmLabel: 'Delete Project',
         dangerous: true
       });
@@ -416,8 +736,8 @@
       }
     });
 
-    const ghModal = document.getElementById('githubImportModal');
     document.getElementById('openImportGithubBtn')?.addEventListener('click', async () => {
+      if (currentRole === 'viewer') return;
       ghModal?.classList.add('open');
       const sel = document.getElementById('githubRepoSelect');
       sel.innerHTML = '<option value="">Loading repositories...</option>';
@@ -435,6 +755,7 @@
     document.getElementById('closeGithubImportModal')?.addEventListener('click', () => ghModal?.classList.remove('open'));
     document.getElementById('cancelGithubImportBtn')?.addEventListener('click', () => ghModal?.classList.remove('open'));
     document.getElementById('confirmGithubImportBtn')?.addEventListener('click', async function () {
+      if (currentRole === 'viewer') return;
       const repoName = document.getElementById('githubRepoSelect')?.value;
       if (!repoName) return;
       window.Admin.setButtonBusy(this, true, 'Importing...');

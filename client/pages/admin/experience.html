@@ -4,7 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Experience · GEEOOH Admin</title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="/assets/images/geeooh-symbol.svg" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32x32.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Sora:wght@600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
   <script>
     (function () {
@@ -28,7 +32,7 @@
   <button class="menu-overlay-admin" id="menuOverlay" aria-hidden="true"></button>
 
   <aside class="admin-sidebar" id="sidebar">
-    <div class="sidebar-header"><a href="./dashboard.html" class="sidebar-logo-link"><span class="logo-icon">G</span><div class="logo-text-group"><span class="logo-text">GEEOOH</span><span class="logo-subtext">Admin</span></div></a></div>
+    <div class="sidebar-header"><a href="/pages/admin/dashboard" class="sidebar-logo-link"><span class="logo-icon geeooh-symbol" aria-hidden="true"></span><span class="logo-text">GEEOOH</span></a></div>
     <nav class="sidebar-nav"></nav>
     <div class="sidebar-footer">
       <div class="user-info"><div class="user-avatar" id="userAvatar">G</div><div class="user-details"><div class="user-name" id="userName">Ganiyu Usman</div><div class="user-role" id="userRole">Admin</div></div></div>
@@ -61,41 +65,45 @@
   </main>
 
   <div class="modal-overlay" id="expModal">
-    <div class="modal-premium">
+    <div class="modal-premium" role="dialog" aria-modal="true" aria-labelledby="expModalTitle">
       <div class="modal-header">
         <h2 id="expModalTitle">Add Experience</h2>
-        <button type="button" class="modal-close" id="closeExpModal"><span class="material-symbols-outlined">close</span></button>
+        <button type="button" class="modal-close" id="closeExpModal" aria-label="Close modal"><span class="material-symbols-outlined">close</span></button>
       </div>
       <form id="expForm">
         <input type="hidden" id="expId" />
         <div class="form-row-split">
           <div class="form-group">
-            <label>Type</label>
+            <label for="expType">Type</label>
             <select id="expType">
               <option value="work">Work</option>
               <option value="education">Education</option>
               <option value="certification">Certification</option>
             </select>
           </div>
-          <div class="form-group"><label>Title / Role *</label><input type="text" id="expTitle" required placeholder="e.g. Full-Stack Engineer" /></div>
+          <div class="form-group"><label for="expTitle">Title / Role *</label><input type="text" id="expTitle" required placeholder="e.g. Full-Stack Engineer" /></div>
         </div>
         <div class="form-row-split">
-          <div class="form-group"><label>Organization *</label><input type="text" id="expOrg" required placeholder="Company, studio, or institution" /></div>
-          <div class="form-group"><label>Location</label><input type="text" id="expLocation" placeholder="Lagos, Nigeria · Remote" /></div>
+          <div class="form-group"><label for="expOrg">Organization *</label><input type="text" id="expOrg" required placeholder="Company, studio, or institution" /></div>
+          <div class="form-group"><label for="expLocation">Location</label><input type="text" id="expLocation" placeholder="Lagos, Nigeria · Remote" /></div>
         </div>
         <div class="form-row-split">
-          <div class="form-group"><label>Start Date</label><input type="text" id="expStart" placeholder="e.g. 2023" /></div>
-          <div class="form-group"><label>End Date</label><input type="text" id="expEnd" placeholder="e.g. 2025 or leave empty if current" /></div>
+          <div class="form-group"><label for="expStart">Start Date</label><input type="text" id="expStart" placeholder="e.g. 2023" /></div>
+          <div class="form-group"><label for="expEnd">End Date</label><input type="text" id="expEnd" placeholder="e.g. 2025 or leave empty if current" /></div>
         </div>
         <div class="check-row-wrap">
           <label class="checkbox-label"><input type="checkbox" id="expCurrent" /> <span>Currently active / Present</span></label>
           <label class="checkbox-label"><input type="checkbox" id="expVisible" checked /> <span>Visible on public portfolio</span></label>
         </div>
-        <div class="form-group"><label>Description</label><textarea id="expDesc" rows="3" placeholder="Summary of responsibilities, engineering scope, and systems built..."></textarea></div>
-        <div class="form-group"><label>Key Achievements (one per line)</label><textarea id="expAchievements" rows="3" placeholder="Delivered real-time architecture&#10;Improved query latency by 45%"></textarea></div>
+        <div class="form-group"><label for="expDesc">Description</label><textarea id="expDesc" rows="3" placeholder="Summary of responsibilities, engineering scope, and systems built..."></textarea></div>
+        <div class="form-group"><label for="expAchievements">Key Achievements (one per line)</label><textarea id="expAchievements" rows="3" placeholder="Delivered real-time architecture&#10;Improved query latency by 45%"></textarea></div>
         <div class="form-row-split">
-          <div class="form-group"><label>Skills / Tags (comma-separated)</label><input type="text" id="expSkills" placeholder="TypeScript, Node.js, React" /></div>
-          <div class="form-group"><label>Display Order</label><input type="number" id="expOrder" value="0" min="0" /></div>
+          <div class="form-group"><label for="expSkills">Skills / Tags (comma-separated)</label><input type="text" id="expSkills" placeholder="TypeScript, Node.js, React" /></div>
+          <div class="form-group"><label for="expOrder">Display Order</label><input type="number" id="expOrder" value="0" min="0" /></div>
+        </div>
+        <div class="form-group">
+          <label for="expColor">Accent Color (Optional hex or CSS variable)</label>
+          <input type="text" id="expColor" placeholder="e.g. #FF6B00 or leave blank for theme accent" />
         </div>
         <div class="modal-actions">
           <button type="button" class="btn-admin-danger btn-auto-left is-hidden" id="deleteExpBtn" data-requires-role="admin">Delete</button>

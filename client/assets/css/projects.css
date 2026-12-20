@@ -1353,5 +1353,14 @@
 
 @media (max-width: 640px) {
   .projects-catalog-grid { grid-template-columns: 1fr; }
+  .projects-catalog-hero { padding: 5.5rem 1rem 1.75rem; }
+  .projects-catalog-inner { padding: 0 1rem 3.5rem; }
 }
 
+@media (max-width: 360px) {
+  .projects-catalog-hero { padding: 5rem 0.75rem 1.5rem; }
+  .projects-catalog-inner { padding: 0 0.75rem 3rem; }
+  .project-catalog-body { padding: 1.05rem; }
+  .project-catalog-footer { flex-wrap: wrap; gap: 8px; }
+  .project-catalog-case-btn { flex: 1 1 auto; justify-content: center; }
+}

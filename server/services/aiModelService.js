@@ -1,0 +1,1751 @@
+const fs = require('fs');
+const path = require('path');
+const { getConfig, recordUsage, recordError, loadUsage, recordModelMetrics } = require('./runtimeConfigService');
+const cmsStore = require('./cmsStoreService');
+
+let GoogleGenAIClass = null;
+let GenAIType = null;
+try {
+  const genai = require('@google/genai');
+  GoogleGenAIClass = genai.GoogleGenAI;
+  GenAIType = genai.Type;
+} catch (_) {
+  GoogleGenAIClass = null;
+  GenAIType = null;
+}
+
+const DATA_DIR = path.resolve(__dirname, '../../data');
+const MODEL_CONFIG_FILE = path.join(DATA_DIR, 'ai-model-config.json');
+
+// Deprecated models that must never be used or defaulted
+const DEPRECATED_MODEL_RE = /^(?:gemini-1\.0|gemini-1\.5|gemini-pro$|gemini-2\.0|gemini-2\.5-flash-lite$|gemini-2\.5-flash$)/i;
+
+// Standard task definitions requested by Admin Model Control Centre
+const TASK_DEFINITIONS = [
+  {
+    key: 'casual_chat',
+    label: 'General Conversation',
+    description: 'Warm, natural everyday replies and short follow-up dialogue.',
+    requires: ['text']
+  },
+  {
+    key: 'public_ai',
+    label: 'Public Portfolio AI',
+    description: 'Visitor-facing portfolio Q&A, Public AI rule enforcement, and handover detection.',
+    requires: ['text']
+  },
+  {
+    key: 'website_inspection',
+    label: 'Website Inspection',
+    description: 'Audits live CMS sections, routes, links, SEO, and portfolio completeness.',
+    requires: ['text', 'reasoning']
+  },
+  {
+    key: 'code_analysis',
+    label: 'Code Analysis',
+    description: 'Allowlisted file reading, bug tracing, and backend/frontend architecture checks.',
+    requires: ['text', 'reasoning']
+  },
+  {
+    key: 'complex_reasoning',
+    label: 'Complex Reasoning',
+    description: 'Strategy discussions, opinions, trade-offs, and multi-factor architectural advice.',
+    requires: ['text', 'reasoning']
+  },
+  {
+    key: 'proposal_generation',
+    label: 'Proposal Generation',
+    description: 'Multi-step coordinated change plans and Public AI instruction proposals.',
+    requires: ['text', 'structuredOutput']
+  },
+  {
+    key: 'content_generation',
+    label: 'Content Generation',
+    description: 'Drafting bios, project case studies, headlines, and blog copy.',
+    requires: ['text']
+  },
+  {
+    key: 'prompt_generation',
+    label: 'Prompt Generation',
+    description: 'Structured engineering and inspection prompts inside Prompt Studio.',
+    requires: ['text']
+  },
+  {
+    key: 'structured_cms_updates',
+    label: 'Structured CMS Updates',
+    description: 'Validated JSON proposals modifying settings, sections, projects, or rules.',
+    requires: ['text', 'structuredOutput']
+  }
+];
+
+const SUPPORTED_API_METHODS = ['auto', 'generateContent', 'interactions'];
+
+function ensureDataDir() {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+  }
+}
+
+function redactSecretText(text) {
+  return String(text || '')
+    .replace(/AIza[0-9A-Za-z_-]{16,}/g, '[REDACTED_GEMINI_KEY]')
+    .replace(/gsk_[0-9A-Za-z_-]{12,}/g, '[REDACTED_GROQ_KEY]')
+    .replace(/ghp_[0-9A-Za-z_-]{12,}/g, '[REDACTED_GITHUB_TOKEN]')
+    .replace(/Bearer\s+[A-Za-z0-9._-]{12,}/gi, 'Bearer [REDACTED]');
+}
+
+function getDefaultModelConfig() {
+  return {
+    version: 1,
+    defaultProvider: 'gemini',
+    defaultModel: '',
+    defaultApiMethod: 'auto', // 'auto' | 'generateContent' | 'interactions'
+    fallbackProvider: 'gemini',
+    fallbackModel: '',
+    enableCrossProviderFallback: true,
+    crossProviderFallbackProvider: 'groq',
+    crossProviderFallbackModel: '',
+    budgetThresholds: {
+      dailyRequestsWarn: 500,
+      monthlyRequestsWarn: 10000,
+      dailyTokensWarn: 500000
+    },
+    tasks: TASK_DEFINITIONS.reduce((acc, t) => {
+      acc[t.key] = {
+        useDefault: true,
+        provider: '',
+        model: '',
+        apiMethod: 'auto',
+        fallbackProvider: '',
+        fallbackModel: ''
+      };
+      return acc;
+    }, {}),
+    discovery: {
+      gemini: { lastDiscoveredAt: null, lastError: null, models: [] },
+      groq: { lastDiscoveredAt: null, lastError: null, models: [] }
+    },
+    modelHealth: {}, // key: `${provider}:${model}` -> telemetry
+    lastUsed: null,
+    updatedAt: new Date().toISOString(),
+    updatedBy: null
+  };
+}
+
+function normalizeModelConfig(raw = {}) {
+  const base = getDefaultModelConfig();
+  const cfg = raw && typeof raw === 'object' ? raw : {};
+
+  const out = {
+    version: Number(cfg.version) >= 1 ? Number(cfg.version) : 1,
+    defaultProvider: ['gemini', 'groq'].includes(cfg.defaultProvider) ? cfg.defaultProvider : base.defaultProvider,
+    defaultModel: typeof cfg.defaultModel === 'string' && !DEPRECATED_MODEL_RE.test(cfg.defaultModel) ? cfg.defaultModel.trim() : '',
+    defaultApiMethod: SUPPORTED_API_METHODS.includes(cfg.defaultApiMethod) ? cfg.defaultApiMethod : 'auto',
+    fallbackProvider: ['gemini', 'groq'].includes(cfg.fallbackProvider) ? cfg.fallbackProvider : 'gemini',
+    fallbackModel: typeof cfg.fallbackModel === 'string' && !DEPRECATED_MODEL_RE.test(cfg.fallbackModel) ? cfg.fallbackModel.trim() : '',
+    enableCrossProviderFallback: cfg.enableCrossProviderFallback !== false,
+    crossProviderFallbackProvider: ['gemini', 'groq'].includes(cfg.crossProviderFallbackProvider) ? cfg.crossProviderFallbackProvider : 'groq',
+    crossProviderFallbackModel:
+      typeof cfg.crossProviderFallbackModel === 'string' && !DEPRECATED_MODEL_RE.test(cfg.crossProviderFallbackModel)
+        ? cfg.crossProviderFallbackModel.trim()
+        : '',
+    budgetThresholds: {
+      dailyRequestsWarn: Math.max(10, Number(cfg.budgetThresholds?.dailyRequestsWarn) || 500),
+      monthlyRequestsWarn: Math.max(50, Number(cfg.budgetThresholds?.monthlyRequestsWarn) || 10000),
+      dailyTokensWarn: Math.max(5000, Number(cfg.budgetThresholds?.dailyTokensWarn) || 500000)
+    },
+    tasks: {},
+    discovery: {
+      gemini: {
+        lastDiscoveredAt: cfg.discovery?.gemini?.lastDiscoveredAt || null,
+        lastError: cfg.discovery?.gemini?.lastError || null,
+        models: Array.isArray(cfg.discovery?.gemini?.models) ? cfg.discovery.gemini.models : []
+      },
+      groq: {
+        lastDiscoveredAt: cfg.discovery?.groq?.lastDiscoveredAt || null,
+        lastError: cfg.discovery?.groq?.lastError || null,
+        models: Array.isArray(cfg.discovery?.groq?.models) ? cfg.discovery.groq.models : []
+      }
+    },
+    modelHealth: cfg.modelHealth && typeof cfg.modelHealth === 'object' ? { ...cfg.modelHealth } : {},
+    lastUsed: cfg.lastUsed && typeof cfg.lastUsed === 'object' ? cfg.lastUsed : null,
+    updatedAt: cfg.updatedAt || base.updatedAt,
+    updatedBy: cfg.updatedBy || null
+  };
+
+  for (const def of TASK_DEFINITIONS) {
+    const t = cfg.tasks && cfg.tasks[def.key] ? cfg.tasks[def.key] : {};
+    const m = typeof t.model === 'string' && !DEPRECATED_MODEL_RE.test(t.model) ? t.model.trim() : '';
+    const fm = typeof t.fallbackModel === 'string' && !DEPRECATED_MODEL_RE.test(t.fallbackModel) ? t.fallbackModel.trim() : '';
+    out.tasks[def.key] = {
+      useDefault: t.useDefault !== false || !m,
+      provider: ['gemini', 'groq'].includes(t.provider) ? t.provider : '',
+      model: m,
+      apiMethod: SUPPORTED_API_METHODS.includes(t.apiMethod) ? t.apiMethod : 'auto',
+      fallbackProvider: ['gemini', 'groq'].includes(t.fallbackProvider) ? t.fallbackProvider : '',
+      fallbackModel: fm
+    };
+  }
+
+  return out;
+}
+
+function loadModelConfig() {
+  ensureDataDir();
+  try {
+    if (fs.existsSync(MODEL_CONFIG_FILE)) {
+      const raw = fs.readFileSync(MODEL_CONFIG_FILE, 'utf8');
+      if (raw && raw.trim()) {
+        return normalizeModelConfig(JSON.parse(raw));
+      }
+    }
+  } catch (err) {
+    console.warn('[aiModelService] Failed reading ai-model-config.json:', err.message);
+  }
+  return getDefaultModelConfig();
+}
+
+function saveModelConfig(cfg) {
+  ensureDataDir();
+  const normalized = normalizeModelConfig(cfg);
+  const tmp = `${MODEL_CONFIG_FILE}.${process.pid}.${Date.now()}.tmp`;
+  const payload = JSON.stringify(normalized, null, 2);
+  try {
+    fs.writeFileSync(tmp, payload, 'utf8');
+    try {
+      fs.renameSync(tmp, MODEL_CONFIG_FILE);
+    } catch (renameErr) {
+      if (renameErr && ['EPERM', 'EBUSY', 'EXDEV', 'EACCES'].includes(renameErr.code)) {
+        fs.writeFileSync(MODEL_CONFIG_FILE, payload, 'utf8');
+      } else {
+        throw renameErr;
+      }
+    }
+  } finally {
+    try {
+      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+    } catch (_) {}
+  }
+  return normalized;
+}
+
+function modelHealthKey(provider, modelId) {
+  return `${String(provider || 'gemini').toLowerCase()}:${String(modelId || '').replace(/^models\//, '')}`;
+}
+
+function isGemini4TextModel(modelId) {
+  return /^gemini-4-(?:hydrogen|neon|argon|carbon)/i.test(String(modelId || '').replace(/^models\//, ''));
+}
+
+function classifyProviderError(err, httpStatus = null) {
+  const rawMsg = String(err?.message || err || '');
+  const status = Number(httpStatus || err?.status || err?.statusCode || 0);
+  const lower = rawMsg.toLowerCase();
+
+  if (status === 401 || /api[_\s-]?key[_\s-]?invalid|unauthorized|invalid\s+api\s+key|invalid_argument.*api key/i.test(lower)) {
+    return {
+      category: 'auth_error',
+      httpStatus: 401,
+      retryableSameProvider: false,
+      retryableFallback: true,
+      userMessage: 'Provider authentication failed. Check that the server API key in Settings > Secrets is valid.'
+    };
+  }
+  if (status === 403 || /permission[_\s-]?denied|forbidden|caller does not have permission/i.test(lower)) {
+    return {
+      category: 'permission_error',
+      httpStatus: 403,
+      retryableSameProvider: false,
+      retryableFallback: true,
+      userMessage: 'Provider denied permission for this API key or project.'
+    };
+  }
+  if (status === 404 || /not[_\s-]?found|is no longer available|not supported for generatecontent|does not exist|model_not_found/i.test(lower)) {
+    return {
+      category: 'model_not_found',
+      httpStatus: 404,
+      retryableSameProvider: true,
+      retryableFallback: true,
+      userMessage: 'Configured AI model is unavailable or retired on this provider.'
+    };
+  }
+  if (status === 429 || /resource[_\s-]?exhausted|rate[_\s-]?limit|quota|too many requests/i.test(lower)) {
+    return {
+      category: 'rate_limit',
+      httpStatus: 429,
+      retryableSameProvider: true,
+      retryableFallback: true,
+      userMessage: 'AI provider rate limit or quota exceeded right now.'
+    };
+  }
+  if (/abort|timeout|timed out|etimedout/i.test(lower)) {
+    return {
+      category: 'timeout',
+      httpStatus: 504,
+      retryableSameProvider: true,
+      retryableFallback: true,
+      userMessage: 'AI provider request timed out.'
+    };
+  }
+  if (/econnrefused|enotfound|fetch failed|network|socket hang up/i.test(lower)) {
+    return {
+      category: 'network_error',
+      httpStatus: 502,
+      retryableSameProvider: false,
+      retryableFallback: true,
+      userMessage: 'Network error reaching the AI provider.'
+    };
+  }
+  if (/empty.*response|invalid json|structured output/i.test(lower)) {
+    return {
+      category: 'invalid_output',
+      httpStatus: 502,
+      retryableSameProvider: true,
+      retryableFallback: true,
+      userMessage: 'AI provider returned an empty or invalid response.'
+    };
+  }
+  if (status === 400 || /invalid_argument|unsupported/i.test(lower)) {
+    return {
+      category: 'bad_request',
+      httpStatus: 400,
+      retryableSameProvider: true,
+      retryableFallback: true,
+      userMessage: 'Model rejected request parameters or API format.'
+    };
+  }
+  return {
+    category: 'provider_error',
+    httpStatus: status >= 400 ? status : 502,
+    retryableSameProvider: true,
+    retryableFallback: true,
+    userMessage: 'AI provider failed to generate a response.'
+  };
+}
+
+function getProviderCredentialsStatus() {
+  return {
+    gemini: {
+      provider: 'gemini',
+      label: 'Google Gemini API',
+      configured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()),
+      envVarName: 'GEMINI_API_KEY',
+      sdkAvailable: Boolean(GoogleGenAIClass),
+      keyManagementNote: 'Managed securely on the server via Settings > Secrets or process.env.GEMINI_API_KEY. Never exposed in browser code.'
+    },
+    groq: {
+      provider: 'groq',
+      label: 'Groq Cloud API',
+      configured: Boolean(process.env.GROQ_API_KEY && process.env.GROQ_API_KEY.trim()),
+      envVarName: 'GROQ_API_KEY',
+      sdkAvailable: true,
+      keyManagementNote: 'Managed securely on the server via Settings > Secrets or process.env.GROQ_API_KEY. Never exposed in browser code.'
+    }
+  };
+}
+
+function inferGeminiCapabilities(rawModel) {
+  const fullName = String(rawModel?.name || '');
+  const id = fullName.replace(/^models\//, '');
+  const displayName = String(rawModel?.displayName || id);
+  const desc = String(rawModel?.description || '');
+  const methods = Array.isArray(rawModel?.supportedGenerationMethods)
+    ? rawModel.supportedGenerationMethods
+    : Array.isArray(rawModel?.supportedActions)
+      ? rawModel.supportedActions
+      : [];
+
+  const lowerId = id.toLowerCase();
+  const isDeprecated = DEPRECATED_MODEL_RE.test(id) || /deprecated|legacy/i.test(desc);
+  const isEmbedding = /embedding/i.test(lowerId) || methods.includes('embedContent') && !methods.includes('generateContent');
+  const isImageGen = /imagen|image/i.test(lowerId) && !/hydrogen|neon|argon|carbon|flash/i.test(lowerId) || /-image$/i.test(lowerId);
+  const isAudioTtsOnly = /tts$|transcribe/i.test(lowerId);
+  const isLiveOnly = /-live(?:-translate)?$/i.test(lowerId) || /bidiGenerateContent/i.test(methods.join(',')) && !methods.includes('generateContent');
+  const isVideoOrWorld = /veo|omni|genie/i.test(lowerId);
+  const isDecisionOnly = /decision/i.test(lowerId);
+  const isLyria = /lyria/i.test(lowerId);
+
+  const supportsGenerateContent = methods.length
+    ? methods.includes('generateContent')
+    : !isEmbedding && !isAudioTtsOnly && !isLiveOnly && !isVideoOrWorld && !isDecisionOnly && !isLyria;
+
+  const isTextCapable =
+    supportsGenerateContent &&
+    !isEmbedding &&
+    !isAudioTtsOnly &&
+    !isLiveOnly &&
+    !isImageGen &&
+    !isLyria &&
+    !isDecisionOnly &&
+    !isDeprecated;
+
+  const supportsStructuredOutput = isTextCapable;
+  const supportsToolCalling = isTextCapable && !/gemma/i.test(lowerId);
+  const supportsMultimodal = isTextCapable && !/gemma/i.test(lowerId);
+  const supportsStreaming = isTextCapable;
+  const supportsInteractionsApi =
+    isTextCapable &&
+    Boolean(GoogleGenAIClass) &&
+    (/^gemini-(?:3|4)/i.test(lowerId) || /flash|pro|hydrogen|neon|argon|carbon/i.test(lowerId));
+  const supportsReasoning = isTextCapable && !/^gemini-1/i.test(lowerId);
+
+  return {
+    id,
+    fullName: fullName || `models/${id}`,
+    provider: 'gemini',
+    displayName,
+    description: desc.slice(0, 220),
+    inputTokenLimit: Number(rawModel?.inputTokenLimit || 0) || null,
+    outputTokenLimit: Number(rawModel?.outputTokenLimit || 0) || null,
+    supportedActions: methods,
+    apiMethodsSupported: [
+      ...(supportsGenerateContent ? ['generateContent'] : []),
+      ...(supportsInteractionsApi ? ['interactions'] : [])
+    ],
+    capabilities: {
+      text: isTextCapable,
+      streaming: supportsStreaming,
+      structuredOutput: supportsStructuredOutput,
+      toolCalling: supportsToolCalling,
+      multimodal: supportsMultimodal,
+      reasoning: supportsReasoning,
+      interactionsApi: supportsInteractionsApi
+    },
+    isDeprecated,
+    usableForCopilot: isTextCapable && !isDeprecated,
+    modalityCategory: isEmbedding
+      ? 'embedding'
+      : isAudioTtsOnly
+        ? 'speech'
+        : isLiveOnly
+          ? 'live'
+          : isImageGen
+            ? 'image'
+            : isVideoOrWorld
+              ? 'video'
+              : isLyria
+                ? 'music'
+                : isDecisionOnly
+                  ? 'decision'
+                  : 'text'
+  };
+}
+
+function inferGroqCapabilities(rawModel) {
+  const id = String(rawModel?.id || '').trim();
+  const lower = id.toLowerCase();
+  const isAudioOrGuard = /whisper|guard|tts|safeguard|prompt-guard|orpheus/i.test(lower);
+  const isTextCapable = Boolean(id) && !isAudioOrGuard;
+  const isReasoning = /llama-3\.3|gpt-oss|qwen|deepseek|r1/i.test(lower);
+  const supportsStructured = isTextCapable && /llama-3\.3|llama-3\.1|gpt-oss|qwen|llama-4/i.test(lower);
+
+  return {
+    id,
+    fullName: id,
+    provider: 'groq',
+    displayName: id,
+    description: rawModel?.owned_by ? `Owned by ${rawModel.owned_by}` : 'Groq Chat Completions model',
+    inputTokenLimit: Number(rawModel?.context_window || 0) || null,
+    outputTokenLimit: Number(rawModel?.max_completion_tokens || 0) || null,
+    supportedActions: isTextCapable ? ['chat.completions'] : ['specialized'],
+    apiMethodsSupported: isTextCapable ? ['chat_completions'] : [],
+    capabilities: {
+      text: isTextCapable,
+      streaming: isTextCapable,
+      structuredOutput: supportsStructured,
+      toolCalling: supportsStructured,
+      multimodal: /vision|llama-4/i.test(lower),
+      reasoning: isReasoning,
+      interactionsApi: false
+    },
+    isDeprecated: false,
+    usableForCopilot: isTextCapable,
+    modalityCategory: isAudioOrGuard ? 'specialized' : 'text'
+  };
+}
+
+async function fetchGeminiModelsRaw(apiKey) {
+  const models = [];
+  if (GoogleGenAIClass) {
+    try {
+      const ai = new GoogleGenAIClass({
+        apiKey,
+        httpOptions: { headers: { 'User-Agent': 'aistudio-build' }, timeout: 9000 }
+      });
+      if (ai.models && typeof ai.models.list === 'function') {
+        const pager = await Promise.race([
+          ai.models.list({ config: { pageSize: 100 } }),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('Gemini models.list timed out')), 9000))
+        ]);
+        if (pager && typeof pager[Symbol.asyncIterator] === 'function') {
+          for await (const m of pager) {
+            models.push(m);
+            if (models.length >= 120) break;
+          }
+          if (models.length) return models;
+        } else if (Array.isArray(pager?.page)) {
+          return pager.page;
+        } else if (Array.isArray(pager?.models)) {
+          return pager.models;
+        }
+      }
+    } catch (sdkErr) {
+      // Fallback directly to v1beta REST endpoint if SDK pager wrapper differs or fails
+      console.warn('[aiModelService] Gemini SDK models.list notice:', redactSecretText(sdkErr.message));
+    }
+  }
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 9000);
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', {
+      headers: { 'x-goog-api-key': apiKey, 'User-Agent': 'aistudio-build' },
+      signal: ctrl.signal
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data?.error?.message || `Gemini models list HTTP ${res.status}`);
+      err.status = res.status;
+      throw err;
+    }
+    return Array.isArray(data?.models) ? data.models : [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function discoverProviderModels(providerInput = 'all', actor = null) {
+  const providers = providerInput === 'all' ? ['gemini', 'groq'] : [providerInput];
+  const cfg = loadModelConfig();
+  const results = {};
+
+  for (const provider of providers) {
+    if (provider === 'gemini') {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey) {
+        cfg.discovery.gemini.lastError = 'GEMINI_API_KEY is not configured in server secrets.';
+        results.gemini = { ok: false, errorCategory: 'auth_error', error: cfg.discovery.gemini.lastError, models: cfg.discovery.gemini.models || [] };
+        continue;
+      }
+      try {
+        const raw = await fetchGeminiModelsRaw(apiKey);
+        const mapped = raw
+          .map(inferGeminiCapabilities)
+          .filter((m) => m.id)
+          .sort((a, b) => {
+            if (a.usableForCopilot !== b.usableForCopilot) return a.usableForCopilot ? -1 : 1;
+            const rank = (id) => {
+              if (/^gemini-3\.5-flash-lite$/i.test(id)) return 0;
+              if (/^gemini-3\.1-flash-lite$/i.test(id)) return 1;
+              if (/^gemini-3/i.test(id)) return 2;
+              if (/^gemini-4-hydrogen$/i.test(id)) return 3;
+              if (/^gemini-4-neon$/i.test(id)) return 4;
+              if (/^gemini-4-/i.test(id)) return 5;
+              return 10;
+            };
+            return rank(a.id) - rank(b.id) || a.id.localeCompare(b.id);
+          });
+        cfg.discovery.gemini = {
+          lastDiscoveredAt: new Date().toISOString(),
+          lastError: null,
+          models: mapped
+        };
+        results.gemini = { ok: true, count: mapped.length, usableCount: mapped.filter((m) => m.usableForCopilot).length, models: mapped };
+      } catch (err) {
+        const classified = classifyProviderError(err);
+        cfg.discovery.gemini.lastError = redactSecretText(err.message);
+        results.gemini = {
+          ok: false,
+          errorCategory: classified.category,
+          error: redactSecretText(classified.userMessage),
+          models: cfg.discovery.gemini.models || []
+        };
+      }
+    } else if (provider === 'groq') {
+      const apiKey = process.env.GROQ_API_KEY;
+      if (!apiKey) {
+        cfg.discovery.groq.lastError = 'GROQ_API_KEY is not configured in server secrets.';
+        results.groq = { ok: false, errorCategory: 'auth_error', error: cfg.discovery.groq.lastError, models: cfg.discovery.groq.models || [] };
+        continue;
+      }
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 8000);
+        const res = await fetch('https://api.groq.com/openai/v1/models', {
+          headers: { Authorization: `Bearer ${apiKey}` },
+          signal: ctrl.signal
+        });
+        clearTimeout(timer);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const err = new Error(data?.error?.message || `Groq models list HTTP ${res.status}`);
+          err.status = res.status;
+          throw err;
+        }
+        const mapped = (data?.data || [])
+          .map(inferGroqCapabilities)
+          .filter((m) => m.id)
+          .sort((a, b) => {
+            if (a.usableForCopilot !== b.usableForCopilot) return a.usableForCopilot ? -1 : 1;
+            const rank = (id) => {
+              if (/gpt-oss-120b/i.test(id)) return 0;
+              if (/llama-3\.3-70b/i.test(id)) return 1;
+              if (/llama-3\.1-8b/i.test(id)) return 2;
+              return 5;
+            };
+            return rank(a.id) - rank(b.id) || a.id.localeCompare(b.id);
+          });
+        cfg.discovery.groq = {
+          lastDiscoveredAt: new Date().toISOString(),
+          lastError: null,
+          models: mapped
+        };
+        results.groq = { ok: true, count: mapped.length, usableCount: mapped.filter((m) => m.usableForCopilot).length, models: mapped };
+      } catch (err) {
+        const classified = classifyProviderError(err);
+        cfg.discovery.groq.lastError = redactSecretText(err.message);
+        results.groq = {
+          ok: false,
+          errorCategory: classified.category,
+          error: redactSecretText(classified.userMessage),
+          models: cfg.discovery.groq.models || []
+        };
+      }
+    }
+  }
+
+  // Auto-heal empty or deprecated default/fallback selections using discovered usable models
+  ensureValidModelDefaults(cfg);
+  saveModelConfig(cfg);
+
+  if (actor) {
+    cmsStore.recordActivity({
+      actor,
+      action: 'discover_models',
+      resourceType: 'ai_model_control',
+      summary: `Discovered AI models (${Object.keys(results).map((k) => `${k}: ${results[k].usableCount || 0} usable`).join(', ')})`
+    });
+  }
+
+  return { config: cfg, results };
+}
+
+function getDiscoveredModelRecord(cfg, provider, modelId) {
+  const cleanId = String(modelId || '').replace(/^models\//, '').trim();
+  const list = cfg.discovery?.[provider]?.models || [];
+  return list.find((m) => m.id === cleanId) || null;
+}
+
+function ensureValidModelDefaults(cfg) {
+  const gemUsable = (cfg.discovery?.gemini?.models || []).filter((m) => m.usableForCopilot);
+  const groqUsable = (cfg.discovery?.groq?.models || []).filter((m) => m.usableForCopilot);
+
+  const pickBestGemini = (exclude = '') => {
+    const prefs = [
+      process.env.GEMINI_MODEL,
+      'gemini-3.5-flash-lite',
+      'gemini-3.1-flash-lite',
+      'gemini-4-hydrogen',
+      'gemini-4-neon',
+      'gemini-4-argon'
+    ].filter(Boolean);
+    for (const p of prefs) {
+      if (p !== exclude && gemUsable.some((m) => m.id === p)) return p;
+    }
+    return gemUsable.find((m) => m.id !== exclude)?.id || '';
+  };
+
+  const pickBestGroq = (exclude = '') => {
+    const prefs = [process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-20b'].filter(Boolean);
+    for (const p of prefs) {
+      if (p !== exclude && groqUsable.some((m) => m.id === p)) return p;
+    }
+    return groqUsable.find((m) => m.id !== exclude)?.id || '';
+  };
+
+  if (!cfg.defaultModel || DEPRECATED_MODEL_RE.test(cfg.defaultModel) || (gemUsable.length && cfg.defaultProvider === 'gemini' && !gemUsable.some((m) => m.id === cfg.defaultModel))) {
+    if (gemUsable.length) {
+      cfg.defaultProvider = 'gemini';
+      cfg.defaultModel = pickBestGemini();
+    } else if (groqUsable.length && !process.env.GEMINI_API_KEY) {
+      cfg.defaultProvider = 'groq';
+      cfg.defaultModel = pickBestGroq();
+    } else if (!cfg.defaultModel) {
+      cfg.defaultProvider = 'gemini';
+      cfg.defaultModel = process.env.GEMINI_MODEL && !DEPRECATED_MODEL_RE.test(process.env.GEMINI_MODEL) ? process.env.GEMINI_MODEL : 'gemini-3.5-flash-lite';
+    }
+  }
+
+  if (!cfg.fallbackModel || DEPRECATED_MODEL_RE.test(cfg.fallbackModel) || cfg.fallbackModel === cfg.defaultModel) {
+    if (cfg.fallbackProvider === 'gemini' && gemUsable.length) {
+      cfg.fallbackModel = pickBestGemini(cfg.defaultModel);
+    } else if (groqUsable.length) {
+      cfg.fallbackProvider = 'groq';
+      cfg.fallbackModel = pickBestGroq(cfg.defaultModel);
+    }
+  }
+
+  if (!cfg.crossProviderFallbackModel && groqUsable.length) {
+    cfg.crossProviderFallbackProvider = 'groq';
+    cfg.crossProviderFallbackModel = pickBestGroq();
+  }
+}
+
+async function ensureDiscoveredIfEmpty() {
+  const cfg = loadModelConfig();
+  const needsGemini = Boolean(process.env.GEMINI_API_KEY) && !(cfg.discovery?.gemini?.models || []).length && !cfg.discovery?.gemini?.lastDiscoveredAt;
+  const needsGroq = Boolean(process.env.GROQ_API_KEY) && !(cfg.discovery?.groq?.models || []).length && !cfg.discovery?.groq?.lastDiscoveredAt;
+  if (needsGemini || needsGroq) {
+    await discoverProviderModels('all');
+    return loadModelConfig();
+  }
+  return cfg;
+}
+
+function updateModelTelemetry(provider, modelId, telemetryPatch = {}) {
+  const cfg = loadModelConfig();
+  const key = modelHealthKey(provider, modelId);
+  const existing = cfg.modelHealth[key] || {
+    provider,
+    model: modelId,
+    status: 'unknown',
+    lastSuccessAt: null,
+    lastFailureAt: null,
+    lastErrorCategory: null,
+    lastErrorMessage: null,
+    lastLatencyMs: null,
+    lastApiMethod: null,
+    testedCapabilities: null
+  };
+  const next = { ...existing, ...telemetryPatch };
+  cfg.modelHealth[key] = next;
+  if (telemetryPatch.status === 'available' && telemetryPatch.recordAsLastUsed) {
+    cfg.lastUsed = {
+      provider,
+      model: modelId,
+      apiMethod: telemetryPatch.lastApiMethod || existing.lastApiMethod || 'generateContent',
+      taskKey: telemetryPatch.taskKey || 'casual_chat',
+      at: new Date().toISOString()
+    };
+  }
+  saveModelConfig(cfg);
+  return next;
+}
+
+// Extract rate limit info from HTTP response headers (when exposed by Groq or Google REST)
+function extractRateLimitHeaders(headers) {
+  if (!headers || typeof headers.get !== 'function') return null;
+  const remReq = headers.get('x-ratelimit-remaining-requests');
+  const limReq = headers.get('x-ratelimit-limit-requests');
+  const remTok = headers.get('x-ratelimit-remaining-tokens');
+  const limTok = headers.get('x-ratelimit-limit-tokens');
+  if (!remReq && !limReq && !remTok && !limTok) return null;
+  return {
+    remainingRequests: remReq != null ? Number(remReq) : null,
+    limitRequests: limReq != null ? Number(limReq) : null,
+    remainingTokens: remTok != null ? Number(remTok) : null,
+    limitTokens: limTok != null ? Number(limTok) : null,
+    capturedAt: new Date().toISOString()
+  };
+}
+
+// ===== ADAPTER LAYER (generateContent / interactions / Groq chat.completions) =====
+async function invokeGeminiGenerateContent({ apiKey, model, systemInstruction, messages, temperature = 0.4, timeoutMs = 14000, jsonSchema = null, jsonObjectMode = false }) {
+  if (!GoogleGenAIClass) {
+    throw new Error('@google/genai SDK is not installed.');
+  }
+  const ai = new GoogleGenAIClass({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' }, timeout: timeoutMs }
+  });
+
+  const contents = [];
+  for (const m of messages || []) {
+    const role = m.role === 'model' || m.role === 'assistant' ? 'model' : 'user';
+    const text = String(m.content || m.text || '').trim();
+    if (!text) continue;
+    contents.push({ role, parts: [{ text }] });
+  }
+  if (!contents.length) {
+    contents.push({ role: 'user', parts: [{ text: 'Hello' }] });
+  }
+
+  const config = {};
+  if (systemInstruction) config.systemInstruction = systemInstruction;
+  // Never pass deprecated sampling params (temperature) to Gemini 4 text models per SDK contract
+  if (!isGemini4TextModel(model) && typeof temperature === 'number') {
+    config.temperature = temperature;
+  }
+  if (jsonSchema) {
+    config.responseMimeType = 'application/json';
+    config.responseSchema = jsonSchema;
+  } else if (jsonObjectMode) {
+    config.responseMimeType = 'application/json';
+  }
+
+  const start = Date.now();
+  const res = await Promise.race([
+    ai.models.generateContent({ model, contents, config }),
+    new Promise((_, rej) => setTimeout(() => rej(new Error(`Gemini timeout (${model})`)), timeoutMs))
+  ]);
+  const latencyMs = Date.now() - start;
+  const text = String(res?.text || '').trim();
+  if (!text) throw new Error('Empty response from Gemini');
+
+  const meta = res?.usageMetadata || {};
+  return {
+    text,
+    provider: 'gemini',
+    model,
+    apiMethod: 'generateContent',
+    latencyMs,
+    usage: {
+      inputTokens: Number(meta.promptTokenCount || 0),
+      outputTokens: Number(meta.candidatesTokenCount || 0),
+      totalTokens: Number(meta.totalTokenCount || (Number(meta.promptTokenCount || 0) + Number(meta.candidatesTokenCount || 0)))
+    },
+    rateLimits: null
+  };
+}
+
+async function invokeGeminiInteractions({ apiKey, model, systemInstruction, messages, timeoutMs = 15000, responseFormat = null }) {
+  if (!GoogleGenAIClass) {
+    throw new Error('@google/genai SDK is not installed.');
+  }
+  const ai = new GoogleGenAIClass({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' }, timeout: timeoutMs }
+  });
+  if (!ai.interactions || typeof ai.interactions.create !== 'function') {
+    const err = new Error('Interactions API is unavailable in the installed SDK.');
+    err.status = 400;
+    throw err;
+  }
+
+  // Format multi-turn transcript cleanly for stateless interaction execution
+  const turns = (messages || []).filter((m) => String(m.content || m.text || '').trim());
+  let inputPayload = '';
+  if (turns.length <= 1) {
+    inputPayload = String(turns[0]?.content || turns[0]?.text || 'Hello').trim();
+  } else {
+    inputPayload = turns
+      .map((m) => `${m.role === 'assistant' || m.role === 'model' ? 'Assistant' : 'User'}: ${String(m.content || m.text || '').trim()}`)
+      .join('\n\n');
+  }
+
+  const payload = {
+    model,
+    input: inputPayload,
+    store: false
+  };
+  if (systemInstruction) payload.system_instruction = systemInstruction;
+  if (responseFormat) payload.response_format = responseFormat;
+
+  const start = Date.now();
+  const interaction = await Promise.race([
+    ai.interactions.create(payload),
+    new Promise((_, rej) => setTimeout(() => rej(new Error(`Gemini Interactions timeout (${model})`)), timeoutMs))
+  ]);
+  const latencyMs = Date.now() - start;
+
+  let text = String(interaction?.output_text || '').trim();
+  if (!text && Array.isArray(interaction?.steps)) {
+    const parts = [];
+    for (const step of interaction.steps) {
+      if (step?.type === 'model_output' && Array.isArray(step.content)) {
+        for (const c of step.content) {
+          if (c?.type === 'text' && c.text) parts.push(c.text);
+        }
+      }
+    }
+    text = parts.join('\n').trim();
+  }
+  if (!text) throw new Error('Empty response from Gemini Interactions API');
+
+  const u = interaction?.usage || {};
+  const inTok = Number(u.total_input_tokens ?? u.input_tokens ?? 0);
+  const outTok = Number(u.total_output_tokens ?? u.output_tokens ?? 0);
+  return {
+    text,
+    provider: 'gemini',
+    model,
+    apiMethod: 'interactions',
+    latencyMs,
+    usage: {
+      inputTokens: inTok,
+      outputTokens: outTok,
+      totalTokens: Number(u.total_tokens ?? inTok + outTok)
+    },
+    rateLimits: null
+  };
+}
+
+async function invokeGroqChatCompletions({ apiKey, model, systemInstruction, messages, temperature = 0.4, maxTokens = 1800, timeoutMs = 12000, jsonObjectMode = false }) {
+  const formatted = [];
+  if (systemInstruction) formatted.push({ role: 'system', content: systemInstruction });
+  for (const m of messages || []) {
+    const role = m.role === 'assistant' || m.role === 'model' ? 'assistant' : 'user';
+    const content = String(m.content || m.text || '').trim();
+    if (content) formatted.push({ role, content });
+  }
+  if (formatted.length === (systemInstruction ? 1 : 0)) {
+    formatted.push({ role: 'user', content: 'Hello' });
+  }
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  const start = Date.now();
+  try {
+    const body = {
+      model,
+      messages: formatted,
+      temperature,
+      max_tokens: maxTokens
+    };
+    if (jsonObjectMode) {
+      body.response_format = { type: 'json_object' };
+    }
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`
+      },
+      body: JSON.stringify(body),
+      signal: ctrl.signal
+    });
+    const latencyMs = Date.now() - start;
+    const rateLimits = extractRateLimitHeaders(res.headers);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data?.error?.message || `Groq HTTP ${res.status}`);
+      err.status = res.status;
+      err.rateLimits = rateLimits;
+      throw err;
+    }
+    const text = String(data?.choices?.[0]?.message?.content || '').trim();
+    if (!text) throw new Error('Empty Groq response');
+    const u = data?.usage || {};
+    return {
+      text,
+      provider: 'groq',
+      model,
+      apiMethod: 'chat_completions',
+      latencyMs,
+      usage: {
+        inputTokens: Number(u.prompt_tokens || 0),
+        outputTokens: Number(u.completion_tokens || 0),
+        totalTokens: Number(u.total_tokens || Number(u.prompt_tokens || 0) + Number(u.completion_tokens || 0))
+      },
+      rateLimits
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function callSingleAdapter({ provider, model, apiMethod = 'auto', systemInstruction, messages, temperature, maxTokens, timeoutMs, recordMetrics = true, taskKey = 'general', jsonObjectMode = false }) {
+  const cleanModel = String(model || '').replace(/^models\//, '').trim();
+  if (!cleanModel) {
+    const err = new Error(`No model specified for provider ${provider}`);
+    err.status = 400;
+    throw err;
+  }
+  if (DEPRECATED_MODEL_RE.test(cleanModel)) {
+    const err = new Error(`Deprecated or unavailable model blocked: ${cleanModel}`);
+    err.status = 404;
+    throw err;
+  }
+
+  let out = null;
+  if (provider === 'gemini') {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      const err = new Error('GEMINI_API_KEY not configured on server.');
+      err.status = 401;
+      throw err;
+    }
+
+    const cfg = loadModelConfig();
+    const rec = getDiscoveredModelRecord(cfg, 'gemini', cleanModel);
+    if (apiMethod === 'interactions' && !jsonObjectMode) {
+      if (rec && rec.capabilities && rec.capabilities.interactionsApi === false) {
+        const err = new Error(`Model ${cleanModel} does not support the Gemini Interactions API.`);
+        err.status = 400;
+        throw err;
+      }
+      out = await invokeGeminiInteractions({ apiKey, model: cleanModel, systemInstruction, messages, timeoutMs });
+    } else if (apiMethod === 'auto' && !jsonObjectMode) {
+      // Check cached health to see if interactions succeeded or failed previously
+      const h = cfg.modelHealth[modelHealthKey('gemini', cleanModel)];
+      const preferInteractions = h?.interactionsCompatible === true;
+      if (preferInteractions) {
+        try {
+          out = await invokeGeminiInteractions({ apiKey, model: cleanModel, systemInstruction, messages, timeoutMs });
+        } catch (interErr) {
+          const cls = classifyProviderError(interErr);
+          if (cls.category === 'bad_request' || cls.category === 'model_not_found') {
+            updateModelTelemetry('gemini', cleanModel, { interactionsCompatible: false });
+            out = await invokeGeminiGenerateContent({ apiKey, model: cleanModel, systemInstruction, messages, temperature, timeoutMs, jsonObjectMode });
+          } else {
+            throw interErr;
+          }
+        }
+      } else {
+        out = await invokeGeminiGenerateContent({ apiKey, model: cleanModel, systemInstruction, messages, temperature, timeoutMs, jsonObjectMode });
+      }
+    } else {
+      out = await invokeGeminiGenerateContent({ apiKey, model: cleanModel, systemInstruction, messages, temperature, timeoutMs, jsonObjectMode });
+    }
+  } else if (provider === 'groq') {
+    const apiKey = process.env.GROQ_API_KEY;
+    if (!apiKey) {
+      const err = new Error('GROQ_API_KEY not configured on server.');
+      err.status = 401;
+      throw err;
+    }
+    out = await invokeGroqChatCompletions({ apiKey, model: cleanModel, systemInstruction, messages, temperature, maxTokens, timeoutMs, jsonObjectMode });
+  } else {
+    const err = new Error(`Unsupported provider: ${provider}`);
+    err.status = 400;
+    throw err;
+  }
+
+  if (recordMetrics && out) {
+    updateModelTelemetry(out.provider, out.model, {
+      status: 'available',
+      lastSuccessAt: new Date().toISOString(),
+      lastErrorCategory: null,
+      lastErrorMessage: null,
+      lastLatencyMs: out.latencyMs,
+      lastApiMethod: out.apiMethod,
+      rateLimits: out.rateLimits || null,
+      recordAsLastUsed: true,
+      taskKey
+    });
+    if (typeof recordModelMetrics === 'function') {
+      recordModelMetrics({
+        provider: out.provider,
+        model: out.model,
+        taskKey,
+        apiMethod: out.apiMethod,
+        ok: true,
+        latencyMs: out.latencyMs,
+        inputTokens: out.usage?.inputTokens || 0,
+        outputTokens: out.usage?.outputTokens || 0,
+        totalTokens: out.usage?.totalTokens || 0,
+        rateLimits: out.rateLimits || null
+      });
+    }
+  }
+
+  return out;
+}
+
+function isModelCompatibleWithTask(cfg, provider, modelId, taskKey) {
+  const def = TASK_DEFINITIONS.find((t) => t.key === taskKey);
+  if (!def) return { ok: true };
+  const cleanId = String(modelId || '').replace(/^models\//, '').trim();
+  if (!cleanId) return { ok: false, reason: 'Model ID cannot be empty.' };
+  if (DEPRECATED_MODEL_RE.test(cleanId)) {
+    return { ok: false, reason: `Model "${cleanId}" is deprecated and unsupported.` };
+  }
+  const rec = getDiscoveredModelRecord(cfg, provider, cleanId);
+  if (!rec) {
+    // Allow if discovery hasn't run yet for non-deprecated known ID, but check modality regex
+    if (/embedding|whisper|guard|tts|transcribe|imagen|lyria|veo|genie|decision/i.test(cleanId)) {
+      return { ok: false, reason: `Model "${cleanId}" is a specialized modality model and incompatible with ${def.label}.` };
+    }
+    return { ok: true, warning: 'Not yet confirmed via discovery.' };
+  }
+  if (!rec.usableForCopilot) {
+    return { ok: false, reason: `Model "${cleanId}" (${rec.modalityCategory}) cannot handle text Copilot tasks.` };
+  }
+  for (const reqCap of def.requires || []) {
+    if (rec.capabilities && rec.capabilities[reqCap] === false) {
+      return { ok: false, reason: `Model "${cleanId}" lacks required capability "${reqCap}" for ${def.label}.` };
+    }
+  }
+  return { ok: true, record: rec };
+}
+
+function resolveCandidateChain(cfg, taskKey = 'casual_chat', overrideModelSpec = null) {
+  const taskCfg = cfg.tasks?.[taskKey] || { useDefault: true };
+  const hasExplicitOverride = Boolean(overrideModelSpec && overrideModelSpec.model);
+  if (hasExplicitOverride) {
+    const ovProv = overrideModelSpec.provider || cfg.defaultProvider || 'gemini';
+    const compat = isModelCompatibleWithTask(cfg, ovProv, overrideModelSpec.model, taskKey);
+    if (!compat.ok) {
+      const err = new Error(`Selected model rejected: ${compat.reason}`);
+      err.status = 400;
+      throw err;
+    }
+  }
+
+  const primaryProvider = overrideModelSpec?.provider || (!taskCfg.useDefault && taskCfg.provider ? taskCfg.provider : cfg.defaultProvider);
+  const primaryModel = overrideModelSpec?.model || (!taskCfg.useDefault && taskCfg.model ? taskCfg.model : cfg.defaultModel);
+  const primaryApiMethod = overrideModelSpec?.apiMethod || (!taskCfg.useDefault && taskCfg.apiMethod ? taskCfg.apiMethod : cfg.defaultApiMethod || 'auto');
+
+  const candidates = [];
+  const seen = new Set();
+  const pushCandidate = (provider, model, apiMethod = 'auto', role = 'primary') => {
+    const clean = String(model || '').replace(/^models\//, '').trim();
+    if (!provider || !clean) return;
+    if (DEPRECATED_MODEL_RE.test(clean)) return;
+    const compat = isModelCompatibleWithTask(cfg, provider, clean, taskKey);
+    if (!compat.ok) return;
+    const k = `${provider}:${clean}`;
+    if (seen.has(k)) return;
+    seen.add(k);
+    candidates.push({ provider, model: clean, apiMethod, role });
+  };
+
+  pushCandidate(primaryProvider, primaryModel, primaryApiMethod, 'primary');
+
+  if (overrideModelSpec?.disableFallback) {
+    return candidates;
+  }
+
+  // Task-level fallback
+  if (!taskCfg.useDefault && taskCfg.fallbackModel) {
+    pushCandidate(taskCfg.fallbackProvider || primaryProvider, taskCfg.fallbackModel, 'auto', 'task_fallback');
+  }
+
+  // Global same-provider fallback
+  if (cfg.fallbackModel) {
+    pushCandidate(cfg.fallbackProvider || cfg.defaultProvider, cfg.fallbackModel, 'auto', 'global_fallback');
+  }
+
+  // Cross-provider compatible fallback if enabled
+  if (cfg.enableCrossProviderFallback !== false) {
+    if (cfg.crossProviderFallbackModel) {
+      pushCandidate(cfg.crossProviderFallbackProvider || 'groq', cfg.crossProviderFallbackModel, 'auto', 'cross_provider_fallback');
+    }
+    const otherProv = primaryProvider === 'gemini' ? 'groq' : 'gemini';
+    const otherDiscovered = (cfg.discovery?.[otherProv]?.models || []).filter((m) => m.usableForCopilot);
+    for (const m of otherDiscovered.slice(0, 3)) {
+      pushCandidate(otherProv, m.id, 'auto', 'discovered_cross_fallback');
+    }
+  }
+
+  // Remaining discovered usable models on primary provider
+  const sameDiscovered = (cfg.discovery?.[primaryProvider]?.models || []).filter((m) => m.usableForCopilot);
+  for (const m of sameDiscovered.slice(0, 4)) {
+    pushCandidate(primaryProvider, m.id, 'auto', 'discovered_fallback');
+  }
+
+  return candidates;
+}
+
+async function getPublicAiCandidateChain() {
+  const cfg = await ensureDiscoveredIfEmpty();
+  const chain = resolveCandidateChain(cfg, 'public_ai');
+  return { config: cfg, candidates: chain };
+}
+
+class AiProviderFailureError extends Error {
+  constructor(message, details = {}) {
+    super(message);
+    this.name = 'AiProviderFailureError';
+    this.isAiProviderFailure = true;
+    this.code = details.code || 'AI_PROVIDER_FAILED';
+    this.errorCategory = details.errorCategory || 'provider_error';
+    this.httpStatus = details.httpStatus || 502;
+    this.retryable = details.retryable !== false;
+    this.attempts = details.attempts || [];
+  }
+}
+
+async function executeTaskGeneration({
+  taskKey = 'casual_chat',
+  systemInstruction = '',
+  messages = [],
+  temperature = 0.4,
+  maxTokens = 1800,
+  timeoutMs = 15000,
+  overrideModelSpec = null,
+  jsonObjectMode = false
+}) {
+  const cfg = await ensureDiscoveredIfEmpty();
+  const candidates = resolveCandidateChain(cfg, taskKey, overrideModelSpec);
+
+  if (!candidates.length) {
+    throw new AiProviderFailureError(
+      'No compatible AI model is currently configured or available for this task. Open Model Control Centre to discover and test available models.',
+      {
+        code: 'NO_COMPATIBLE_MODEL',
+        errorCategory: 'model_not_found',
+        httpStatus: 503,
+        retryable: true,
+        attempts: []
+      }
+    );
+  }
+
+  const attempts = [];
+  const brokenAuthProviders = new Set();
+
+  for (const cand of candidates) {
+    // Do NOT waste calls retrying more models on a provider whose key just returned auth/permission failure
+    if (brokenAuthProviders.has(cand.provider)) {
+      continue;
+    }
+
+    // Skip a model that returned 404 model_not_found very recently (< 10 mins ago) if another primary/discovered candidate exists
+    const health = cfg.modelHealth[modelHealthKey(cand.provider, cand.model)];
+    if (
+      cand.role !== 'primary' &&
+      health?.lastErrorCategory === 'model_not_found' &&
+      health?.lastFailureAt &&
+      Date.now() - new Date(health.lastFailureAt).getTime() < 10 * 60 * 1000
+    ) {
+      continue;
+    }
+
+    try {
+      const result = await callSingleAdapter({
+        provider: cand.provider,
+        model: cand.model,
+        apiMethod: cand.apiMethod,
+        systemInstruction,
+        messages,
+        temperature,
+        maxTokens,
+        timeoutMs,
+        recordMetrics: true,
+        taskKey,
+        jsonObjectMode
+      });
+      return {
+        ...result,
+        taskKey,
+        usedFallback: cand.role !== 'primary',
+        candidateRole: cand.role,
+        attempts: [...attempts, { provider: cand.provider, model: cand.model, apiMethod: result.apiMethod, ok: true, latencyMs: result.latencyMs }]
+      };
+    } catch (err) {
+      const classified = classifyProviderError(err, err?.status);
+      const safeErrMsg = redactSecretText(err?.message || classified.userMessage).slice(0, 220);
+      attempts.push({
+        provider: cand.provider,
+        model: cand.model,
+        apiMethod: cand.apiMethod,
+        ok: false,
+        category: classified.category,
+        httpStatus: classified.httpStatus,
+        message: safeErrMsg
+      });
+
+      if (classified.category === 'auth_error' || classified.category === 'permission_error') {
+        brokenAuthProviders.add(cand.provider);
+      }
+
+      updateModelTelemetry(cand.provider, cand.model, {
+        status: 'unavailable',
+        lastFailureAt: new Date().toISOString(),
+        lastErrorCategory: classified.category,
+        lastErrorMessage: safeErrMsg,
+        lastApiMethod: cand.apiMethod
+      });
+      recordError(`${cand.provider}:${cand.model}`, `${classified.category}: ${safeErrMsg}`);
+      if (typeof recordModelMetrics === 'function') {
+        recordModelMetrics({
+          provider: cand.provider,
+          model: cand.model,
+          taskKey,
+          apiMethod: cand.apiMethod,
+          ok: false,
+          errorCategory: classified.category
+        });
+      }
+      console.warn(`[aiModelService] ${cand.provider}/${cand.model} (${taskKey}) failed [${classified.category}]: ${safeErrMsg}`);
+      try {
+        require('./monitoringService').captureError({
+          source: 'backend',
+          category: 'ai',
+          severity: classified.category === 'auth_error' || classified.category === 'permission_error' ? 'critical' : 'error',
+          module: `ai-${cand.provider}`,
+          errorType: `Ai_${classified.category}`,
+          message: `${cand.provider}/${cand.model} (${taskKey}) failed: ${safeErrMsg}`,
+          stack: err?.stack || '',
+          statusCode: classified.httpStatus || 502,
+          context: { provider: cand.provider, model: cand.model, taskKey, apiMethod: cand.apiMethod, errorCategory: classified.category }
+        });
+      } catch (_) {}
+    }
+  }
+
+  const last = attempts[attempts.length - 1] || {};
+  const finalStatus = last.httpStatus || 502;
+  const finalCat = last.category || 'provider_error';
+  throw new AiProviderFailureError(
+    attempts.length
+      ? `All compatible AI models failed (${attempts.map((a) => `${a.provider}/${a.model}: ${a.category}`).join('; ')}).`
+      : 'AI providers are unavailable right now.',
+    {
+      code: 'AI_PROVIDER_FAILED',
+      errorCategory: finalCat,
+      httpStatus: finalStatus,
+      retryable: finalCat !== 'auth_error' && finalCat !== 'permission_error',
+      attempts
+    }
+  );
+}
+
+// ===== MODEL TESTING (Distinguishes Connectivity vs Real Tasks) =====
+async function testSingleModel({ provider = 'gemini', model, apiMethod = 'auto', testSuite = 'full' }, actor = null) {
+  const cleanModel = String(model || '').replace(/^models\//, '').trim();
+  if (!cleanModel) throw new Error('Model ID is required.');
+  if (DEPRECATED_MODEL_RE.test(cleanModel)) {
+    throw new Error(`Model "${cleanModel}" is deprecated and cannot be used.`);
+  }
+
+  const checks = {
+    connectivityAndAuth: { ok: false, detail: '', latencyMs: null },
+    basicTextGeneration: { ok: false, detail: '', latencyMs: null, sample: null, apiMethod: null },
+    structuredJsonOutput: { ok: false, detail: '', latencyMs: null },
+    interactionsApiCheck: { ok: false, detail: '', supported: null, latencyMs: null }
+  };
+
+  // Check 1: Connectivity + Authentication via model endpoint / metadata
+  const startConn = Date.now();
+  try {
+    if (provider === 'gemini') {
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey) throw Object.assign(new Error('GEMINI_API_KEY missing on server'), { status: 401 });
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cleanModel)}`, {
+        headers: { 'x-goog-api-key': apiKey, 'User-Agent': 'aistudio-build' }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(data?.error?.message || `HTTP ${res.status}`), { status: res.status });
+      checks.connectivityAndAuth = {
+        ok: true,
+        detail: `Model metadata verified (${data.displayName || cleanModel})`,
+        latencyMs: Date.now() - startConn
+      };
+    } else if (provider === 'groq') {
+      const apiKey = process.env.GROQ_API_KEY;
+      if (!apiKey) throw Object.assign(new Error('GROQ_API_KEY missing on server'), { status: 401 });
+      const groqModelPath = cleanModel.split('/').map((seg) => encodeURIComponent(seg)).join('/');
+      const res = await fetch(`https://api.groq.com/openai/v1/models/${groqModelPath}`, {
+        headers: { Authorization: `Bearer ${apiKey}` }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(data?.error?.message || `HTTP ${res.status}`), { status: res.status });
+      checks.connectivityAndAuth = {
+        ok: true,
+        detail: `Groq model verified (${data.id || cleanModel})`,
+        latencyMs: Date.now() - startConn
+      };
+    } else {
+      throw new Error(`Unsupported provider: ${provider}`);
+    }
+  } catch (err) {
+    const cls = classifyProviderError(err, err?.status);
+    checks.connectivityAndAuth = {
+      ok: false,
+      detail: `${cls.category}: ${redactSecretText(err.message)}`,
+      latencyMs: Date.now() - startConn,
+      errorCategory: cls.category
+    };
+    updateModelTelemetry(provider, cleanModel, {
+      status: 'unavailable',
+      lastFailureAt: new Date().toISOString(),
+      lastErrorCategory: cls.category,
+      lastErrorMessage: redactSecretText(err.message).slice(0, 200)
+    });
+    return {
+      ok: false,
+      provider,
+      model: cleanModel,
+      overallStatus: 'unavailable',
+      errorCategory: cls.category,
+      checks
+    };
+  }
+
+  // Check 2: Real Basic Text Generation
+  try {
+    const textRes = await callSingleAdapter({
+      provider,
+      model: cleanModel,
+      apiMethod: apiMethod === 'interactions' ? 'interactions' : 'generateContent',
+      systemInstruction: 'Reply concisely in one short sentence.',
+      messages: [{ role: 'user', content: 'Confirm you are operational by replying: "Model check passed."' }],
+      temperature: 0.1,
+      timeoutMs: 12000,
+      recordMetrics: false
+    });
+    checks.basicTextGeneration = {
+      ok: true,
+      detail: `Generated ${textRes.usage?.totalTokens || 0} tokens in ${textRes.latencyMs}ms via ${textRes.apiMethod}`,
+      latencyMs: textRes.latencyMs,
+      apiMethod: textRes.apiMethod,
+      usage: textRes.usage,
+      sample: textRes.text.slice(0, 120)
+    };
+  } catch (err) {
+    const cls = classifyProviderError(err, err?.status);
+    checks.basicTextGeneration = {
+      ok: false,
+      detail: `${cls.category}: ${redactSecretText(err.message)}`,
+      errorCategory: cls.category
+    };
+  }
+
+  // Check 3: Structured JSON Output Check (when testSuite !== 'connectivity')
+  if (testSuite !== 'connectivity') {
+    try {
+      const apiKey = provider === 'gemini' ? process.env.GEMINI_API_KEY : process.env.GROQ_API_KEY;
+      let structRes;
+      if (provider === 'gemini') {
+        const schema = GenAIType
+          ? {
+              type: GenAIType.OBJECT,
+              properties: {
+                status: { type: GenAIType.STRING },
+                ready: { type: GenAIType.BOOLEAN }
+              }
+            }
+          : null;
+        structRes = await invokeGeminiGenerateContent({
+          apiKey,
+          model: cleanModel,
+          systemInstruction: 'Return valid JSON only matching {"status":"ok","ready":true}.',
+          messages: [{ role: 'user', content: 'Output JSON status check.' }],
+          timeoutMs: 12000,
+          jsonSchema: schema
+        });
+      } else {
+        structRes = await invokeGroqChatCompletions({
+          apiKey,
+          model: cleanModel,
+          systemInstruction: 'Return valid JSON only with keys "status" and "ready".',
+          messages: [{ role: 'user', content: 'Respond with {"status":"ok","ready":true}' }],
+          temperature: 0,
+          timeoutMs: 12000,
+          jsonObjectMode: true
+        });
+      }
+      const parsed = JSON.parse(structRes.text.replace(/^```json\s*/i, '').replace(/```$/i, '').trim());
+      if (typeof parsed !== 'object' || !parsed) throw new Error('Parsed value is not a JSON object');
+      checks.structuredJsonOutput = {
+        ok: true,
+        detail: `Validated structured JSON object in ${structRes.latencyMs}ms`,
+        latencyMs: structRes.latencyMs
+      };
+    } catch (err) {
+      const cls = classifyProviderError(err, err?.status);
+      checks.structuredJsonOutput = {
+        ok: false,
+        detail: `${cls.category}: ${redactSecretText(err.message)}`,
+        errorCategory: cls.category
+      };
+    }
+  }
+
+  // Check 4: Interactions API Support Check (Gemini only)
+  if (provider === 'gemini' && testSuite !== 'connectivity') {
+    const startInter = Date.now();
+    try {
+      const apiKey = process.env.GEMINI_API_KEY;
+      const interRes = await invokeGeminiInteractions({
+        apiKey,
+        model: cleanModel,
+        systemInstruction: 'Reply concisely.',
+        messages: [{ role: 'user', content: 'Say "Interactions OK".' }],
+        timeoutMs: 8000
+      });
+      checks.interactionsApiCheck = {
+        ok: true,
+        supported: true,
+        detail: `Interactions API verified in ${interRes.latencyMs}ms`,
+        latencyMs: interRes.latencyMs
+      };
+    } catch (err) {
+      const cls = classifyProviderError(err, err?.status);
+      checks.interactionsApiCheck = {
+        ok: false,
+        supported: false,
+        detail: `${cls.category}: ${redactSecretText(err.message).slice(0, 150)}`,
+        latencyMs: Date.now() - startInter
+      };
+    }
+  } else {
+    checks.interactionsApiCheck = {
+      ok: false,
+      supported: false,
+      detail: 'Interactions API applies to Gemini models only.',
+      latencyMs: null
+    };
+  }
+
+  const allOk = checks.connectivityAndAuth.ok && checks.basicTextGeneration.ok;
+  updateModelTelemetry(provider, cleanModel, {
+    status: allOk ? 'available' : 'unavailable',
+    ...(allOk
+      ? {
+          lastSuccessAt: new Date().toISOString(),
+          lastErrorCategory: null,
+          lastErrorMessage: null,
+          lastLatencyMs: checks.basicTextGeneration.latencyMs,
+          lastApiMethod: checks.basicTextGeneration.apiMethod || 'generateContent'
+        }
+      : {
+          lastFailureAt: new Date().toISOString(),
+          lastErrorCategory: checks.basicTextGeneration.errorCategory || 'provider_error',
+          lastErrorMessage: checks.basicTextGeneration.detail
+        }),
+    interactionsCompatible: checks.interactionsApiCheck.supported === true,
+    testedCapabilities: {
+      connectivity: checks.connectivityAndAuth.ok,
+      text: checks.basicTextGeneration.ok,
+      structuredOutput: checks.structuredJsonOutput.ok,
+      interactionsApi: checks.interactionsApiCheck.ok,
+      testedAt: new Date().toISOString()
+    }
+  });
+
+  if (actor) {
+    cmsStore.recordActivity({
+      actor,
+      action: 'test_model',
+      resourceType: 'ai_model_control',
+      summary: `Tested AI model ${provider}/${cleanModel}: ${allOk ? 'Available' : 'Failed'} (text=${checks.basicTextGeneration.ok}, json=${checks.structuredJsonOutput.ok}, interactions=${checks.interactionsApiCheck.ok})`
+    });
+  }
+
+  return {
+    ok: allOk,
+    provider,
+    model: cleanModel,
+    overallStatus: allOk ? 'available' : 'unavailable',
+    checks
+  };
+}
+
+async function verifyProviderCredentials(actor = null) {
+  const status = getProviderCredentialsStatus();
+  const report = { gemini: { configured: status.gemini.configured, valid: false, message: '' }, groq: { configured: status.groq.configured, valid: false, message: '' } };
+
+  if (status.gemini.configured) {
+    try {
+      const raw = await fetchGeminiModelsRaw(process.env.GEMINI_API_KEY);
+      report.gemini.valid = true;
+      report.gemini.message = `Authenticated cleanly (${raw.length} models listed via official API).`;
+    } catch (err) {
+      const cls = classifyProviderError(err, err?.status);
+      report.gemini.valid = false;
+      report.gemini.errorCategory = cls.category;
+      report.gemini.message = redactSecretText(cls.userMessage);
+    }
+  } else {
+    report.gemini.message = 'GEMINI_API_KEY is not set in server environment secrets.';
+  }
+
+  if (status.groq.configured) {
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/models', {
+        headers: { Authorization: `Bearer ${process.env.GROQ_API_KEY}` }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(data?.error?.message || `HTTP ${res.status}`), { status: res.status });
+      report.groq.valid = true;
+      report.groq.message = `Authenticated cleanly (${(data.data || []).length} models accessible).`;
+    } catch (err) {
+      const cls = classifyProviderError(err, err?.status);
+      report.groq.valid = false;
+      report.groq.errorCategory = cls.category;
+      report.groq.message = redactSecretText(cls.userMessage);
+    }
+  } else {
+    report.groq.message = 'GROQ_API_KEY is not set in server environment secrets.';
+  }
+
+  if (actor) {
+    cmsStore.recordActivity({
+      actor,
+      action: 'verify_credentials',
+      resourceType: 'ai_model_control',
+      summary: `Verified AI provider credentials (Gemini=${report.gemini.valid}, Groq=${report.groq.valid})`
+    });
+  }
+  return report;
+}
+
+function validateAndSaveModelConfig(patch = {}, actor = null) {
+  const previous = loadModelConfig();
+
+  // Check raw incoming fields BEFORE normalizeModelConfig strips deprecated strings
+  const rawDefaultModel = typeof patch.defaultModel === 'string' ? patch.defaultModel.replace(/^models\//, '').trim() : '';
+  if (rawDefaultModel && DEPRECATED_MODEL_RE.test(rawDefaultModel)) {
+    const err = new Error(`Default model rejected: Model "${rawDefaultModel}" is deprecated and unsupported.`);
+    err.status = 400;
+    throw err;
+  }
+  const rawFallbackModel = typeof patch.fallbackModel === 'string' ? patch.fallbackModel.replace(/^models\//, '').trim() : '';
+  if (rawFallbackModel && DEPRECATED_MODEL_RE.test(rawFallbackModel)) {
+    const err = new Error(`Fallback model rejected: Model "${rawFallbackModel}" is deprecated and unsupported.`);
+    err.status = 400;
+    throw err;
+  }
+  const rawCrossModel = typeof patch.crossProviderFallbackModel === 'string' ? patch.crossProviderFallbackModel.replace(/^models\//, '').trim() : '';
+  if (rawCrossModel && DEPRECATED_MODEL_RE.test(rawCrossModel)) {
+    const err = new Error(`Cross-provider fallback rejected: Model "${rawCrossModel}" is deprecated and unsupported.`);
+    err.status = 400;
+    throw err;
+  }
+  if (patch.tasks && typeof patch.tasks === 'object') {
+    for (const def of TASK_DEFINITIONS) {
+      const rawT = patch.tasks[def.key];
+      if (!rawT || typeof rawT !== 'object') continue;
+      const rawTm = typeof rawT.model === 'string' ? rawT.model.replace(/^models\//, '').trim() : '';
+      if (rawTm && DEPRECATED_MODEL_RE.test(rawTm)) {
+        const err = new Error(`Task "${def.label}" rejected: Model "${rawTm}" is deprecated and unsupported.`);
+        err.status = 400;
+        throw err;
+      }
+      const rawTfm = typeof rawT.fallbackModel === 'string' ? rawT.fallbackModel.replace(/^models\//, '').trim() : '';
+      if (rawTfm && DEPRECATED_MODEL_RE.test(rawTfm)) {
+        const err = new Error(`Fallback for "${def.label}" rejected: Model "${rawTfm}" is deprecated and unsupported.`);
+        err.status = 400;
+        throw err;
+      }
+    }
+  }
+
+  const next = normalizeModelConfig({
+    ...previous,
+    ...patch,
+    tasks: {
+      ...(previous.tasks || {}),
+      ...(patch.tasks || {})
+    },
+    budgetThresholds: {
+      ...(previous.budgetThresholds || {}),
+      ...(patch.budgetThresholds || {})
+    },
+    discovery: previous.discovery,
+    modelHealth: previous.modelHealth
+  });
+
+  // Strict validation before saving: reject invalid/incompatible models & preserve previous config
+  if (next.defaultModel) {
+    const compat = isModelCompatibleWithTask(next, next.defaultProvider, next.defaultModel, 'casual_chat');
+    if (!compat.ok) {
+      const err = new Error(`Default model rejected: ${compat.reason}`);
+      err.status = 400;
+      throw err;
+    }
+  }
+  if (next.defaultApiMethod === 'interactions' && next.defaultProvider !== 'gemini') {
+    const err = new Error('The Interactions API method is only supported on Gemini models.');
+    err.status = 400;
+    throw err;
+  }
+  if (next.fallbackModel) {
+    const fbCompat = isModelCompatibleWithTask(next, next.fallbackProvider || next.defaultProvider, next.fallbackModel, 'casual_chat');
+    if (!fbCompat.ok) {
+      const err = new Error(`Fallback model rejected: ${fbCompat.reason}`);
+      err.status = 400;
+      throw err;
+    }
+  }
+
+  for (const def of TASK_DEFINITIONS) {
+    const t = next.tasks[def.key];
+    if (!t || t.useDefault) continue;
+    const prov = t.provider || next.defaultProvider;
+    const compat = isModelCompatibleWithTask(next, prov, t.model, def.key);
+    if (!compat.ok) {
+      const err = new Error(`Task "${def.label}" rejected: ${compat.reason}`);
+      err.status = 400;
+      throw err;
+    }
+    if (t.apiMethod === 'interactions' && prov !== 'gemini') {
+      const err = new Error(`Task "${def.label}" cannot use Interactions API with provider "${prov}".`);
+      err.status = 400;
+      throw err;
+    }
+    if (t.fallbackModel) {
+      const fbProv = t.fallbackProvider || prov;
+      const fbCompat = isModelCompatibleWithTask(next, fbProv, t.fallbackModel, def.key);
+      if (!fbCompat.ok) {
+        const err = new Error(`Fallback for "${def.label}" rejected: ${fbCompat.reason}`);
+        err.status = 400;
+        throw err;
+      }
+    }
+  }
+
+  next.version = (previous.version || 1) + 1;
+  next.updatedAt = new Date().toISOString();
+  next.updatedBy = actor?.email || 'admin';
+
+  const saved = saveModelConfig(next);
+  if (actor) {
+    cmsStore.recordActivity({
+      actor,
+      action: 'update_model_config',
+      resourceType: 'ai_model_control',
+      summary: `Updated AI Model Control configuration v${saved.version} (Default: ${saved.defaultProvider}/${saved.defaultModel}, Method: ${saved.defaultApiMethod})`
+    });
+  }
+  return saved;
+}
+
+async function getControlCentreOverview() {
+  const cfg = await ensureDiscoveredIfEmpty();
+  const usage = typeof loadUsage === 'function' ? loadUsage() : {};
+  const credentials = getProviderCredentialsStatus();
+
+  const dailyReq = Number(usage?.daily?.textRequests || 0);
+  const monthlyReq = Number(usage?.monthly?.textRequests || usage?.totals?.textRequests || 0);
+  const dailyTokens = Number(usage?.daily?.totalTokens || 0);
+  const warnings = [];
+  if (dailyReq >= cfg.budgetThresholds.dailyRequestsWarn * 0.8) {
+    warnings.push(`Daily requests (${dailyReq}) are at or above 80% of warning threshold (${cfg.budgetThresholds.dailyRequestsWarn}).`);
+  }
+  if (monthlyReq >= cfg.budgetThresholds.monthlyRequestsWarn * 0.8) {
+    warnings.push(`Monthly requests (${monthlyReq}) are at or above 80% of warning threshold (${cfg.budgetThresholds.monthlyRequestsWarn}).`);
+  }
+  if (dailyTokens >= cfg.budgetThresholds.dailyTokensWarn * 0.8) {
+    warnings.push(`Daily tokens (${dailyTokens.toLocaleString()}) are at or above 80% of warning threshold (${cfg.budgetThresholds.dailyTokensWarn.toLocaleString()}).`);
+  }
+
+  return {
+    credentials,
+    tasks: TASK_DEFINITIONS,
+    supportedApiMethods: SUPPORTED_API_METHODS,
+    config: cfg,
+    usage: {
+      ...usage,
+      costDisclosure:
+        'Token counts, request counts, latency, and Groq rate-limit headers reflect actual provider API responses. Direct billing/cost totals are not exposed by the Gemini/Groq inference APIs; view invoice billing in Google AI Studio or Groq Console.',
+      warnings
+    }
+  };
+}
+
+module.exports = {
+  TASK_DEFINITIONS,
+  SUPPORTED_API_METHODS,
+  DEPRECATIONS_BLOCKED_RE: DEPRECATED_MODEL_RE,
+  isGemini4TextModel,
+  loadModelConfig,
+  saveModelConfig,
+  validateAndSaveModelConfig,
+  discoverProviderModels,
+  testSingleModel,
+  verifyProviderCredentials,
+  executeTaskGeneration,
+  callSingleAdapter,
+  getPublicAiCandidateChain,
+  updateModelTelemetry,
+  getControlCentreOverview,
+  getProviderCredentialsStatus,
+  classifyProviderError,
+  redactSecretText,
+  isModelCompatibleWithTask,
+  AiProviderFailureError
+};

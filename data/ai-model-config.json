@@ -1,0 +1,1472 @@
+{
+  "version": 3,
+  "defaultProvider": "gemini",
+  "defaultModel": "gemini-3.1-flash-lite",
+  "defaultApiMethod": "auto",
+  "fallbackProvider": "gemini",
+  "fallbackModel": "gemini-4-hydrogen",
+  "enableCrossProviderFallback": true,
+  "crossProviderFallbackProvider": "groq",
+  "crossProviderFallbackModel": "openai/gpt-oss-120b",
+  "budgetThresholds": {
+    "dailyRequestsWarn": 500,
+    "monthlyRequestsWarn": 10000,
+    "dailyTokensWarn": 500000
+  },
+  "tasks": {
+    "casual_chat": {
+      "useDefault": true,
+      "provider": "",
+      "model": "",
+      "apiMethod": "auto",
+      "fallbackProvider": "",
+      "fallbackModel": ""
+    },
+    "public_ai": {
+      "useDefault": true,
+      "provider": "",
+      "model": "",
+      "apiMethod": "auto",
+      "fallbackProvider": "",
+      "fallbackModel": ""
+    },
+    "website_inspection": {
+      "useDefault": true,
+      "provider": "",
+      "model": "",
+      "apiMethod": "auto",
+      "fallbackProvider": "",
+      "fallbackModel": ""
+    },
+    "code_analysis": {
+      "useDefault": true,
+      "provider": "",
+      "model": "",
+      "apiMethod": "auto",
+      "fallbackProvider": "",
+      "fallbackModel": ""
+    },
+    "complex_reasoning": {
+      "useDefault": true,
+      "provider": "",
+      "model": "",
+      "apiMethod": "auto",
+      "fallbackProvider": "",
+      "fallbackModel": ""
+    },
+    "proposal_generation": {
+      "useDefault": true,
+      "provider": "",
+      "model": "",
+      "apiMethod": "auto",
+      "fallbackProvider": "",
+      "fallbackModel": ""
+    },
+    "content_generation": {
+      "useDefault": true,
+      "provider": "",
+      "model": "",
+      "apiMethod": "auto",
+      "fallbackProvider": "",
+      "fallbackModel": ""
+    },
+    "prompt_generation": {
+      "useDefault": true,
+      "provider": "",
+      "model": "",
+      "apiMethod": "auto",
+      "fallbackProvider": "",
+      "fallbackModel": ""
+    },
+    "structured_cms_updates": {
+      "useDefault": true,
+      "provider": "",
+      "model": "",
+      "apiMethod": "auto",
+      "fallbackProvider": "",
+      "fallbackModel": ""
+    }
+  },
+  "discovery": {
+    "gemini": {
+      "lastDiscoveredAt": "2026-12-12T13:31:13.666Z",
+      "lastError": null,
+      "models": [
+        {
+          "id": "gemini-3.5-flash-lite",
+          "fullName": "models/gemini-3.5-flash-lite",
+          "provider": "gemini",
+          "displayName": "Gemini 3.5 Flash Lite",
+          "description": "Gemini 3.5 Flash Lite",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "createCachedContent",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent",
+            "interactions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": true
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-3.1-flash-lite",
+          "fullName": "models/gemini-3.1-flash-lite",
+          "provider": "gemini",
+          "displayName": "Gemini 3.1 Flash Lite",
+          "description": "Gemini 3.1 Flash Lite",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "createCachedContent",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent",
+            "interactions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": true
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-3.5-flash",
+          "fullName": "models/gemini-3.5-flash",
+          "provider": "gemini",
+          "displayName": "Gemini 3.5 Flash",
+          "description": "Gemini 3.5 Flash",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "createCachedContent",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent",
+            "interactions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": true
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-3.6-flash",
+          "fullName": "models/gemini-3.6-flash",
+          "provider": "gemini",
+          "displayName": "Gemini 3.6 Flash",
+          "description": "Gemini 3.6 Flash",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "createCachedContent",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent",
+            "interactions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": true
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-3.7-flash",
+          "fullName": "models/gemini-3.7-flash",
+          "provider": "gemini",
+          "displayName": "Gemini 3.7 Flash",
+          "description": "Gemini 3.7 Flash",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "createCachedContent",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent",
+            "interactions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": true
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-3.8-flash",
+          "fullName": "models/gemini-3.8-flash",
+          "provider": "gemini",
+          "displayName": "Gemini 3.8 Flash",
+          "description": "Gemini 3.8 Flash",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "createCachedContent",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent",
+            "interactions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": true
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-4-hydrogen",
+          "fullName": "models/gemini-4-hydrogen",
+          "provider": "gemini",
+          "displayName": "Gemini 4 Hydrogen",
+          "description": "Gemini 4 Hydrogen",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent",
+            "interactions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": true
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-4-neon",
+          "fullName": "models/gemini-4-neon",
+          "provider": "gemini",
+          "displayName": "Gemini 4 Neon",
+          "description": "Gemini 4 Neon",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent",
+            "interactions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": true
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-4-argon",
+          "fullName": "models/gemini-4-argon",
+          "provider": "gemini",
+          "displayName": "Gemini 4 Argon",
+          "description": "Gemini 4 Argon",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 32768,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent",
+            "interactions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": true
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-4-carbon",
+          "fullName": "models/gemini-4-carbon",
+          "provider": "gemini",
+          "displayName": "Gemini 4 Carbon",
+          "description": "Gemini 4 Carbon",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 32768,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent",
+            "interactions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": true
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "antigravity-preview-05-2026",
+          "fullName": "models/antigravity-preview-05-2026",
+          "provider": "gemini",
+          "displayName": "Antigravity Agent Preview",
+          "description": "Preview release of Antigravity Agent (05-2026)",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "antigravity-preview-09-2026",
+          "fullName": "models/antigravity-preview-09-2026",
+          "provider": "gemini",
+          "displayName": "Antigravity Agent Preview",
+          "description": "Preview release of Antigravity Agent (09-2026)",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "antigravity-preview-latest",
+          "fullName": "models/antigravity-preview-latest",
+          "provider": "gemini",
+          "displayName": "Antigravity Agent Preview Latest",
+          "description": "Latest preview release of Antigravity Agent",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "deep-research-max-preview-04-2026",
+          "fullName": "models/deep-research-max-preview-04-2026",
+          "provider": "gemini",
+          "displayName": "Deep Research Max Preview (Apr-21-2026)",
+          "description": "Preview release (April 21st, 2026) of Deep Research Max",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "deep-research-preview-04-2026",
+          "fullName": "models/deep-research-preview-04-2026",
+          "provider": "gemini",
+          "displayName": "Deep Research Preview (Apr-21-2026)",
+          "description": "Preview release (April 21th, 2026) of Deep Research",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-2.5-pro",
+          "fullName": "models/gemini-2.5-pro",
+          "provider": "gemini",
+          "displayName": "Gemini 2.5 Pro",
+          "description": "Stable release (June 17th, 2025) of Gemini 2.5 Pro",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "createCachedContent",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent",
+            "interactions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": true
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-nano-banana-2.1",
+          "fullName": "models/gemini-nano-banana-2.1",
+          "provider": "gemini",
+          "displayName": "Nano Banana 2.1",
+          "description": "Gemini Nano Banana 2.1.",
+          "inputTokenLimit": 65536,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-nano-banana-3",
+          "fullName": "models/gemini-nano-banana-3",
+          "provider": "gemini",
+          "displayName": "Nano Banana 3",
+          "description": "Gemini Nano Banana 3.",
+          "inputTokenLimit": 131072,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-omni-flash-preview",
+          "fullName": "models/gemini-omni-flash-preview",
+          "provider": "gemini",
+          "displayName": "Gemini Omni Flash Preview",
+          "description": "Gemini Omni Flash Preview",
+          "inputTokenLimit": 131072,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens"
+          ],
+          "apiMethodsSupported": [
+            "generateContent",
+            "interactions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": true
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "video"
+        },
+        {
+          "id": "gemma-4-26b-a4b-it",
+          "fullName": "models/gemma-4-26b-a4b-it",
+          "provider": "gemini",
+          "displayName": "Gemma 4 26B A4B IT",
+          "description": "Gemma 4 26B A4B IT",
+          "inputTokenLimit": 262144,
+          "outputTokenLimit": 32768,
+          "supportedActions": [
+            "generateContent",
+            "countTokens"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": true,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemma-4-31b-it",
+          "fullName": "models/gemma-4-31b-it",
+          "provider": "gemini",
+          "displayName": "Gemma 4 31B IT",
+          "description": "Gemma 4 31B IT",
+          "inputTokenLimit": 262144,
+          "outputTokenLimit": 32768,
+          "supportedActions": [
+            "generateContent",
+            "countTokens"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": true,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-3-pro-image",
+          "fullName": "models/gemini-3-pro-image",
+          "provider": "gemini",
+          "displayName": "Nano Banana Pro",
+          "description": "Gemini 3 Pro Image",
+          "inputTokenLimit": 131072,
+          "outputTokenLimit": 32768,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": false,
+          "modalityCategory": "image"
+        },
+        {
+          "id": "gemini-3.1-flash-image",
+          "fullName": "models/gemini-3.1-flash-image",
+          "provider": "gemini",
+          "displayName": "Nano Banana 2",
+          "description": "Gemini 3.1 Flash Image.",
+          "inputTokenLimit": 65536,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": false,
+          "modalityCategory": "image"
+        },
+        {
+          "id": "gemini-3.1-flash-lite-image",
+          "fullName": "models/gemini-3.1-flash-lite-image",
+          "provider": "gemini",
+          "displayName": "Nano Banana 2 Lite",
+          "description": "Gemini 3.1 Flash Lite Image.",
+          "inputTokenLimit": 65536,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": false,
+          "modalityCategory": "image"
+        },
+        {
+          "id": "gemini-2.5-flash",
+          "fullName": "models/gemini-2.5-flash",
+          "provider": "gemini",
+          "displayName": "Gemini 2.5 Flash",
+          "description": "Stable version of Gemini 2.5 Flash, our mid-size multimodal model that supports up to 1 million tokens, released in June of 2025.",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "createCachedContent",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": true,
+          "usableForCopilot": false,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-2.5-flash-image",
+          "fullName": "models/gemini-2.5-flash-image",
+          "provider": "gemini",
+          "displayName": "Nano Banana",
+          "description": "Gemini 2.5 Flash Preview Image",
+          "inputTokenLimit": 32768,
+          "outputTokenLimit": 32768,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": false,
+          "modalityCategory": "image"
+        },
+        {
+          "id": "gemini-2.5-flash-lite",
+          "fullName": "models/gemini-2.5-flash-lite",
+          "provider": "gemini",
+          "displayName": "Gemini 2.5 Flash-Lite",
+          "description": "Stable version of Gemini 2.5 Flash-Lite, released in July of 2025",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "createCachedContent",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": true,
+          "usableForCopilot": false,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-embedding-001",
+          "fullName": "models/gemini-embedding-001",
+          "provider": "gemini",
+          "displayName": "Gemini Embedding 001",
+          "description": "Obtain a distributed representation of a text.",
+          "inputTokenLimit": 2048,
+          "outputTokenLimit": 1,
+          "supportedActions": [
+            "embedContent",
+            "countTextTokens",
+            "countTokens",
+            "asyncBatchEmbedContent"
+          ],
+          "apiMethodsSupported": [],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": false,
+          "modalityCategory": "embedding"
+        },
+        {
+          "id": "gemini-embedding-2",
+          "fullName": "models/gemini-embedding-2",
+          "provider": "gemini",
+          "displayName": "Gemini Embedding 2",
+          "description": "Obtain a distributed representation of multimodal content.",
+          "inputTokenLimit": 8192,
+          "outputTokenLimit": 1,
+          "supportedActions": [
+            "embedContent",
+            "countTextTokens",
+            "countTokens",
+            "asyncBatchEmbedContent"
+          ],
+          "apiMethodsSupported": [],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": false,
+          "modalityCategory": "embedding"
+        }
+      ]
+    },
+    "groq": {
+      "lastDiscoveredAt": "2026-12-12T13:31:14.554Z",
+      "lastError": null,
+      "models": [
+        {
+          "id": "openai/gpt-oss-120b",
+          "fullName": "openai/gpt-oss-120b",
+          "provider": "groq",
+          "displayName": "openai/gpt-oss-120b",
+          "description": "Owned by OpenAI",
+          "inputTokenLimit": 131072,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "chat.completions"
+          ],
+          "apiMethodsSupported": [
+            "chat_completions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": false,
+            "reasoning": true,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "allam-2-7b",
+          "fullName": "allam-2-7b",
+          "provider": "groq",
+          "displayName": "allam-2-7b",
+          "description": "Owned by SDAIA",
+          "inputTokenLimit": 4096,
+          "outputTokenLimit": 4096,
+          "supportedActions": [
+            "chat.completions"
+          ],
+          "apiMethodsSupported": [
+            "chat_completions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "openai/gpt-oss-20b",
+          "fullName": "openai/gpt-oss-20b",
+          "provider": "groq",
+          "displayName": "openai/gpt-oss-20b",
+          "description": "Owned by OpenAI",
+          "inputTokenLimit": 131072,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "chat.completions"
+          ],
+          "apiMethodsSupported": [
+            "chat_completions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": false,
+            "reasoning": true,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "qwen/qwen3.8-27b",
+          "fullName": "qwen/qwen3.8-27b",
+          "provider": "groq",
+          "displayName": "qwen/qwen3.8-27b",
+          "description": "Owned by Alibaba Cloud",
+          "inputTokenLimit": 131072,
+          "outputTokenLimit": 16384,
+          "supportedActions": [
+            "chat.completions"
+          ],
+          "apiMethodsSupported": [
+            "chat_completions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": false,
+            "reasoning": true,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "canopylabs/orpheus-arabic-saudi",
+          "fullName": "canopylabs/orpheus-arabic-saudi",
+          "provider": "groq",
+          "displayName": "canopylabs/orpheus-arabic-saudi",
+          "description": "Owned by Canopy Labs",
+          "inputTokenLimit": 4000,
+          "outputTokenLimit": 50000,
+          "supportedActions": [
+            "specialized"
+          ],
+          "apiMethodsSupported": [],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": false,
+          "modalityCategory": "specialized"
+        },
+        {
+          "id": "canopylabs/orpheus-v1-english",
+          "fullName": "canopylabs/orpheus-v1-english",
+          "provider": "groq",
+          "displayName": "canopylabs/orpheus-v1-english",
+          "description": "Owned by Canopy Labs",
+          "inputTokenLimit": 4000,
+          "outputTokenLimit": 50000,
+          "supportedActions": [
+            "specialized"
+          ],
+          "apiMethodsSupported": [],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": false,
+          "modalityCategory": "specialized"
+        },
+        {
+          "id": "meta-llama/llama-prompt-guard-2-22m",
+          "fullName": "meta-llama/llama-prompt-guard-2-22m",
+          "provider": "groq",
+          "displayName": "meta-llama/llama-prompt-guard-2-22m",
+          "description": "Owned by Meta",
+          "inputTokenLimit": 512,
+          "outputTokenLimit": 512,
+          "supportedActions": [
+            "specialized"
+          ],
+          "apiMethodsSupported": [],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": false,
+          "modalityCategory": "specialized"
+        },
+        {
+          "id": "meta-llama/llama-prompt-guard-2-86m",
+          "fullName": "meta-llama/llama-prompt-guard-2-86m",
+          "provider": "groq",
+          "displayName": "meta-llama/llama-prompt-guard-2-86m",
+          "description": "Owned by Meta",
+          "inputTokenLimit": 512,
+          "outputTokenLimit": 512,
+          "supportedActions": [
+            "specialized"
+          ],
+          "apiMethodsSupported": [],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": false,
+          "modalityCategory": "specialized"
+        },
+        {
+          "id": "openai/gpt-oss-safeguard-20b",
+          "fullName": "openai/gpt-oss-safeguard-20b",
+          "provider": "groq",
+          "displayName": "openai/gpt-oss-safeguard-20b",
+          "description": "Owned by OpenAI",
+          "inputTokenLimit": 131072,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "specialized"
+          ],
+          "apiMethodsSupported": [],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": true,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": false,
+          "modalityCategory": "specialized"
+        },
+        {
+          "id": "whisper-large-v3",
+          "fullName": "whisper-large-v3",
+          "provider": "groq",
+          "displayName": "whisper-large-v3",
+          "description": "Owned by OpenAI",
+          "inputTokenLimit": 448,
+          "outputTokenLimit": 448,
+          "supportedActions": [
+            "specialized"
+          ],
+          "apiMethodsSupported": [],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": false,
+          "modalityCategory": "specialized"
+        },
+        {
+          "id": "whisper-large-v3-turbo",
+          "fullName": "whisper-large-v3-turbo",
+          "provider": "groq",
+          "displayName": "whisper-large-v3-turbo",
+          "description": "Owned by OpenAI",
+          "inputTokenLimit": 448,
+          "outputTokenLimit": 448,
+          "supportedActions": [
+            "specialized"
+          ],
+          "apiMethodsSupported": [],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": false,
+          "modalityCategory": "specialized"
+        }
+      ]
+    }
+  },
+  "modelHealth": {
+    "gemini:gemini-3.5-flash-lite": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash-lite",
+      "status": "unavailable",
+      "lastSuccessAt": "2026-12-08T09:37:35.852Z",
+      "lastFailureAt": "2026-12-16T21:47:55.169Z",
+      "lastErrorCategory": "bad_request",
+      "lastErrorMessage": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\",
+      "lastLatencyMs": 7299,
+      "lastApiMethod": "auto",
+      "testedCapabilities": {
+        "connectivity": true,
+        "text": true,
+        "structuredOutput": true,
+        "interactionsApi": false,
+        "testedAt": "2026-12-08T09:37:35.852Z"
+      },
+      "rateLimits": null,
+      "recordAsLastUsed": true,
+      "taskKey": "website_inspection",
+      "interactionsCompatible": false
+    },
+    "gemini:gemini-3.1-flash-lite": {
+      "provider": "gemini",
+      "model": "gemini-3.1-flash-lite",
+      "status": "available",
+      "lastSuccessAt": "2026-12-17T21:06:18.196Z",
+      "lastFailureAt": "2026-12-16T21:47:54.072Z",
+      "lastErrorCategory": null,
+      "lastErrorMessage": null,
+      "lastLatencyMs": 3158,
+      "lastApiMethod": "interactions",
+      "testedCapabilities": {
+        "connectivity": true,
+        "text": true,
+        "structuredOutput": true,
+        "interactionsApi": true,
+        "testedAt": "2026-12-08T09:38:03.659Z"
+      },
+      "interactionsCompatible": true,
+      "rateLimits": null,
+      "recordAsLastUsed": true,
+      "taskKey": "structured_cms_updates"
+    },
+    "gemini:gemini-3.5-flash": {
+      "provider": "gemini",
+      "model": "gemini-3.5-flash",
+      "status": "unavailable",
+      "lastSuccessAt": "2026-12-08T09:39:37.131Z",
+      "lastFailureAt": "2026-12-16T21:47:59.057Z",
+      "lastErrorCategory": "bad_request",
+      "lastErrorMessage": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\",
+      "lastLatencyMs": 2104,
+      "lastApiMethod": "auto",
+      "testedCapabilities": {
+        "connectivity": true,
+        "text": true,
+        "structuredOutput": true,
+        "interactionsApi": true,
+        "testedAt": "2026-12-08T09:39:37.131Z"
+      },
+      "interactionsCompatible": true
+    },
+    "gemini:gemini-3.6-flash": {
+      "provider": "gemini",
+      "model": "gemini-3.6-flash",
+      "status": "unavailable",
+      "lastSuccessAt": null,
+      "lastFailureAt": "2026-12-16T21:47:59.808Z",
+      "lastErrorCategory": "bad_request",
+      "lastErrorMessage": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\",
+      "lastLatencyMs": null,
+      "lastApiMethod": "auto",
+      "testedCapabilities": {
+        "connectivity": true,
+        "text": false,
+        "structuredOutput": false,
+        "interactionsApi": true,
+        "testedAt": "2026-12-12T13:32:54.055Z"
+      },
+      "interactionsCompatible": true
+    },
+    "groq:whisper-large-v3-turbo": {
+      "provider": "groq",
+      "model": "whisper-large-v3-turbo",
+      "status": "unavailable",
+      "lastSuccessAt": null,
+      "lastFailureAt": "2026-12-08T10:12:45.643Z",
+      "lastErrorCategory": "bad_request",
+      "lastErrorMessage": "bad_request: The model `whisper-large-v3-turbo` does not support chat completions",
+      "lastLatencyMs": null,
+      "lastApiMethod": null,
+      "testedCapabilities": {
+        "connectivity": true,
+        "text": false,
+        "structuredOutput": false,
+        "interactionsApi": false,
+        "testedAt": "2026-12-08T10:12:45.643Z"
+      },
+      "interactionsCompatible": false
+    },
+    "groq:openai/gpt-oss-safeguard-20b": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-safeguard-20b",
+      "status": "available",
+      "lastSuccessAt": "2026-12-08T10:12:51.119Z",
+      "lastFailureAt": null,
+      "lastErrorCategory": null,
+      "lastErrorMessage": null,
+      "lastLatencyMs": 360,
+      "lastApiMethod": "chat_completions",
+      "testedCapabilities": {
+        "connectivity": true,
+        "text": true,
+        "structuredOutput": true,
+        "interactionsApi": false,
+        "testedAt": "2026-12-08T10:12:51.119Z"
+      },
+      "interactionsCompatible": false
+    },
+    "groq:openai/gpt-oss-120b": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-120b",
+      "status": "unavailable",
+      "lastSuccessAt": "2026-12-09T09:59:42.606Z",
+      "lastFailureAt": "2026-12-16T16:39:05.046Z",
+      "lastErrorCategory": "network_error",
+      "lastErrorMessage": "fetch failed",
+      "lastLatencyMs": 2063,
+      "lastApiMethod": "auto",
+      "testedCapabilities": null,
+      "rateLimits": {
+        "remainingRequests": 999,
+        "limitRequests": 1000,
+        "remainingTokens": 6467,
+        "limitTokens": 8000,
+        "capturedAt": "2026-12-09T09:59:42.593Z"
+      },
+      "recordAsLastUsed": true,
+      "taskKey": "complex_reasoning"
+    },
+    "gemini:gemini-4-hydrogen": {
+      "provider": "gemini",
+      "model": "gemini-4-hydrogen",
+      "status": "unavailable",
+      "lastSuccessAt": "2026-12-12T13:32:36.644Z",
+      "lastFailureAt": "2026-12-16T21:47:54.791Z",
+      "lastErrorCategory": "bad_request",
+      "lastErrorMessage": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\",
+      "lastLatencyMs": 4303,
+      "lastApiMethod": "auto",
+      "testedCapabilities": {
+        "connectivity": true,
+        "text": true,
+        "structuredOutput": true,
+        "interactionsApi": true,
+        "testedAt": "2026-12-12T13:32:36.644Z"
+      },
+      "interactionsCompatible": true
+    },
+    "groq:allam-2-7b": {
+      "provider": "groq",
+      "model": "allam-2-7b",
+      "status": "unavailable",
+      "lastSuccessAt": null,
+      "lastFailureAt": "2026-12-16T16:39:05.113Z",
+      "lastErrorCategory": "network_error",
+      "lastErrorMessage": "fetch failed",
+      "lastLatencyMs": null,
+      "lastApiMethod": "auto",
+      "testedCapabilities": null
+    },
+    "groq:openai/gpt-oss-20b": {
+      "provider": "groq",
+      "model": "openai/gpt-oss-20b",
+      "status": "unavailable",
+      "lastSuccessAt": null,
+      "lastFailureAt": "2026-12-16T16:39:05.169Z",
+      "lastErrorCategory": "network_error",
+      "lastErrorMessage": "fetch failed",
+      "lastLatencyMs": null,
+      "lastApiMethod": "auto",
+      "testedCapabilities": null
+    },
+    "gemini:gemini-3.8-flash": {
+      "provider": "gemini",
+      "model": "gemini-3.8-flash",
+      "status": "unavailable",
+      "lastSuccessAt": null,
+      "lastFailureAt": "2026-12-17T20:10:35.762Z",
+      "lastErrorCategory": "provider_error",
+      "lastErrorMessage": "provider_error: {\"error\":{\"code\":504,\"message\":\"Deadline expired before operation could complete.\",\"status\":\"DEADLINE_EXCEEDED\"}}",
+      "lastLatencyMs": null,
+      "lastApiMethod": null,
+      "testedCapabilities": {
+        "connectivity": true,
+        "text": false,
+        "structuredOutput": false,
+        "interactionsApi": false,
+        "testedAt": "2026-12-17T20:10:35.762Z"
+      },
+      "interactionsCompatible": false
+    },
+    "gemini:gemini-4-neon": {
+      "provider": "gemini",
+      "model": "gemini-4-neon",
+      "status": "unavailable",
+      "lastSuccessAt": null,
+      "lastFailureAt": "2026-12-17T20:12:54.883Z",
+      "lastErrorCategory": "rate_limit",
+      "lastErrorMessage": "rate_limit: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://aistudio.google.com/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-4-neon, description: Generate content input tokens per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-4-neon, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-4-neon, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-4-neon, description: Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 11h47m11.259147924s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content input tokens per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_input_token_count\",\"quotaId\":\"GenerateContentInputTokensPerModelPerDay-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-4-neon\"}},{\"description\":\"Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerDayPerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-4-neon\"}},{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-4-neon\"}},{\"description\":\"Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_input_token_count\",\"quotaId\":\"GenerateContentInputTokensPerModelPerMinute-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-4-neon\"}}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"42431s\"}]}}",
+      "lastLatencyMs": null,
+      "lastApiMethod": null,
+      "testedCapabilities": {
+        "connectivity": true,
+        "text": false,
+        "structuredOutput": false,
+        "interactionsApi": false,
+        "testedAt": "2026-12-17T20:12:54.883Z"
+      },
+      "interactionsCompatible": false
+    }
+  },
+  "lastUsed": {
+    "provider": "gemini",
+    "model": "gemini-3.1-flash-lite",
+    "apiMethod": "interactions",
+    "taskKey": "structured_cms_updates",
+    "at": "2026-12-17T21:06:18.202Z"
+  },
+  "updatedAt": "2026-12-12T13:32:50.675Z",
+  "updatedBy": "ganiyuusman43@gmail.com"
+}

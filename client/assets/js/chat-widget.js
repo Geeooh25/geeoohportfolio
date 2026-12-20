@@ -216,7 +216,7 @@
       h += '<div class="chat-window" id="chatWindow" role="dialog" aria-label="GEEOOH Assistant Chat">';
       h += '  <div class="chat-header">';
       h += '    <div class="chat-header-info">';
-      h += '      <div class="chat-avatar"><span class="chat-avatar-letter" aria-hidden="true">G</span></div>';
+      h += '      <div class="chat-avatar"><span class="geeooh-symbol chat-avatar-symbol" aria-hidden="true"></span></div>';
       h += '      <div class="chat-header-meta">';
       h += '        <div class="chat-title-row"><h4>GEEOOH Assistant</h4><span class="chat-ai-pill" id="chatModeBadge">AI</span></div>';
       h += '        <span class="chat-status is-connecting" id="chatStatus">Connecting...</span>';
@@ -713,6 +713,39 @@
       }
     }
 
+    async syncMissedMessages() {
+      if (!this.conversationId || !this.guestToken) return;
+      try {
+        var r = await fetch(this.apiBase + '/public/chat/history?conversationId=' + encodeURIComponent(this.conversationId), {
+          headers: this.getGuestHeaders(),
+          cache: 'no-store'
+        });
+        if (!r.ok) return;
+        var d = await r.json();
+        if (!d || !d.success || !Array.isArray(d.messages)) return;
+        if (d.conversation && d.conversation.status) {
+          this.updateModeBadge(d.conversation.status, d.conversation.consentMode || 'none');
+        }
+        var added = 0;
+        d.messages.forEach((m) => {
+          if (this.hasAlreadyRendered(m)) {
+            this.syncExistingMessageDOM(m);
+            return;
+          }
+          var side = (m.senderType === 'visitor' || m.type === 'visitor') ? 'user' : 'admin';
+          this.renderMessage(m, side);
+          added++;
+          if (side === 'admin' && !this.isOpen) {
+            this.unreadCount++;
+          }
+        });
+        if (added > 0) {
+          this.updateBadge();
+          this.scrollToBottom();
+        }
+      } catch (_) {}
+    }
+
     initSocket() {
       if (typeof io === 'undefined') {
         if (!navigator.onLine) {
@@ -728,12 +761,21 @@
         return;
       }
 
+      if (this.socket) {
+        try {
+          this.socket.removeAllListeners();
+          this.socket.disconnect();
+        } catch (_) {}
+        this.socket = null;
+      }
+
+      var hasConnectedOnce = false;
       var pollingOnly = this.isProxiedStaticHost(this.socketOrigin);
       this.socket = io(this.socketOrigin, {
         transports: pollingOnly ? ['polling'] : ['polling', 'websocket'],
         upgrade: !pollingOnly,
         reconnection: true,
-        reconnectionAttempts: 5,
+        reconnectionAttempts: 8,
         reconnectionDelay: 1500,
         reconnectionDelayMax: 10000
       });
@@ -747,6 +789,10 @@
           name: this.userName || 'Website Visitor'
         });
         this.flushOfflineQueue();
+        if (hasConnectedOnce) {
+          this.syncMissedMessages();
+        }
+        hasConnectedOnce = true;
       });
 
       this.socket.on('disconnect', () => {
