@@ -27,7 +27,11 @@
       nav.classList.toggle('open', state);
       burger.classList.toggle('active', state);
       burger.setAttribute('aria-expanded', String(state));
+      document.body.classList.toggle('menu-open', Boolean(state));
       if (overlay) overlay.classList.toggle('active', state);
+      if (state && window.chatWidget && window.chatWidget.isOpen && typeof window.chatWidget.closeChat === 'function') {
+        window.chatWidget.closeChat();
+      }
     };
     burger.addEventListener('click', () => toggle());
     if (overlay) overlay.addEventListener('click', () => toggle(false));

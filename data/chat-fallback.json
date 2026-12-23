@@ -908,6 +908,26 @@
       "lastMessageText": "📎 education.jpg",
       "lastMessageSender": "admin",
       "lastMessageAt": "2026-12-20T17:51:52.839Z"
+    },
+    {
+      "conversationId": "conv_1796469662567_a91ef27900",
+      "visitorName": "Ganiyu Usman",
+      "visitorEmail": "ganiyuusman43@gmail.com",
+      "channel": "dashboard",
+      "status": "human_active",
+      "handoverState": "human_active",
+      "unreadCount": 0,
+      "metadata": {
+        "shortRef": "04A5F",
+        "hasHumanHandover": true,
+        "isContactForm": false
+      },
+      "createdAt": "2026-12-21T09:42:15.110Z",
+      "updatedAt": "2026-12-23T11:09:00.190Z",
+      "lastMessageText": "hello",
+      "lastMessageSender": "admin",
+      "lastMessageAt": "2026-12-23T11:09:00.190Z",
+      "workflowStatus": "waiting_visitor"
     }
   ],
   "messages": [
@@ -2011,6 +2031,42 @@
       "readAt": "2026-12-20T17:51:52.839Z",
       "deliveryStatus": "read",
       "createdAt": "2026-12-20T17:51:52.839Z"
+    },
+    {
+      "_id": "msg_1797846135111_be0746",
+      "conversationId": "conv_1796469662567_a91ef27900",
+      "senderType": "admin",
+      "type": "admin",
+      "sender": {
+        "name": "Ganiyu Usman",
+        "email": "ganiyuusman43@gmail.com"
+      },
+      "content": "Can you share more details about your request?",
+      "source": "dashboard",
+      "clientMessageId": "adm_1797846134251_8eq0m",
+      "delivered": true,
+      "read": true,
+      "readAt": "2026-12-21T09:42:15.110Z",
+      "deliveryStatus": "read",
+      "createdAt": "2026-12-21T09:42:15.110Z"
+    },
+    {
+      "_id": "msg_1798024140190_139038",
+      "conversationId": "conv_1796469662567_a91ef27900",
+      "senderType": "admin",
+      "type": "admin",
+      "sender": {
+        "name": "Ganiyu Usman",
+        "email": "ganiyuusman43@gmail.com"
+      },
+      "content": "hello",
+      "source": "dashboard",
+      "clientMessageId": "adm_1798024139336_zyi5e",
+      "delivered": true,
+      "read": true,
+      "readAt": "2026-12-23T11:09:00.190Z",
+      "deliveryStatus": "read",
+      "createdAt": "2026-12-23T11:09:00.190Z"
     }
   ],
   "handovers": [],

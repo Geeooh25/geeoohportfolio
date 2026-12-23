@@ -813,7 +813,7 @@ function buildPreviewSample(scenario = 'reset', brandingOverride = null, explici
       ],
       cta: {
         label: 'Reply Live in Admin Inbox',
-        url: `${origin}/admin/messages.html`
+        url: `${origin}/pages/admin/messages`
       },
       keyValues: [
         { label: 'Visitor', value: 'Elena Rostova' },
@@ -850,7 +850,7 @@ function buildPreviewSample(scenario = 'reset', brandingOverride = null, explici
       ],
       cta: {
         label: 'Open Messages Inbox',
-        url: `${origin}/admin/messages.html`
+        url: `${origin}/pages/admin/messages`
       },
       keyValues: [
         { label: 'Sender', value: 'Marcus Vance' },
@@ -916,7 +916,7 @@ function buildPreviewSample(scenario = 'reset', brandingOverride = null, explici
       ],
       cta: {
         label: 'Review Account Activity',
-        url: `${origin}/admin/settings.html`
+        url: `${origin}/pages/admin/settings`
       },
       infoCard: {
         iconGlyph: '!',
@@ -948,7 +948,7 @@ function buildPreviewSample(scenario = 'reset', brandingOverride = null, explici
       ],
       cta: {
         label: 'Inspect System & Monitoring',
-        url: `${origin}/admin/monitoring.html`
+        url: `${origin}/pages/admin/monitoring`
       },
       keyValues: [
         { label: 'Severity', value: 'CRITICAL' },

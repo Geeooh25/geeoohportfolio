@@ -376,9 +376,29 @@ router.put('/settings', requireRole('admin'), (req, res) => {
   setNoStoreHeaders(res);
   try {
     const maintenanceSchedulerService = require('../services/maintenanceSchedulerService');
+    const prevShared = Boolean(cmsStore.getSettings({ isAdmin: true })?.teamCommunication?.sharedTeamCommunicationEnabled);
     const settings = cmsStore.updateSettings(req.body || {}, req.user);
+    const nextShared = Boolean(settings?.teamCommunication?.sharedTeamCommunicationEnabled);
     maintenanceSchedulerService.rescheduleMaintenanceAutoReopen({ source: 'admin_settings_put' });
     try { require('../services/brandAssetService').prewarmBrandAssets(); } catch (_) {}
+
+    if (prevShared !== nextShared) {
+      const io = req.app?.get?.('io');
+      if (io) {
+        io.to('admin-room').emit('comms:config-updated', { sharedTeamCommunicationEnabled: nextShared });
+      }
+      try {
+        require('../services/commsNotificationService').createNotification({
+          category: 'admin_event',
+          severity: 'info',
+          title: `Shared Team Communication ${nextShared ? 'Enabled' : 'Disabled'}`,
+          message: `${req.user?.name || req.user?.email || 'Workspace Owner'} ${nextShared ? 'enabled' : 'disabled'} Shared Team Channels and Team Announcements.`,
+          sourceModule: 'settings',
+          actorEmail: req.user?.email || ''
+        });
+      } catch (_) {}
+    }
+
     const outcome = settings.__maintenanceOutcome || {};
     res.json({
       success: true,
@@ -1123,11 +1143,21 @@ router.post('/ai/chat', requireRole('admin', 'editor', 'viewer'), async (req, re
         aiFailed: true,
         retryable: err.retryable !== false,
         errorCategory: err.errorCategory || 'provider_error',
-        message: err.message || 'AI provider failed to generate a response.',
-        attempts: err.attempts || []
+        message: aiModelService.normalizeUserFacingAiError(err),
+        modelStatusSummary: err.modelStatusSummary || aiModelService.getSelectableModelsOverview()
       });
     }
-    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Admin AI request failed.' });
+    const status = err?.status || 400;
+    const isClientValidation = status === 400 || status === 403 || status === 404;
+    res.status(status).json({
+      success: false,
+      aiFailed: !isClientValidation,
+      retryable: !isClientValidation,
+      message: isClientValidation
+        ? (err?.message || 'Admin AI request failed.')
+        : aiModelService.normalizeUserFacingAiError(err),
+      modelStatusSummary: aiModelService.getSelectableModelsOverview()
+    });
   }
 });
 

@@ -83,8 +83,8 @@
         <div>${esc(detailLine)}</div>
       </div>
       <div class="banner-actions">
-        ${openErrors > 0 ? `<a href="/admin/monitoring.html?tab=errors" class="btn-admin-sm btn-admin-primary">Inspect Errors (${openErrors})</a>` : ''}
-        <a href="/admin/monitoring.html?tab=health" class="btn-admin-sm">Open Monitoring</a>
+        ${openErrors > 0 ? `<a href="/pages/admin/monitoring?tab=errors" class="btn-admin-sm btn-admin-primary">Inspect Errors (${openErrors})</a>` : ''}
+        <a href="/pages/admin/monitoring?tab=health" class="btn-admin-sm">Open Monitoring</a>
         <button type="button" class="btn-admin-sm" id="dashRunProbeBtn">Run Health Probe</button>
       </div>
     `;
@@ -184,7 +184,7 @@
         label: 'System Monitoring & Errors',
         state: monState,
         detail: monDetail,
-        href: `/admin/monitoring.html?tab=${openGroups > 0 && overall === 'healthy' ? 'errors' : 'health'}`
+        href: `/pages/admin/monitoring?tab=${openGroups > 0 && overall === 'healthy' ? 'errors' : 'health'}`
       });
     }
 
@@ -307,8 +307,8 @@
             <div>Missing story/purpose/gallery fields stay hidden publicly instead of being guessed. Review with Private AI or edit manually.</div>
           </div>
           <div class="banner-actions">
-            <a href="/admin/assistant.html?project=${encodeURIComponent(inc[0]._id)}" class="btn-admin-sm btn-admin-primary">Complete with AI</a>
-            <a href="/admin/projects.html" class="btn-admin-sm">Open Projects</a>
+            <a href="/pages/admin/assistant?project=${encodeURIComponent(inc[0]._id)}" class="btn-admin-sm btn-admin-primary">Complete with AI</a>
+            <a href="/pages/admin/projects" class="btn-admin-sm">Open Projects</a>
           </div>
         `;
       }
@@ -346,5 +346,34 @@
     renderHealthCard(dashState.health, stats, dashState.monitoring);
   }
 
-  document.addEventListener('DOMContentLoaded', loadDashboard);
+  let _dashRealtimeTimer = null;
+  function setupRealtimeDashboard() {
+    if (!window.AdminShell || typeof window.AdminShell.subscribeRealtime !== 'function') return;
+    window.AdminShell.subscribeRealtime((evName) => {
+      if (
+        evName === 'admin:stats-updated' ||
+        evName === 'cms:updated' ||
+        evName === 'admin-notification' ||
+        evName === 'conversation-updated' ||
+        evName === 'conversation-deleted' ||
+        evName === 'comms:team-message' ||
+        evName === 'comms:notification' ||
+        evName === 'comms:notification-updated' ||
+        evName === 'comms:notifications-bulk-updated' ||
+        String(evName || '').startsWith('monitoring:')
+      ) {
+        clearTimeout(_dashRealtimeTimer);
+        _dashRealtimeTimer = setTimeout(() => {
+          if (!document.querySelector('.modal-overlay.open, .modal-overlay.active')) {
+            loadDashboard().catch(() => {});
+          }
+        }, 280);
+      }
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    loadDashboard();
+    setupRealtimeDashboard();
+  });
 })();

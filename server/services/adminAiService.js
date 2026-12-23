@@ -714,7 +714,8 @@ async function getAdminAiState(actor = null) {
     proposalHistory: st.proposalHistory,
     incompleteProjects,
     conflicts,
-    siteHealthSummary
+    siteHealthSummary,
+    selectableModels: aiModelService.getSelectableModelsOverview()
   };
 }
 
@@ -1008,7 +1009,7 @@ async function testInstructionImpact({
       publicProvider = liveRes?.provider || null;
       publicModel = liveRes?.model || null;
     } catch (err) {
-      publicTestError = err?.message || 'Unable to generate live Public AI preview reply.';
+      publicTestError = aiModelService.normalizeUserFacingAiError(err);
     }
   }
 
@@ -2478,7 +2479,8 @@ async function extractStructuredProposalsViaAi({
       maxTokens: 1900,
       timeoutMs: 14000,
       overrideModelSpec,
-      jsonObjectMode: true
+      jsonObjectMode: true,
+      requiredCapabilities: ['structuredOutput']
     });
 
     const rawText = String(extRes?.text || '').trim();
@@ -2744,6 +2746,14 @@ async function sendAdminAiMessage(
     .map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content) }));
   llmHistory.push({ role: 'user', content: cleanPrompt });
 
+  const requiredCaps = ['text'];
+  if (intent === 'inspection' || taskKey === 'website_inspection' || taskKey === 'code_analysis' || taskKey === 'complex_reasoning') {
+    requiredCaps.push('reasoning');
+  }
+  if (intent === 'action_request' || normMode === 'plan' || taskKey === 'proposal_generation' || taskKey === 'structured_cms_updates') {
+    requiredCaps.push('structuredOutput');
+  }
+
   // Execute real AI generation; never return fabricated fake HTTP 200 on provider failure
   const llmRes = await aiModelService.executeTaskGeneration({
     taskKey,
@@ -2752,7 +2762,8 @@ async function sendAdminAiMessage(
     temperature: llmTemperature,
     maxTokens: 1900,
     timeoutMs: 16000,
-    overrideModelSpec
+    overrideModelSpec,
+    requiredCapabilities: requiredCaps
   });
 
   // Persist optional instruction only after AI generation succeeds cleanly
@@ -2927,12 +2938,16 @@ async function sendAdminAiMessage(
 
   const effectiveIntent = createdProposals.length > 0 && intent === 'prompt_generation' ? 'action_request' : intent;
 
+  const fallbackInfo = llmRes.fallbackInfo || { usedFallback: Boolean(llmRes.usedFallback) };
   const modelUsed = {
     provider: llmRes.provider,
     model: llmRes.model,
     apiMethod: llmRes.apiMethod,
     taskKey,
-    usedFallback: Boolean(llmRes.usedFallback),
+    usedFallback: Boolean(fallbackInfo.usedFallback),
+    originalProvider: fallbackInfo.originalProvider || null,
+    originalModel: fallbackInfo.originalModel || null,
+    fallbackReason: fallbackInfo.reason || null,
     latencyMs: llmRes.latencyMs,
     usage: llmRes.usage || null
   };
@@ -2952,6 +2967,7 @@ async function sendAdminAiMessage(
     model: llmRes.model,
     apiMethod: llmRes.apiMethod,
     modelUsed,
+    fallbackInfo,
     forActorEmail: actorMeta.email,
     createdAt: new Date().toISOString()
   };
@@ -2966,6 +2982,8 @@ async function sendAdminAiMessage(
     intent: effectiveIntent,
     taskKey,
     modelUsed,
+    fallbackInfo,
+    selectableModels: aiModelService.getSelectableModelsOverview(),
     message: assistantMsg,
     proposals: createdProposals,
     conflicts,

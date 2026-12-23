@@ -74,6 +74,9 @@ class PortfolioApp {
         overlay?.classList.toggle('active', Boolean(isOpen));
         document.body.classList.toggle('menu-open', Boolean(isOpen));
         hamburger.setAttribute('aria-expanded', String(Boolean(isOpen)));
+        if (isOpen && window.chatWidget && window.chatWidget.isOpen && typeof window.chatWidget.closeChat === 'function') {
+          window.chatWidget.closeChat();
+        }
       });
     }
 

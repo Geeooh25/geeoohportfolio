@@ -2,6 +2,1100 @@
   "version": 1,
   "errors": [
     {
+      "id": "err_1798027579385_9f5ab7e5",
+      "fingerprint": "7d81d537c79c31a9d9ba5cb6",
+      "incidentKey": "err:frontend:window-error:7d81d537c79c31a9d9ba5cb6",
+      "title": "ReferenceError: require is not defined",
+      "message": "require is not defined",
+      "errorType": "ReferenceError",
+      "severity": "error",
+      "category": "frontend",
+      "source": "frontend",
+      "module": "window-error",
+      "route": "/pages/admin/monitoring",
+      "method": "",
+      "statusCode": 0,
+      "environment": "development",
+      "requestId": "req_my03a6l5_72982a4f",
+      "stackTrace": "ReferenceError: require is not defined\n    at http://localhost:5000/assets/js/admin.js:1:17",
+      "context": {
+        "pagePath": "/pages/admin/monitoring",
+        "userAgent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1"
+      },
+      "occurrenceCount": 4,
+      "firstSeenAt": "2026-12-23T12:06:19.382Z",
+      "lastSeenAt": "2026-12-23T12:08:43.514Z",
+      "isFirstSeen": false,
+      "isRecurring": true,
+      "status": "open",
+      "resolvedAt": null,
+      "resolvedBy": null,
+      "resolutionTimeMs": null,
+      "reopenCount": 0,
+      "lastReopenedAt": null,
+      "occurrences": [
+        {
+          "at": "2026-12-23T12:08:43.514Z",
+          "requestId": "req_my03a6l5_72982a4f",
+          "statusCode": 0,
+          "route": "/pages/admin/monitoring",
+          "method": "",
+          "environment": "development",
+          "message": "require is not defined",
+          "stackTrace": "ReferenceError: require is not defined\n    at http://localhost:5000/assets/js/admin.js:1:17"
+        },
+        {
+          "at": "2026-12-23T12:08:39.033Z",
+          "requestId": "req_my03a34j_dd675d96",
+          "statusCode": 0,
+          "route": "/pages/admin/monitoring",
+          "method": "",
+          "environment": "development",
+          "message": "require is not defined",
+          "stackTrace": "ReferenceError: require is not defined\n    at http://localhost:5000/assets/js/admin.js:1:17"
+        },
+        {
+          "at": "2026-12-23T12:06:43.109Z",
+          "requestId": "req_my037lof_13a0d360",
+          "statusCode": 0,
+          "route": "/pages/admin/monitoring",
+          "method": "",
+          "environment": "development",
+          "message": "require is not defined",
+          "stackTrace": "ReferenceError: require is not defined\n    at http://localhost:5000/assets/js/admin.js:1:17"
+        },
+        {
+          "at": "2026-12-23T12:06:19.382Z",
+          "requestId": "req_my0373d9_b475ac99",
+          "statusCode": 0,
+          "route": "/pages/admin/monitoring?tab=notifications",
+          "method": "",
+          "environment": "development",
+          "message": "require is not defined",
+          "stackTrace": "ReferenceError: require is not defined\n    at http://localhost:5000/assets/js/admin.js:1:17"
+        }
+      ],
+      "notes": [],
+      "aiInvestigation": null
+    },
+    {
+      "id": "err_1798027590101_9ee5bb88",
+      "fingerprint": "7788ca6c6317181fd5b7504d",
+      "incidentKey": "err:frontend:window-error:7788ca6c6317181fd5b7504d",
+      "title": "ReferenceError: require is not defined",
+      "message": "require is not defined",
+      "errorType": "ReferenceError",
+      "severity": "error",
+      "category": "frontend",
+      "source": "frontend",
+      "module": "window-error",
+      "route": "/pages/admin/dashboard",
+      "method": "",
+      "statusCode": 0,
+      "environment": "development",
+      "requestId": "req_my037bna_1681dfa3",
+      "stackTrace": "ReferenceError: require is not defined\n    at http://localhost:5000/assets/js/admin.js:1:17",
+      "context": {
+        "pagePath": "/pages/admin/dashboard",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "occurrenceCount": 1,
+      "firstSeenAt": "2026-12-23T12:06:30.100Z",
+      "lastSeenAt": "2026-12-23T12:06:30.100Z",
+      "isFirstSeen": true,
+      "isRecurring": false,
+      "status": "open",
+      "resolvedAt": null,
+      "resolvedBy": null,
+      "resolutionTimeMs": null,
+      "reopenCount": 0,
+      "lastReopenedAt": null,
+      "occurrences": [
+        {
+          "at": "2026-12-23T12:06:30.100Z",
+          "requestId": "req_my037bna_1681dfa3",
+          "statusCode": 0,
+          "route": "/pages/admin/dashboard",
+          "method": "",
+          "environment": "development",
+          "message": "require is not defined",
+          "stackTrace": "ReferenceError: require is not defined\n    at http://localhost:5000/assets/js/admin.js:1:17"
+        }
+      ],
+      "notes": [],
+      "aiInvestigation": null
+    },
+    {
+      "_id": "6b282b66eebde6dfb2a2d9fc",
+      "id": "err_1797794662301_eb06cf0d",
+      "__v": 0,
+      "aiInvestigation": null,
+      "category": "api",
+      "context": {
+        "pagePath": "/",
+        "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+      },
+      "createdAt": "2026-12-20T19:24:22.499Z",
+      "environment": "production",
+      "errorType": "Http502",
+      "fingerprint": "e6786540216ff3a33f312e68",
+      "firstSeenAt": "2026-12-20T19:24:22.301Z",
+      "isNew": false,
+      "isRecurring": true,
+      "lastReopenedAt": null,
+      "lastSeenAt": "2026-12-21T23:18:56.872Z",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "method": "",
+      "module": "client-api",
+      "notes": [],
+      "occurrenceCount": 5,
+      "occurrences": [
+        {
+          "at": "2026-12-21T23:18:56.872Z",
+          "requestId": "req_mxxwce0x_3a1b78cc",
+          "statusCode": 502,
+          "route": "GET /public/settings",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-21T05:11:19.777Z",
+          "requestId": "req_mxwthpc3_4b26896a",
+          "statusCode": 502,
+          "route": "GET /public/settings",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T21:53:33.834Z",
+          "requestId": "req_mxwduqen_e81a0fea",
+          "statusCode": 502,
+          "route": "GET /public/settings",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T19:31:23.500Z",
+          "requestId": "req_mxw8rw6z_392a150d",
+          "statusCode": 502,
+          "route": "GET /public/settings",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T19:24:22.301Z",
+          "requestId": "req_mxw8ivcs_7435a0b1",
+          "statusCode": 502,
+          "route": "GET /public/settings",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        }
+      ],
+      "reopenCount": 0,
+      "requestId": "req_mxxwce0x_3a1b78cc",
+      "resolutionTimeMs": null,
+      "resolvedAt": null,
+      "resolvedBy": null,
+      "route": "GET /public/settings",
+      "severity": "error",
+      "source": "frontend",
+      "stackTrace": "",
+      "status": "open",
+      "statusCode": 502,
+      "title": "Http502: Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "updatedAt": "2026-12-21T23:18:57.868Z",
+      "incidentKey": "err:api:client-api:e6786540216ff3a33f312e68"
+    },
+    {
+      "_id": "6b2813e2eebde6dfb2a2d9a0",
+      "id": "err_1797788641512_e60e88cf",
+      "__v": 0,
+      "aiInvestigation": null,
+      "category": "api",
+      "context": {
+        "pagePath": "/",
+        "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+      },
+      "createdAt": "2026-12-20T17:44:01.788Z",
+      "environment": "development",
+      "errorType": "TypeError",
+      "fingerprint": "66708e1b73069c52620dafee",
+      "firstSeenAt": "2026-12-20T17:44:01.511Z",
+      "isNew": false,
+      "isRecurring": true,
+      "lastReopenedAt": "2026-12-21T23:18:53.967Z",
+      "lastSeenAt": "2026-12-21T23:18:53.967Z",
+      "message": "Failed to fetch",
+      "method": "",
+      "module": "client-api",
+      "notes": [],
+      "occurrenceCount": 2,
+      "occurrences": [
+        {
+          "at": "2026-12-21T23:18:53.967Z",
+          "requestId": "req_mxxwcbsf_f64f73ff",
+          "statusCode": 0,
+          "route": "GET /public/blogs/featured?limit=3",
+          "method": "",
+          "environment": "production",
+          "message": "Failed to fetch",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T17:44:01.511Z",
+          "requestId": "req_mxw4xtq5_cca8cd60",
+          "statusCode": 0,
+          "route": "GET /public/blogs/featured?limit=3",
+          "method": "",
+          "environment": "development",
+          "message": "Failed to fetch",
+          "stackTrace": ""
+        }
+      ],
+      "reopenCount": 1,
+      "requestId": "req_mxxwcbsf_f64f73ff",
+      "resolutionTimeMs": null,
+      "resolvedAt": null,
+      "resolvedBy": null,
+      "route": "GET /public/blogs/featured?limit=3",
+      "severity": "error",
+      "source": "frontend",
+      "stackTrace": "",
+      "status": "reopened",
+      "statusCode": 0,
+      "title": "TypeError: Failed to fetch",
+      "updatedAt": "2026-12-21T23:18:54.567Z",
+      "incidentKey": "err:api:client-api:66708e1b73069c52620dafee"
+    },
+    {
+      "_id": "6b280399eebde6dfb2a2d972",
+      "id": "err_1797784472701_1d4be58d",
+      "__v": 0,
+      "aiInvestigation": null,
+      "category": "api",
+      "context": {
+        "pagePath": "/",
+        "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+      },
+      "createdAt": "2026-12-20T16:34:33.337Z",
+      "environment": "development",
+      "errorType": "TypeError",
+      "fingerprint": "fba5e94b3bd540891908e135",
+      "firstSeenAt": "2026-12-20T16:34:32.700Z",
+      "isNew": false,
+      "isRecurring": true,
+      "lastReopenedAt": "2026-12-21T23:18:53.371Z",
+      "lastSeenAt": "2026-12-21T23:18:53.371Z",
+      "message": "Failed to fetch",
+      "method": "",
+      "module": "client-api",
+      "notes": [],
+      "occurrenceCount": 3,
+      "occurrences": [
+        {
+          "at": "2026-12-21T23:18:53.371Z",
+          "requestId": "req_mxxwcbbo_63e72922",
+          "statusCode": 0,
+          "route": "GET /public/projects/featured",
+          "method": "",
+          "environment": "production",
+          "message": "Failed to fetch",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T17:44:01.270Z",
+          "requestId": "req_mxw4xtis_b1bf1a4d",
+          "statusCode": 0,
+          "route": "GET /public/projects/featured",
+          "method": "",
+          "environment": "development",
+          "message": "Failed to fetch",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T16:34:32.700Z",
+          "requestId": "req_mxw2gh23_0ca02da9",
+          "statusCode": 0,
+          "route": "GET /public/projects/featured",
+          "method": "",
+          "environment": "development",
+          "message": "Failed to fetch",
+          "stackTrace": ""
+        }
+      ],
+      "reopenCount": 1,
+      "requestId": "req_mxxwcbbo_63e72922",
+      "resolutionTimeMs": null,
+      "resolvedAt": null,
+      "resolvedBy": null,
+      "route": "GET /public/projects/featured",
+      "severity": "error",
+      "source": "frontend",
+      "stackTrace": "",
+      "status": "reopened",
+      "statusCode": 0,
+      "title": "TypeError: Failed to fetch",
+      "updatedAt": "2026-12-21T23:18:53.667Z",
+      "incidentKey": "err:api:client-api:fba5e94b3bd540891908e135"
+    },
+    {
+      "_id": "6b2963bceebde6dfb2a2e160",
+      "id": "err_1797874620254_7ca2e8fc",
+      "__v": 0,
+      "aiInvestigation": null,
+      "category": "frontend",
+      "context": {
+        "pagePath": "/",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "createdAt": "2026-12-21T17:37:00.644Z",
+      "environment": "production",
+      "errorType": "TypeError",
+      "fingerprint": "8fc4dc9a9b0f64fd02cd846d",
+      "firstSeenAt": "2026-12-21T17:37:00.253Z",
+      "isNew": true,
+      "isRecurring": false,
+      "lastReopenedAt": null,
+      "lastSeenAt": "2026-12-21T17:37:00.253Z",
+      "message": "Failed to resolve module specifier \"three\". Relative references must start with either \"/\", \"./\", or \"../\".",
+      "method": "",
+      "module": "window-error",
+      "notes": [],
+      "occurrenceCount": 1,
+      "occurrences": [
+        {
+          "at": "2026-12-21T17:37:00.253Z",
+          "requestId": "req_mxxk4nde_8ca141db",
+          "statusCode": 0,
+          "route": "/?skipboot=true",
+          "method": "",
+          "environment": "production",
+          "message": "Failed to resolve module specifier \"three\". Relative references must start with either \"/\", \"./\", or \"../\".",
+          "stackTrace": "TypeError: Failed to resolve module specifier \"three\". Relative references must start with either \"/\", \"./\", or \"../\"."
+        }
+      ],
+      "reopenCount": 0,
+      "requestId": "req_mxxk4nde_8ca141db",
+      "resolutionTimeMs": null,
+      "resolvedAt": null,
+      "resolvedBy": null,
+      "route": "/?skipboot=true",
+      "severity": "error",
+      "source": "frontend",
+      "stackTrace": "TypeError: Failed to resolve module specifier \"three\". Relative references must start with either \"/\", \"./\", or \"../\".",
+      "status": "open",
+      "statusCode": 0,
+      "title": "TypeError: Failed to resolve module specifier \"three\". Relative references must start with either \"/\", \"./\", or \"../\".",
+      "updatedAt": "2026-12-21T17:37:00.644Z",
+      "incidentKey": "err:frontend:window-error:8fc4dc9a9b0f64fd02cd846d"
+    },
+    {
+      "id": "err_1797874266621_3633cc6b",
+      "fingerprint": "cca8bd519d51939da618ea0e",
+      "title": "TypeError: Failed to fetch",
+      "message": "Failed to fetch",
+      "errorType": "TypeError",
+      "severity": "error",
+      "category": "api",
+      "source": "frontend",
+      "module": "client-api",
+      "route": "GET /admin/stats",
+      "method": "",
+      "statusCode": 0,
+      "environment": "development",
+      "requestId": "req_mxxjx2g9_f28a8e2c",
+      "stackTrace": "",
+      "context": {
+        "pagePath": "/pages/admin/dashboard",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "occurrenceCount": 1,
+      "firstSeenAt": "2026-12-21T17:31:06.620Z",
+      "lastSeenAt": "2026-12-21T17:31:06.620Z",
+      "isNew": true,
+      "isRecurring": false,
+      "status": "open",
+      "resolvedAt": null,
+      "resolvedBy": null,
+      "resolutionTimeMs": null,
+      "reopenCount": 0,
+      "lastReopenedAt": null,
+      "occurrences": [
+        {
+          "at": "2026-12-21T17:31:06.620Z",
+          "requestId": "req_mxxjx2g9_f28a8e2c",
+          "statusCode": 0,
+          "route": "GET /admin/stats",
+          "method": "",
+          "environment": "development",
+          "message": "Failed to fetch",
+          "stackTrace": ""
+        }
+      ],
+      "notes": [],
+      "aiInvestigation": null,
+      "incidentKey": "err:api:client-api:cca8bd519d51939da618ea0e"
+    },
+    {
+      "_id": "6b282b65eebde6dfb2a2d9f7",
+      "id": "err_1797794661009_0f6087d0",
+      "__v": 0,
+      "aiInvestigation": null,
+      "category": "api",
+      "context": {
+        "pagePath": "/",
+        "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+      },
+      "createdAt": "2026-12-20T19:24:21.213Z",
+      "environment": "production",
+      "errorType": "Http502",
+      "fingerprint": "52c13ba89e00ca74e7e4e290",
+      "firstSeenAt": "2026-12-20T19:24:21.009Z",
+      "isNew": false,
+      "isRecurring": true,
+      "lastReopenedAt": null,
+      "lastSeenAt": "2026-12-21T06:25:37.651Z",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "method": "",
+      "module": "client-api",
+      "notes": [],
+      "occurrenceCount": 5,
+      "occurrences": [
+        {
+          "at": "2026-12-21T06:25:37.651Z",
+          "requestId": "req_mxww591s_4c4adc5f",
+          "statusCode": 502,
+          "route": "GET /public/skills",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-21T05:11:17.378Z",
+          "requestId": "req_mxwthnjj_9a4b3f11",
+          "statusCode": 502,
+          "route": "GET /public/skills",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T21:53:32.741Z",
+          "requestId": "req_mxwduply_e43e26b2",
+          "statusCode": 502,
+          "route": "GET /public/skills",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T19:31:23.001Z",
+          "requestId": "req_mxw8rw16_8330a201",
+          "statusCode": 502,
+          "route": "GET /public/skills",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T19:24:21.009Z",
+          "requestId": "req_mxw8iufd_96873ef1",
+          "statusCode": 502,
+          "route": "GET /public/skills",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        }
+      ],
+      "reopenCount": 0,
+      "requestId": "req_mxww591s_4c4adc5f",
+      "resolutionTimeMs": null,
+      "resolvedAt": null,
+      "resolvedBy": null,
+      "route": "GET /public/skills",
+      "severity": "error",
+      "source": "frontend",
+      "stackTrace": "",
+      "status": "open",
+      "statusCode": 502,
+      "title": "Http502: Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "updatedAt": "2026-12-21T06:25:37.856Z",
+      "incidentKey": "err:api:client-api:52c13ba89e00ca74e7e4e290"
+    },
+    {
+      "_id": "6b282b67eebde6dfb2a2da01",
+      "id": "err_1797794663401_5af72d16",
+      "__v": 0,
+      "aiInvestigation": null,
+      "category": "api",
+      "context": {
+        "pagePath": "/",
+        "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+      },
+      "createdAt": "2026-12-20T19:24:23.601Z",
+      "environment": "production",
+      "errorType": "Http502",
+      "fingerprint": "aa3aabca89b598d49b7aff55",
+      "firstSeenAt": "2026-12-20T19:24:23.401Z",
+      "isNew": false,
+      "isRecurring": true,
+      "lastReopenedAt": null,
+      "lastSeenAt": "2026-12-21T05:11:20.481Z",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "method": "",
+      "module": "client-api",
+      "notes": [],
+      "occurrenceCount": 4,
+      "occurrences": [
+        {
+          "at": "2026-12-21T05:11:20.481Z",
+          "requestId": "req_mxwthpsh_a1f4506e",
+          "statusCode": 502,
+          "route": "GET /public/testimonials",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T21:53:34.136Z",
+          "requestId": "req_mxwduqn0_39956fd3",
+          "statusCode": 502,
+          "route": "GET /public/testimonials",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T19:31:23.999Z",
+          "requestId": "req_mxw8rwqz_66f18a76",
+          "statusCode": 502,
+          "route": "GET /public/testimonials",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T19:24:23.401Z",
+          "requestId": "req_mxw8iw7a_0bb4c0bf",
+          "statusCode": 502,
+          "route": "GET /public/testimonials",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        }
+      ],
+      "reopenCount": 0,
+      "requestId": "req_mxwthpsh_a1f4506e",
+      "resolutionTimeMs": null,
+      "resolvedAt": null,
+      "resolvedBy": null,
+      "route": "GET /public/testimonials",
+      "severity": "error",
+      "source": "frontend",
+      "stackTrace": "",
+      "status": "open",
+      "statusCode": 502,
+      "title": "Http502: Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "updatedAt": "2026-12-21T05:11:20.776Z",
+      "incidentKey": "err:api:client-api:aa3aabca89b598d49b7aff55"
+    },
+    {
+      "_id": "6b282b66eebde6dfb2a2d9ff",
+      "id": "err_1797794662608_47d96dad",
+      "__v": 0,
+      "aiInvestigation": null,
+      "category": "api",
+      "context": {
+        "pagePath": "/",
+        "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+      },
+      "createdAt": "2026-12-20T19:24:22.810Z",
+      "environment": "production",
+      "errorType": "Error",
+      "fingerprint": "54e08729b549632fe4f8ec78",
+      "firstSeenAt": "2026-12-20T19:24:22.608Z",
+      "isNew": false,
+      "isRecurring": true,
+      "lastReopenedAt": null,
+      "lastSeenAt": "2026-12-21T05:11:19.476Z",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "method": "",
+      "module": "client-api",
+      "notes": [],
+      "occurrenceCount": 4,
+      "occurrences": [
+        {
+          "at": "2026-12-21T05:11:19.476Z",
+          "requestId": "req_mxwthp3k_75bbf7de",
+          "statusCode": 502,
+          "route": "GET /public/testimonials",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T21:53:35.444Z",
+          "requestId": "req_mxwdurpo_4d71289e",
+          "statusCode": 502,
+          "route": "GET /public/testimonials",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T19:31:24.313Z",
+          "requestId": "req_mxw8rx1t_74374083",
+          "statusCode": 502,
+          "route": "GET /public/testimonials",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T19:24:22.608Z",
+          "requestId": "req_mxw8ivnr_4e33a679",
+          "statusCode": 502,
+          "route": "GET /public/testimonials",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        }
+      ],
+      "reopenCount": 0,
+      "requestId": "req_mxwthp3k_75bbf7de",
+      "resolutionTimeMs": null,
+      "resolvedAt": null,
+      "resolvedBy": null,
+      "route": "GET /public/testimonials",
+      "severity": "error",
+      "source": "frontend",
+      "stackTrace": "",
+      "status": "open",
+      "statusCode": 502,
+      "title": "Backend service is temporarily unavailable or waking up. Please try again in a moment. (GET /public/testimonials)",
+      "updatedAt": "2026-12-21T05:11:19.674Z",
+      "incidentKey": "err:api:client-api:54e08729b549632fe4f8ec78"
+    },
+    {
+      "_id": "6b282b66eebde6dfb2a2d9f9",
+      "id": "err_1797794661406_ed9bf89f",
+      "__v": 0,
+      "aiInvestigation": null,
+      "category": "api",
+      "context": {
+        "pagePath": "/",
+        "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+      },
+      "createdAt": "2026-12-20T19:24:22.107Z",
+      "environment": "production",
+      "errorType": "Error",
+      "fingerprint": "5fa8ccb4273e322f90a6f89d",
+      "firstSeenAt": "2026-12-20T19:24:21.406Z",
+      "isNew": false,
+      "isRecurring": true,
+      "lastReopenedAt": null,
+      "lastSeenAt": "2026-12-21T05:11:18.774Z",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "method": "",
+      "module": "client-api",
+      "notes": [],
+      "occurrenceCount": 4,
+      "occurrences": [
+        {
+          "at": "2026-12-21T05:11:18.774Z",
+          "requestId": "req_mxwthok8_9cfc0d8d",
+          "statusCode": 502,
+          "route": "GET /public/settings",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T21:53:35.035Z",
+          "requestId": "req_mxwdurbu_21f1f23c",
+          "statusCode": 502,
+          "route": "GET /public/settings",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T19:31:24.501Z",
+          "requestId": "req_mxw8rx4o_348d14e7",
+          "statusCode": 502,
+          "route": "GET /public/settings",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T19:24:21.406Z",
+          "requestId": "req_mxw8iunz_c9d79c38",
+          "statusCode": 502,
+          "route": "GET /public/settings",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        }
+      ],
+      "reopenCount": 0,
+      "requestId": "req_mxwthok8_9cfc0d8d",
+      "resolutionTimeMs": null,
+      "resolvedAt": null,
+      "resolvedBy": null,
+      "route": "GET /public/settings",
+      "severity": "error",
+      "source": "frontend",
+      "stackTrace": "",
+      "status": "open",
+      "statusCode": 502,
+      "title": "Backend service is temporarily unavailable or waking up. Please try again in a moment. (GET /public/settings)",
+      "updatedAt": "2026-12-21T05:11:18.973Z",
+      "incidentKey": "err:api:client-api:5fa8ccb4273e322f90a6f89d"
+    },
+    {
+      "_id": "6b282b64eebde6dfb2a2d9f5",
+      "id": "err_1797794660011_ad7d5a9f",
+      "__v": 0,
+      "aiInvestigation": null,
+      "category": "api",
+      "context": {
+        "pagePath": "/",
+        "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+      },
+      "createdAt": "2026-12-20T19:24:20.711Z",
+      "environment": "production",
+      "errorType": "Error",
+      "fingerprint": "70763f54f26bb834e967621f",
+      "firstSeenAt": "2026-12-20T19:24:19.915Z",
+      "isNew": false,
+      "isRecurring": true,
+      "lastReopenedAt": null,
+      "lastSeenAt": "2026-12-21T05:11:18.286Z",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "method": "",
+      "module": "client-api",
+      "notes": [],
+      "occurrenceCount": 4,
+      "occurrences": [
+        {
+          "at": "2026-12-21T05:11:18.286Z",
+          "requestId": "req_mxwtho90_98e27096",
+          "statusCode": 502,
+          "route": "GET /public/skills",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T21:53:35.748Z",
+          "requestId": "req_mxwdury5_5cc9fbab",
+          "statusCode": 502,
+          "route": "GET /public/skills",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T19:31:24.204Z",
+          "requestId": "req_mxw8rww6_ab1705e5",
+          "statusCode": 502,
+          "route": "GET /public/skills",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T19:24:19.915Z",
+          "requestId": "req_mxw8itif_8f0e9769",
+          "statusCode": 502,
+          "route": "GET /public/skills",
+          "method": "",
+          "environment": "production",
+          "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+          "stackTrace": ""
+        }
+      ],
+      "reopenCount": 0,
+      "requestId": "req_mxwtho90_98e27096",
+      "resolutionTimeMs": null,
+      "resolvedAt": null,
+      "resolvedBy": null,
+      "route": "GET /public/skills",
+      "severity": "error",
+      "source": "frontend",
+      "stackTrace": "",
+      "status": "open",
+      "statusCode": 502,
+      "title": "Backend service is temporarily unavailable or waking up. Please try again in a moment. (GET /public/skills)",
+      "updatedAt": "2026-12-21T05:11:18.488Z",
+      "incidentKey": "err:api:client-api:70763f54f26bb834e967621f"
+    },
+    {
+      "_id": "6b2464b1eebde6dfb2a2c6bf",
+      "id": "err_1797547180681_a0d51d16",
+      "__v": 0,
+      "aiInvestigation": null,
+      "category": "api",
+      "context": {
+        "pagePath": "/",
+        "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+      },
+      "createdAt": "2026-12-17T22:39:40.753Z",
+      "environment": "development",
+      "errorType": "TypeError",
+      "fingerprint": "23104c8e339369afc63ef985",
+      "firstSeenAt": "2026-12-17T22:39:40.681Z",
+      "isNew": false,
+      "isRecurring": true,
+      "lastReopenedAt": "2026-12-20T23:27:29.200Z",
+      "lastSeenAt": "2026-12-20T23:27:29.200Z",
+      "message": "Failed to fetch",
+      "method": "",
+      "module": "client-api",
+      "notes": [],
+      "occurrenceCount": 2,
+      "occurrences": [
+        {
+          "at": "2026-12-20T23:27:29.200Z",
+          "requestId": "req_mxwh7ilq_a5f47905",
+          "statusCode": 0,
+          "route": "GET /public/skills",
+          "method": "",
+          "environment": "production",
+          "message": "Failed to fetch",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-17T22:39:40.681Z",
+          "requestId": "req_mxs56hd3_e7c74f06",
+          "statusCode": 0,
+          "route": "GET /public/skills",
+          "method": "",
+          "environment": "development",
+          "message": "Failed to fetch",
+          "stackTrace": ""
+        }
+      ],
+      "reopenCount": 1,
+      "requestId": "req_mxwh7ilq_a5f47905",
+      "resolutionTimeMs": null,
+      "resolvedAt": null,
+      "resolvedBy": null,
+      "route": "GET /public/skills",
+      "severity": "error",
+      "source": "frontend",
+      "stackTrace": "",
+      "status": "reopened",
+      "statusCode": 0,
+      "title": "TypeError: Failed to fetch",
+      "updatedAt": "2026-12-20T23:27:29.707Z",
+      "incidentKey": "err:api:client-api:23104c8e339369afc63ef985"
+    },
+    {
+      "_id": "6b2804a3eebde6dfb2a2d977",
+      "id": "err_1797784737980_6266916c",
+      "__v": 0,
+      "aiInvestigation": null,
+      "category": "api",
+      "context": {
+        "pagePath": "/",
+        "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36"
+      },
+      "createdAt": "2026-12-20T16:38:59.257Z",
+      "environment": "development",
+      "errorType": "TypeError",
+      "fingerprint": "450d540af80fecf390c527c0",
+      "firstSeenAt": "2026-12-20T16:38:57.965Z",
+      "isNew": false,
+      "isRecurring": true,
+      "lastReopenedAt": "2026-12-20T23:27:27.101Z",
+      "lastSeenAt": "2026-12-20T23:27:27.101Z",
+      "message": "Failed to fetch",
+      "method": "",
+      "module": "client-api",
+      "notes": [],
+      "occurrenceCount": 2,
+      "occurrences": [
+        {
+          "at": "2026-12-20T23:27:27.101Z",
+          "requestId": "req_mxwh7h25_ea1f939f",
+          "statusCode": 0,
+          "route": "GET /public/testimonials",
+          "method": "",
+          "environment": "production",
+          "message": "Failed to fetch",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-20T16:38:57.965Z",
+          "requestId": "req_mxw2m58w_4aafaf6d",
+          "statusCode": 0,
+          "route": "GET /public/testimonials",
+          "method": "",
+          "environment": "development",
+          "message": "Failed to fetch",
+          "stackTrace": ""
+        }
+      ],
+      "reopenCount": 1,
+      "requestId": "req_mxwh7h25_ea1f939f",
+      "resolutionTimeMs": null,
+      "resolvedAt": null,
+      "resolvedBy": null,
+      "route": "GET /public/testimonials",
+      "severity": "error",
+      "source": "frontend",
+      "stackTrace": "",
+      "status": "reopened",
+      "statusCode": 0,
+      "title": "TypeError: Failed to fetch",
+      "updatedAt": "2026-12-20T23:27:27.408Z",
+      "incidentKey": "err:api:client-api:450d540af80fecf390c527c0"
+    },
+    {
+      "_id": "6b282554eebde6dfb2a2d9e3",
+      "id": "err_1797793107942_421a05a7",
+      "__v": 0,
+      "aiInvestigation": null,
+      "category": "api",
+      "context": {
+        "pagePath": "/",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "createdAt": "2026-12-20T18:58:28.245Z",
+      "environment": "production",
+      "errorType": "TypeError",
+      "fingerprint": "3569549748035c3b100b761a",
+      "firstSeenAt": "2026-12-20T18:58:27.942Z",
+      "isNew": true,
+      "isRecurring": false,
+      "lastReopenedAt": null,
+      "lastSeenAt": "2026-12-20T18:58:27.942Z",
+      "message": "Failed to fetch",
+      "method": "",
+      "module": "client-api",
+      "notes": [],
+      "occurrenceCount": 1,
+      "occurrences": [
+        {
+          "at": "2026-12-20T18:58:27.942Z",
+          "requestId": "req_mxw7ljxq_2dab5793",
+          "statusCode": 0,
+          "route": "GET /public/settings",
+          "method": "",
+          "environment": "production",
+          "message": "Failed to fetch",
+          "stackTrace": ""
+        }
+      ],
+      "reopenCount": 0,
+      "requestId": "req_mxw7ljxq_2dab5793",
+      "resolutionTimeMs": null,
+      "resolvedAt": null,
+      "resolvedBy": null,
+      "route": "GET /public/settings",
+      "severity": "error",
+      "source": "frontend",
+      "stackTrace": "",
+      "status": "open",
+      "statusCode": 0,
+      "title": "TypeError: Failed to fetch",
+      "updatedAt": "2026-12-20T18:58:28.245Z",
+      "incidentKey": "err:api:client-api:3569549748035c3b100b761a"
+    },
+    {
+      "_id": "6b2464aeeebde6dfb2a2c6b9",
+      "id": "err_1797547180444_51979c6b",
+      "__v": 0,
+      "aiInvestigation": null,
+      "category": "api",
+      "context": {
+        "pagePath": "/",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "createdAt": "2026-12-17T22:39:40.588Z",
+      "environment": "development",
+      "errorType": "TypeError",
+      "fingerprint": "3adba111f0ac5e9cb6e03157",
+      "firstSeenAt": "2026-12-17T22:39:40.442Z",
+      "isNew": false,
+      "isRecurring": true,
+      "lastReopenedAt": "2026-12-20T18:58:26.951Z",
+      "lastSeenAt": "2026-12-20T18:58:26.951Z",
+      "message": "Failed to fetch",
+      "method": "",
+      "module": "client-api",
+      "notes": [],
+      "occurrenceCount": 2,
+      "occurrences": [
+        {
+          "at": "2026-12-20T18:58:26.951Z",
+          "requestId": "req_mxw7lj8l_ced4a637",
+          "statusCode": 0,
+          "route": "GET /public/experiences",
+          "method": "",
+          "environment": "production",
+          "message": "Failed to fetch",
+          "stackTrace": ""
+        },
+        {
+          "at": "2026-12-17T22:39:40.442Z",
+          "requestId": "req_mxs56h5o_01893223",
+          "statusCode": 0,
+          "route": "GET /public/experiences",
+          "method": "",
+          "environment": "development",
+          "message": "Failed to fetch",
+          "stackTrace": ""
+        }
+      ],
+      "reopenCount": 1,
+      "requestId": "req_mxw7lj8l_ced4a637",
+      "resolutionTimeMs": null,
+      "resolvedAt": null,
+      "resolvedBy": null,
+      "route": "GET /public/experiences",
+      "severity": "error",
+      "source": "frontend",
+      "stackTrace": "",
+      "status": "reopened",
+      "statusCode": 0,
+      "title": "TypeError: Failed to fetch",
+      "updatedAt": "2026-12-20T18:58:27.647Z",
+      "incidentKey": "err:api:client-api:3adba111f0ac5e9cb6e03157"
+    },
+    {
       "id": "err_1797788938190_039e87f7",
       "fingerprint": "446e4f744101f56b1823ec61",
       "title": "AbortError: signal is aborted without reason",
@@ -45,155 +1139,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
-    },
-    {
-      "id": "err_1797788641512_e60e88cf",
-      "fingerprint": "66708e1b73069c52620dafee",
-      "title": "TypeError: Failed to fetch",
-      "message": "Failed to fetch",
-      "errorType": "TypeError",
-      "severity": "error",
-      "category": "api",
-      "source": "frontend",
-      "module": "client-api",
-      "route": "GET /public/blogs/featured?limit=3",
-      "method": "",
-      "statusCode": 0,
-      "environment": "development",
-      "requestId": "req_mxw4xtq5_cca8cd60",
-      "stackTrace": "",
-      "context": {
-        "pagePath": "/",
-        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
-      },
-      "occurrenceCount": 1,
-      "firstSeenAt": "2026-12-20T17:44:01.511Z",
-      "lastSeenAt": "2026-12-20T17:44:01.511Z",
-      "isNew": true,
-      "isRecurring": false,
-      "status": "resolved",
-      "resolvedAt": "2026-12-20T17:49:52.743Z",
-      "resolvedBy": "ganiyuusman43@gmail.com",
-      "resolutionTimeMs": 351232,
-      "reopenCount": 0,
-      "lastReopenedAt": null,
-      "occurrences": [
-        {
-          "at": "2026-12-20T17:44:01.511Z",
-          "requestId": "req_mxw4xtq5_cca8cd60",
-          "statusCode": 0,
-          "route": "GET /public/blogs/featured?limit=3",
-          "method": "",
-          "environment": "development",
-          "message": "Failed to fetch",
-          "stackTrace": ""
-        }
-      ],
-      "notes": [],
-      "aiInvestigation": null
-    },
-    {
-      "id": "err_1797784472701_1d4be58d",
-      "fingerprint": "fba5e94b3bd540891908e135",
-      "title": "TypeError: Failed to fetch",
-      "message": "Failed to fetch",
-      "errorType": "TypeError",
-      "severity": "error",
-      "category": "api",
-      "source": "frontend",
-      "module": "client-api",
-      "route": "GET /public/projects/featured",
-      "method": "",
-      "statusCode": 0,
-      "environment": "development",
-      "requestId": "req_mxw4xtis_b1bf1a4d",
-      "stackTrace": "",
-      "context": {
-        "pagePath": "/",
-        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
-      },
-      "occurrenceCount": 2,
-      "firstSeenAt": "2026-12-20T16:34:32.700Z",
-      "lastSeenAt": "2026-12-20T17:44:01.270Z",
-      "isNew": false,
-      "isRecurring": true,
-      "status": "resolved",
-      "resolvedAt": "2026-12-20T17:49:56.986Z",
-      "resolvedBy": "ganiyuusman43@gmail.com",
-      "resolutionTimeMs": 4524286,
-      "reopenCount": 0,
-      "lastReopenedAt": null,
-      "occurrences": [
-        {
-          "at": "2026-12-20T17:44:01.270Z",
-          "requestId": "req_mxw4xtis_b1bf1a4d",
-          "statusCode": 0,
-          "route": "GET /public/projects/featured",
-          "method": "",
-          "environment": "development",
-          "message": "Failed to fetch",
-          "stackTrace": ""
-        },
-        {
-          "at": "2026-12-20T16:34:32.700Z",
-          "requestId": "req_mxw2gh23_0ca02da9",
-          "statusCode": 0,
-          "route": "GET /public/projects/featured",
-          "method": "",
-          "environment": "development",
-          "message": "Failed to fetch",
-          "stackTrace": ""
-        }
-      ],
-      "notes": [],
-      "aiInvestigation": null
-    },
-    {
-      "id": "err_1797784737980_6266916c",
-      "fingerprint": "450d540af80fecf390c527c0",
-      "title": "TypeError: Failed to fetch",
-      "message": "Failed to fetch",
-      "errorType": "TypeError",
-      "severity": "error",
-      "category": "api",
-      "source": "frontend",
-      "module": "client-api",
-      "route": "GET /public/testimonials",
-      "method": "",
-      "statusCode": 0,
-      "environment": "development",
-      "requestId": "req_mxw2m58w_4aafaf6d",
-      "stackTrace": "",
-      "context": {
-        "pagePath": "/",
-        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
-      },
-      "occurrenceCount": 1,
-      "firstSeenAt": "2026-12-20T16:38:57.965Z",
-      "lastSeenAt": "2026-12-20T16:38:57.965Z",
-      "isNew": true,
-      "isRecurring": false,
-      "status": "resolved",
-      "resolvedAt": "2026-12-20T17:50:00.788Z",
-      "resolvedBy": "ganiyuusman43@gmail.com",
-      "resolutionTimeMs": 4262823,
-      "reopenCount": 0,
-      "lastReopenedAt": null,
-      "occurrences": [
-        {
-          "at": "2026-12-20T16:38:57.965Z",
-          "requestId": "req_mxw2m58w_4aafaf6d",
-          "statusCode": 0,
-          "route": "GET /public/testimonials",
-          "method": "",
-          "environment": "development",
-          "message": "Failed to fetch",
-          "stackTrace": ""
-        }
-      ],
-      "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:api:client-api:446e4f744101f56b1823ec61"
     },
     {
       "id": "err_1797342474552_206863a2",
@@ -259,7 +1206,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:api:client-api:decf2d69ecb934b862d90faa"
     },
     {
       "id": "err_1797709192364_8048db5b",
@@ -305,99 +1253,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
-    },
-    {
-      "id": "err_1797547180681_a0d51d16",
-      "fingerprint": "23104c8e339369afc63ef985",
-      "title": "TypeError: Failed to fetch",
-      "message": "Failed to fetch",
-      "errorType": "TypeError",
-      "severity": "error",
-      "category": "api",
-      "source": "frontend",
-      "module": "client-api",
-      "route": "GET /public/skills",
-      "method": "",
-      "statusCode": 0,
-      "environment": "development",
-      "requestId": "req_mxs56hd3_e7c74f06",
-      "stackTrace": "",
-      "context": {
-        "pagePath": "/",
-        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
-      },
-      "occurrenceCount": 1,
-      "firstSeenAt": "2026-12-17T22:39:40.681Z",
-      "lastSeenAt": "2026-12-17T22:39:40.681Z",
-      "isNew": true,
-      "isRecurring": false,
-      "status": "resolved",
-      "resolvedAt": "2026-12-17T23:18:34.776Z",
-      "resolvedBy": "ganiyuusman43@gmail.com",
-      "resolutionTimeMs": 2334095,
-      "reopenCount": 0,
-      "lastReopenedAt": null,
-      "occurrences": [
-        {
-          "at": "2026-12-17T22:39:40.681Z",
-          "requestId": "req_mxs56hd3_e7c74f06",
-          "statusCode": 0,
-          "route": "GET /public/skills",
-          "method": "",
-          "environment": "development",
-          "message": "Failed to fetch",
-          "stackTrace": ""
-        }
-      ],
-      "notes": [],
-      "aiInvestigation": null
-    },
-    {
-      "id": "err_1797547180444_51979c6b",
-      "fingerprint": "3adba111f0ac5e9cb6e03157",
-      "title": "TypeError: Failed to fetch",
-      "message": "Failed to fetch",
-      "errorType": "TypeError",
-      "severity": "error",
-      "category": "api",
-      "source": "frontend",
-      "module": "client-api",
-      "route": "GET /public/experiences",
-      "method": "",
-      "statusCode": 0,
-      "environment": "development",
-      "requestId": "req_mxs56h5o_01893223",
-      "stackTrace": "",
-      "context": {
-        "pagePath": "/",
-        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
-      },
-      "occurrenceCount": 1,
-      "firstSeenAt": "2026-12-17T22:39:40.442Z",
-      "lastSeenAt": "2026-12-17T22:39:40.442Z",
-      "isNew": true,
-      "isRecurring": false,
-      "status": "resolved",
-      "resolvedAt": "2026-12-17T23:18:38.908Z",
-      "resolvedBy": "ganiyuusman43@gmail.com",
-      "resolutionTimeMs": 2338466,
-      "reopenCount": 0,
-      "lastReopenedAt": null,
-      "occurrences": [
-        {
-          "at": "2026-12-17T22:39:40.442Z",
-          "requestId": "req_mxs56h5o_01893223",
-          "statusCode": 0,
-          "route": "GET /public/experiences",
-          "method": "",
-          "environment": "development",
-          "message": "Failed to fetch",
-          "stackTrace": ""
-        }
-      ],
-      "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:api:client-api:732180d18c6100bbb490df8e"
     },
     {
       "id": "err_1797439125928_7b698d58",
@@ -456,7 +1313,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:ai:ai-gemini:3919b430954d92b4bc6c6181"
     },
     {
       "id": "err_1797439152252_19e499f9",
@@ -502,7 +1360,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:api:client-api:3e650363907483397108068e"
     },
     {
       "id": "err_1797439119525_754877f7",
@@ -561,7 +1420,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:ai:ai-gemini:43c826d6c2e6db538ade83d3"
     },
     {
       "id": "err_1797439112680_36c8ccf9",
@@ -620,7 +1480,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:ai:ai-gemini:4fb4c0d350bb1511e5fa0946"
     },
     {
       "id": "err_1797439112577_6faa5fe3",
@@ -679,7 +1540,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:ai:ai-groq:76bcb34f95ccc572abfb031c"
     },
     {
       "id": "err_1797439112374_a24c430a",
@@ -738,7 +1600,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:ai:ai-groq:2087b02fc26968daf4da40e1"
     },
     {
       "id": "err_1797439112254_3961870a",
@@ -797,7 +1660,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:ai:ai-groq:7ee8cbcb4a59d3804503cbf3"
     },
     {
       "id": "err_1797439112044_1f753785",
@@ -856,7 +1720,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:ai:ai-gemini:6714c309e12ee281af246eba"
     },
     {
       "id": "err_1797439105917_07a1074f",
@@ -915,11 +1780,12 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:ai:ai-gemini:80b4a6805c384a49a007e7f2"
     },
     {
       "id": "err_1797439126213_b523e92e",
-      "fingerprint": "09e47e384e75f421ff24fd3e",
+      "fingerprint": "1dcf644b2af4e4cb454895cd",
       "title": "All compatible AI models failed (gemini/gemini-3.1-flash-lite: network_error; gemini/gemini-4-hydrogen: networ… (POST /admin/ai/ch",
       "message": "All compatible AI models failed (gemini/gemini-3.1-flash-lite: network_error; gemini/gemini-4-hydrogen: network_error; groq/openai/gpt-oss-120b: network_error; groq/allam-2-7b: network_error; groq/openai/gpt-oss-20b: network_error; gemini/gemini-3.5-flash-lite: network_error; gemini/gemini-3.5-flash: network_error; gemini/gemini-3.6-flash: network_error).",
       "errorType": "Error",
@@ -937,11 +1803,11 @@
         "pagePath": "/admin/assistant.html",
         "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
       },
-      "occurrenceCount": 1,
+      "occurrenceCount": 3,
       "firstSeenAt": "2026-12-16T16:38:46.212Z",
       "lastSeenAt": "2026-12-16T16:38:46.212Z",
       "isNew": true,
-      "isRecurring": false,
+      "isRecurring": true,
       "status": "resolved",
       "resolvedAt": "2026-12-17T19:42:20.530Z",
       "resolvedBy": "ganiyuusman43@gmail.com",
@@ -961,11 +1827,63 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:api:client-api:1dcf644b2af4e4cb454895cd",
+      "isFirstSeen": false
+    },
+    {
+      "_id": "6b243b1eeebde6dfb2a2c65c",
+      "id": "err_1797439126213_b523e92e",
+      "__v": 0,
+      "aiInvestigation": null,
+      "category": "api",
+      "context": {
+        "pagePath": "/admin/assistant.html",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "createdAt": "2026-12-17T19:42:20.547Z",
+      "environment": "development",
+      "errorType": "Error",
+      "fingerprint": "09e47e384e75f421ff24fd3e",
+      "firstSeenAt": "2026-12-16T16:38:46.212Z",
+      "isNew": true,
+      "isRecurring": false,
+      "lastReopenedAt": null,
+      "lastSeenAt": "2026-12-16T16:38:46.212Z",
+      "message": "All compatible AI models failed (gemini/gemini-3.1-flash-lite: network_error; gemini/gemini-4-hydrogen: network_error; groq/openai/gpt-oss-120b: network_error; groq/allam-2-7b: network_error; groq/openai/gpt-oss-20b: network_error; gemini/gemini-3.5-flash-lite: network_error; gemini/gemini-3.5-flash: network_error; gemini/gemini-3.6-flash: network_error).",
+      "method": "",
+      "module": "client-api",
+      "notes": [],
+      "occurrenceCount": 1,
+      "occurrences": [
+        {
+          "at": "2026-12-16T16:38:46.212Z",
+          "requestId": "req_mxqcui05_3195a568",
+          "statusCode": 502,
+          "route": "POST /admin/ai/chat",
+          "method": "",
+          "environment": "development",
+          "message": "All compatible AI models failed (gemini/gemini-3.1-flash-lite: network_error; gemini/gemini-4-hydrogen: network_error; groq/openai/gpt-oss-120b: network_error; groq/allam-2-7b: network_error; groq/openai/gpt-oss-20b: network_error; gemini/gemini-3.5-flash-lite: network_error; gemini/gemini-3.5-flash: network_error; gemini/gemini-3.6-flash: network_error).",
+          "stackTrace": ""
+        }
+      ],
+      "reopenCount": 0,
+      "requestId": "req_mxqcui05_3195a568",
+      "resolutionTimeMs": 97414318,
+      "resolvedAt": "2026-12-17T19:42:20.530Z",
+      "resolvedBy": "ganiyuusman43@gmail.com",
+      "route": "POST /admin/ai/chat",
+      "severity": "error",
+      "source": "frontend",
+      "stackTrace": "",
+      "status": "resolved",
+      "statusCode": 502,
+      "title": "All compatible AI models failed (gemini/gemini-3.1-flash-lite: network_error; gemini/gemini-4-hydrogen: networ… (POST /admin/ai/ch",
+      "updatedAt": "2026-12-17T19:42:20.547Z"
     },
     {
       "id": "err_1797439126111_9bf56c25",
-      "fingerprint": "7fd80a74ed4d615150c5ca95",
+      "fingerprint": "dcf8c17fec563fd09f9b0a4e",
       "title": "Http502: All compatible AI models failed (gemini/gemini-3.1-flash-lite: network_error; gemini/gemini-4-hydrogen: networ…",
       "message": "All compatible AI models failed (gemini/gemini-3.1-flash-lite: network_error; gemini/gemini-4-hydrogen: network_error; groq/openai/gpt-oss-120b: network_error; groq/allam-2-7b: network_error; groq/openai/gpt-oss-20b: network_error; gemini/gemini-3.5-flash-lite: network_error; gemini/gemini-3.5-flash: network_error; gemini/gemini-3.6-flash: network_error).",
       "errorType": "Http502",
@@ -983,11 +1901,11 @@
         "pagePath": "/admin/assistant.html",
         "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
       },
-      "occurrenceCount": 1,
+      "occurrenceCount": 3,
       "firstSeenAt": "2026-12-16T16:38:46.110Z",
       "lastSeenAt": "2026-12-16T16:38:46.110Z",
       "isNew": true,
-      "isRecurring": false,
+      "isRecurring": true,
       "status": "resolved",
       "resolvedAt": "2026-12-17T19:42:16.726Z",
       "resolvedBy": "ganiyuusman43@gmail.com",
@@ -1007,7 +1925,59 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:api:client-api:dcf8c17fec563fd09f9b0a4e",
+      "isFirstSeen": false
+    },
+    {
+      "_id": "6b243b1beebde6dfb2a2c65a",
+      "id": "err_1797439126111_9bf56c25",
+      "__v": 0,
+      "aiInvestigation": null,
+      "category": "api",
+      "context": {
+        "pagePath": "/admin/assistant.html",
+        "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36"
+      },
+      "createdAt": "2026-12-17T19:42:16.746Z",
+      "environment": "development",
+      "errorType": "Http502",
+      "fingerprint": "7fd80a74ed4d615150c5ca95",
+      "firstSeenAt": "2026-12-16T16:38:46.110Z",
+      "isNew": true,
+      "isRecurring": false,
+      "lastReopenedAt": null,
+      "lastSeenAt": "2026-12-16T16:38:46.110Z",
+      "message": "All compatible AI models failed (gemini/gemini-3.1-flash-lite: network_error; gemini/gemini-4-hydrogen: network_error; groq/openai/gpt-oss-120b: network_error; groq/allam-2-7b: network_error; groq/openai/gpt-oss-20b: network_error; gemini/gemini-3.5-flash-lite: network_error; gemini/gemini-3.5-flash: network_error; gemini/gemini-3.6-flash: network_error).",
+      "method": "",
+      "module": "client-api",
+      "notes": [],
+      "occurrenceCount": 1,
+      "occurrences": [
+        {
+          "at": "2026-12-16T16:38:46.110Z",
+          "requestId": "req_mxqcuhwu_5b1dedb1",
+          "statusCode": 502,
+          "route": "POST /admin/ai/chat",
+          "method": "",
+          "environment": "development",
+          "message": "All compatible AI models failed (gemini/gemini-3.1-flash-lite: network_error; gemini/gemini-4-hydrogen: network_error; groq/openai/gpt-oss-120b: network_error; groq/allam-2-7b: network_error; groq/openai/gpt-oss-20b: network_error; gemini/gemini-3.5-flash-lite: network_error; gemini/gemini-3.5-flash: network_error; gemini/gemini-3.6-flash: network_error).",
+          "stackTrace": ""
+        }
+      ],
+      "reopenCount": 0,
+      "requestId": "req_mxqcuhwu_5b1dedb1",
+      "resolutionTimeMs": 97410616,
+      "resolvedAt": "2026-12-17T19:42:16.726Z",
+      "resolvedBy": "ganiyuusman43@gmail.com",
+      "route": "POST /admin/ai/chat",
+      "severity": "error",
+      "source": "frontend",
+      "stackTrace": "",
+      "status": "resolved",
+      "statusCode": 502,
+      "title": "Http502: All compatible AI models failed (gemini/gemini-3.1-flash-lite: network_error; gemini/gemini-4-hydrogen: networ…",
+      "updatedAt": "2026-12-17T19:42:16.746Z"
     },
     {
       "id": "err_1797439125992_3197f862",
@@ -1050,7 +2020,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:ai:ai:259ba2eb975b1418ee254787"
     },
     {
       "id": "err_1797344442850_77719c0b",
@@ -1096,7 +2067,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:api:client-api:c683b09078492a597d1330ab"
     },
     {
       "id": "err_1797311789460_de46370c",
@@ -1180,11 +2152,12 @@
           "at": "2026-12-15T06:46:28.904Z"
         }
       ],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:api:client-api:1a11e4beca020cf04ef3f42c"
     },
     {
       "id": "err_1797316764153_a69898ff",
-      "fingerprint": "392d2d51b7c67cb31700c135",
+      "fingerprint": "e539a1da3b0b25b561a31da5",
       "title": "SmtpDeliveryError: Password reset email delivery failed: Invalid login: 535-5.7.8 Username and Password not accepted. For more in…",
       "message": "Password reset email delivery failed: Invalid login: 535-5.7.8 Username and Password not accepted. For more information, go to 535 5.7.8 https://support.google.com/mail/?p=BadCredentials ffacd0b85a97d-4e95e8f5815sm1356556f8f.24 - gsmtp",
       "errorType": "SmtpDeliveryError",
@@ -1211,11 +2184,11 @@
         "smtpResponseCode": 535,
         "hint": "Gmail rejected SMTP credentials. Enable 2-Step Verification on the Google account and set SMTP_PASS to a 16-character Google App Password (not your regular Gmail password)."
       },
-      "occurrenceCount": 1,
-      "firstSeenAt": "2026-12-15T06:39:24.152Z",
+      "occurrenceCount": 9,
+      "firstSeenAt": "2026-12-15T05:58:57.036Z",
       "lastSeenAt": "2026-12-15T06:39:24.152Z",
       "isNew": true,
-      "isRecurring": false,
+      "isRecurring": true,
       "status": "resolved",
       "resolvedAt": "2026-12-15T07:38:09.730Z",
       "resolvedBy": "ganiyuusman43@gmail.com",
@@ -1235,24 +2208,16 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "email:smtp_auth",
+      "isFirstSeen": false
     },
     {
-      "id": "err_1797316365239_a97e1755",
-      "fingerprint": "2c88d59d96652a2e3f5a056b",
-      "title": "SmtpDeliveryError: Password reset email delivery failed: Invalid login: 535-5.7.8 Username and Password not accepted. For more in…",
-      "message": "Password reset email delivery failed: Invalid login: 535-5.7.8 Username and Password not accepted. For more information, go to 535 5.7.8 https://support.google.com/mail/?p=BadCredentials ffacd0b85a97d-4e95edca3b5sm1338806f8f.44 - gsmtp",
-      "errorType": "SmtpDeliveryError",
-      "severity": "error",
+      "_id": "6b20e09ddfdb5e62f0089e62",
+      "id": "err_1797316764153_a69898ff",
+      "__v": 0,
+      "aiInvestigation": null,
       "category": "auth",
-      "source": "backend",
-      "module": "email-smtp",
-      "route": "/api/v1/auth/forgot-password",
-      "method": "POST",
-      "statusCode": 502,
-      "environment": "development",
-      "requestId": "req_mxobr9jd_2900c3a6",
-      "stackTrace": "",
       "context": {
         "channel": "smtp",
         "action": "forgot_password",
@@ -1266,17 +2231,79 @@
         "smtpResponseCode": 535,
         "hint": "Gmail rejected SMTP credentials. Enable 2-Step Verification on the Google account and set SMTP_PASS to a 16-character Google App Password (not your regular Gmail password)."
       },
-      "occurrenceCount": 1,
-      "firstSeenAt": "2026-12-15T06:32:45.235Z",
-      "lastSeenAt": "2026-12-15T06:32:45.235Z",
+      "createdAt": "2026-12-15T06:39:24.183Z",
+      "environment": "development",
+      "errorType": "SmtpDeliveryError",
+      "fingerprint": "392d2d51b7c67cb31700c135",
+      "firstSeenAt": "2026-12-15T06:39:24.152Z",
       "isNew": true,
       "isRecurring": false,
-      "status": "resolved",
-      "resolvedAt": "2026-12-15T07:38:14.662Z",
-      "resolvedBy": "ganiyuusman43@gmail.com",
-      "resolutionTimeMs": 3929428,
-      "reopenCount": 0,
       "lastReopenedAt": null,
+      "lastSeenAt": "2026-12-15T06:39:24.152Z",
+      "message": "Password reset email delivery failed: Invalid login: 535-5.7.8 Username and Password not accepted. For more information, go to 535 5.7.8 https://support.google.com/mail/?p=BadCredentials ffacd0b85a97d-4e95e8f5815sm1356556f8f.24 - gsmtp",
+      "method": "POST",
+      "module": "email-smtp",
+      "notes": [],
+      "occurrenceCount": 1,
+      "occurrences": [
+        {
+          "at": "2026-12-15T06:39:24.152Z",
+          "requestId": "req_mxobztg3_6c025b2b",
+          "statusCode": 502,
+          "route": "/api/v1/auth/forgot-password",
+          "method": "POST",
+          "environment": "development",
+          "message": "Password reset email delivery failed: Invalid login: 535-5.7.8 Username and Password not accepted. For more information, go to 535 5.7.8 https://support.google.com/mail/?p=BadCredentials ffacd0b85a97d-4e95e8f5815sm1356556f8f.24 - gsmtp",
+          "stackTrace": ""
+        }
+      ],
+      "reopenCount": 0,
+      "requestId": "req_mxobztg3_6c025b2b",
+      "resolutionTimeMs": 3525578,
+      "resolvedAt": "2026-12-15T07:38:09.730Z",
+      "resolvedBy": "ganiyuusman43@gmail.com",
+      "route": "/api/v1/auth/forgot-password",
+      "severity": "error",
+      "source": "backend",
+      "stackTrace": "",
+      "status": "resolved",
+      "statusCode": 502,
+      "title": "SmtpDeliveryError: Password reset email delivery failed: Invalid login: 535-5.7.8 Username and Password not accepted. For more in…",
+      "updatedAt": "2026-12-15T07:38:09.744Z"
+    },
+    {
+      "_id": "6b20df0edfdb5e62f0089e46",
+      "id": "err_1797316365239_a97e1755",
+      "__v": 0,
+      "aiInvestigation": null,
+      "category": "auth",
+      "context": {
+        "channel": "smtp",
+        "action": "forgot_password",
+        "smtpHost": "smtp.gmail.com",
+        "smtpPort": 587,
+        "triedPorts": [
+          "587:starttls"
+        ],
+        "failureCategory": "auth",
+        "errorCode": "EAUTH",
+        "smtpResponseCode": 535,
+        "hint": "Gmail rejected SMTP credentials. Enable 2-Step Verification on the Google account and set SMTP_PASS to a 16-character Google App Password (not your regular Gmail password)."
+      },
+      "createdAt": "2026-12-15T06:32:45.276Z",
+      "environment": "development",
+      "errorType": "SmtpDeliveryError",
+      "fingerprint": "2c88d59d96652a2e3f5a056b",
+      "firstSeenAt": "2026-12-15T06:32:45.235Z",
+      "isNew": true,
+      "isRecurring": false,
+      "lastReopenedAt": null,
+      "lastSeenAt": "2026-12-15T06:32:45.235Z",
+      "message": "Password reset email delivery failed: Invalid login: 535-5.7.8 Username and Password not accepted. For more information, go to 535 5.7.8 https://support.google.com/mail/?p=BadCredentials ffacd0b85a97d-4e95edca3b5sm1338806f8f.44 - gsmtp",
+      "method": "POST",
+      "module": "email-smtp",
+      "notes": [],
+      "occurrenceCount": 1,
       "occurrences": [
         {
           "at": "2026-12-15T06:32:45.235Z",
@@ -1289,8 +2316,19 @@
           "stackTrace": ""
         }
       ],
-      "notes": [],
-      "aiInvestigation": null
+      "reopenCount": 0,
+      "requestId": "req_mxobr9jd_2900c3a6",
+      "resolutionTimeMs": 3929428,
+      "resolvedAt": "2026-12-15T07:38:14.662Z",
+      "resolvedBy": "ganiyuusman43@gmail.com",
+      "route": "/api/v1/auth/forgot-password",
+      "severity": "error",
+      "source": "backend",
+      "stackTrace": "",
+      "status": "resolved",
+      "statusCode": 502,
+      "title": "SmtpDeliveryError: Password reset email delivery failed: Invalid login: 535-5.7.8 Username and Password not accepted. For more in…",
+      "updatedAt": "2026-12-15T07:38:14.674Z"
     },
     {
       "id": "err_1797311789349_b315ad4e",
@@ -1346,39 +2384,33 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:api:client-api:59c97a2b5cd9d02d0ee5af4a"
     },
     {
+      "_id": "6b20d722dfdb5e62f0089e06",
       "id": "err_1797314337043_d37c015c",
-      "fingerprint": "ae66b99901999aa93f64e691",
-      "title": "SmtpDeliveryError: Password reset email delivery failed: Invalid login: 535-5.7.8 Username and Password not accepted. For more in…",
-      "message": "Password reset email delivery failed: Invalid login: 535-5.7.8 Username and Password not accepted. For more information, go to\n535 5.7.8  https://support.google.com/mail/?p=BadCredentials ffacd0b85a97d-4e95e42947bsm1159288f8f.16 - gsmtp",
-      "errorType": "SmtpDeliveryError",
-      "severity": "error",
+      "__v": 0,
+      "aiInvestigation": null,
       "category": "auth",
-      "source": "backend",
-      "module": "email-smtp",
-      "route": "/api/v1/auth/forgot-password",
-      "method": "POST",
-      "statusCode": 502,
-      "environment": "development",
-      "requestId": "req_mxoajsp3_a7732aaa",
-      "stackTrace": "",
       "context": {
         "channel": "smtp",
         "action": "forgot_password"
       },
-      "occurrenceCount": 1,
+      "createdAt": "2026-12-15T05:58:57.083Z",
+      "environment": "development",
+      "errorType": "SmtpDeliveryError",
+      "fingerprint": "ae66b99901999aa93f64e691",
       "firstSeenAt": "2026-12-15T05:58:57.036Z",
-      "lastSeenAt": "2026-12-15T05:58:57.036Z",
       "isNew": true,
       "isRecurring": false,
-      "status": "resolved",
-      "resolvedAt": "2026-12-15T07:38:27.188Z",
-      "resolvedBy": "ganiyuusman43@gmail.com",
-      "resolutionTimeMs": 5970152,
-      "reopenCount": 0,
       "lastReopenedAt": null,
+      "lastSeenAt": "2026-12-15T05:58:57.036Z",
+      "message": "Password reset email delivery failed: Invalid login: 535-5.7.8 Username and Password not accepted. For more information, go to\n535 5.7.8  https://support.google.com/mail/?p=BadCredentials ffacd0b85a97d-4e95e42947bsm1159288f8f.16 - gsmtp",
+      "method": "POST",
+      "module": "email-smtp",
+      "notes": [],
+      "occurrenceCount": 1,
       "occurrences": [
         {
           "at": "2026-12-15T05:58:57.036Z",
@@ -1391,8 +2423,19 @@
           "stackTrace": ""
         }
       ],
-      "notes": [],
-      "aiInvestigation": null
+      "reopenCount": 0,
+      "requestId": "req_mxoajsp3_a7732aaa",
+      "resolutionTimeMs": 5970152,
+      "resolvedAt": "2026-12-15T07:38:27.188Z",
+      "resolvedBy": "ganiyuusman43@gmail.com",
+      "route": "/api/v1/auth/forgot-password",
+      "severity": "error",
+      "source": "backend",
+      "stackTrace": "",
+      "status": "resolved",
+      "statusCode": 502,
+      "title": "SmtpDeliveryError: Password reset email delivery failed: Invalid login: 535-5.7.8 Username and Password not accepted. For more in…",
+      "updatedAt": "2026-12-15T07:38:27.218Z"
     },
     {
       "id": "err_1797312337724_cefbd449",
@@ -1438,7 +2481,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:api:client-api:e57f5aac2293bc8ca4126cec"
     },
     {
       "id": "err_1797312337667_3e24a7a6",
@@ -1484,7 +2528,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:api:client-api:df2c8a87863e65c8486df54f"
     },
     {
       "id": "err_1797312337575_fdc0b482",
@@ -1527,7 +2572,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:backend:monitoring:23fc62234aa78c44b1000d44"
     },
     {
       "id": "err_1797312337553_1f33f862",
@@ -1570,7 +2616,8 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:ai:monitoring_ai:19cca6a9a2e62ea10b91cd5a"
     },
     {
       "id": "err_1797311788828_cdb733a4",
@@ -1613,10 +2660,879 @@
         }
       ],
       "notes": [],
-      "aiInvestigation": null
+      "aiInvestigation": null,
+      "incidentKey": "err:auth:auth:fcce6b44b4d076d897ff7be6"
     }
   ],
   "events": [
+    {
+      "id": "evt_1798027590114_fcb4cee2",
+      "level": "error",
+      "category": "frontend",
+      "source": "frontend",
+      "module": "window-error",
+      "action": "error_captured",
+      "title": "ReferenceError: require is not defined",
+      "message": "require is not defined",
+      "actor": null,
+      "route": "/pages/admin/dashboard",
+      "requestId": "req_my037bna_1681dfa3",
+      "metadata": {
+        "errorId": "err_1798027590101_9ee5bb88",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "createdAt": "2026-12-23T12:06:30.114Z"
+    },
+    {
+      "id": "evt_1798027579407_0fb586ee",
+      "level": "error",
+      "category": "frontend",
+      "source": "frontend",
+      "module": "window-error",
+      "action": "error_captured",
+      "title": "ReferenceError: require is not defined",
+      "message": "require is not defined",
+      "actor": null,
+      "route": "/pages/admin/monitoring?tab=notifications",
+      "requestId": "req_my0373d9_b475ac99",
+      "metadata": {
+        "errorId": "err_1798027579385_9f5ab7e5",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "createdAt": "2026-12-23T12:06:19.408Z"
+    },
+    {
+      "_id": "6b2baea8eebde6dfb2a2ef41",
+      "id": "evt_1798024872875_539a020a",
+      "__v": 0,
+      "action": "login",
+      "actor": null,
+      "category": "auth",
+      "createdAt": "2026-12-23T11:21:12.875Z",
+      "level": "info",
+      "message": "",
+      "metadata": null,
+      "module": "auth",
+      "requestId": "",
+      "route": "",
+      "source": "backend",
+      "title": "login"
+    },
+    {
+      "_id": "6b2baea8eebde6dfb2a2ef40",
+      "id": "evt_1798024871774_0d4e1fac",
+      "__v": 0,
+      "action": "2fa_enabled",
+      "actor": null,
+      "category": "auth",
+      "createdAt": "2026-12-23T11:21:11.776Z",
+      "level": "info",
+      "message": "",
+      "metadata": null,
+      "module": "auth",
+      "requestId": "",
+      "route": "",
+      "source": "backend",
+      "title": "2fa_enabled"
+    },
+    {
+      "id": "evt_1798024304583_4a9470da",
+      "level": "info",
+      "category": "system",
+      "source": "backend",
+      "module": "health:notifications",
+      "action": "service_recovery",
+      "title": "Notification Channels (Email / Telegram / WhatsApp) recovered",
+      "message": "Notification Channels (Email / Telegram / WhatsApp) passed live health check (1842 ms).",
+      "actor": null,
+      "route": "",
+      "requestId": "",
+      "metadata": {
+        "serviceId": "notifications",
+        "status": "healthy",
+        "latencyMs": 1842
+      },
+      "createdAt": "2026-12-23T11:11:44.583Z"
+    },
+    {
+      "_id": "6b29b3e2eebde6dfb2a2e336",
+      "id": "evt_1797895136176_d095d030",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-21T23:18:56.177Z",
+      "level": "error",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "metadata": {
+        "errorId": "err_1797895136174_7b4ea9ef",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxxwcdho_fb184b4e",
+      "route": "GET /public/skills",
+      "source": "frontend",
+      "title": "Http502: Backend service is temporarily unavailable or waking up. Please try again in a moment."
+    },
+    {
+      "_id": "6b29b3e2eebde6dfb2a2e334",
+      "id": "evt_1797895135273_26c6b470",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-21T23:18:55.273Z",
+      "level": "error",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "metadata": {
+        "errorId": "err_1797895135270_0117655b",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxxwccsn_5aa63acc",
+      "route": "GET /public/skills",
+      "source": "frontend",
+      "title": "Backend service is temporarily unavailable or waking up. Please try again in a moment. (GET /public/skills)"
+    },
+    {
+      "_id": "6b29b3e0eebde6dfb2a2e333",
+      "id": "evt_1797895134866_e77d85a0",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-21T23:18:54.866Z",
+      "level": "error",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "metadata": {
+        "errorId": "err_1797895134778_3effc0e2",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxxwcche_2b609a3e",
+      "route": "GET /public/testimonials",
+      "source": "frontend",
+      "title": "Backend service is temporarily unavailable or waking up. Please try again in a moment. (GET /public/testimonials)"
+    },
+    {
+      "_id": "6b29b3dfeebde6dfb2a2e330",
+      "id": "evt_1797895133970_cb7ebb64",
+      "__v": 0,
+      "action": "error_reopened",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-21T23:18:53.970Z",
+      "level": "error",
+      "message": "Failed to fetch",
+      "metadata": {
+        "errorId": "err_1797788641512_e60e88cf",
+        "severity": "error",
+        "occurrenceCount": 2
+      },
+      "module": "client-api",
+      "requestId": "req_mxxwcbsf_f64f73ff",
+      "route": "GET /public/blogs/featured?limit=3",
+      "source": "frontend",
+      "title": "Reopened: TypeError: Failed to fetch"
+    },
+    {
+      "_id": "6b29b3dfeebde6dfb2a2e32f",
+      "id": "evt_1797895133373_2a5414ad",
+      "__v": 0,
+      "action": "error_reopened",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-21T23:18:53.374Z",
+      "level": "error",
+      "message": "Failed to fetch",
+      "metadata": {
+        "errorId": "err_1797784472701_1d4be58d",
+        "severity": "error",
+        "occurrenceCount": 3
+      },
+      "module": "client-api",
+      "requestId": "req_mxxwcbbo_63e72922",
+      "route": "GET /public/projects/featured",
+      "source": "frontend",
+      "title": "Reopened: TypeError: Failed to fetch"
+    },
+    {
+      "_id": "6b29b3e2eebde6dfb2a2e337",
+      "id": "evt_1797895131887_3e06c054",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-21T23:18:51.887Z",
+      "level": "error",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "metadata": {
+        "errorId": "err_1797895131876_2ef61b17",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxxwca65_f4c3abf3",
+      "route": "GET /public/testimonials",
+      "source": "frontend",
+      "title": "Http502: Backend service is temporarily unavailable or waking up. Please try again in a moment."
+    },
+    {
+      "_id": "6b297378eebde6dfb2a2e1b4",
+      "id": "evt_1797878648013_70f21351",
+      "__v": 0,
+      "action": "login",
+      "actor": null,
+      "category": "auth",
+      "createdAt": "2026-12-21T18:44:08.013Z",
+      "level": "info",
+      "message": "",
+      "metadata": null,
+      "module": "auth",
+      "requestId": "",
+      "route": "",
+      "source": "backend",
+      "title": "login"
+    },
+    {
+      "_id": "6b297378eebde6dfb2a2e1b5",
+      "id": "evt_1797878646414_11432813",
+      "__v": 0,
+      "action": "2fa_enabled",
+      "actor": null,
+      "category": "auth",
+      "createdAt": "2026-12-21T18:44:06.414Z",
+      "level": "info",
+      "message": "",
+      "metadata": null,
+      "module": "auth",
+      "requestId": "",
+      "route": "",
+      "source": "backend",
+      "title": "2fa_enabled"
+    },
+    {
+      "_id": "6b2972f8eebde6dfb2a2e1b1",
+      "id": "evt_1797878520158_61e86726",
+      "__v": 0,
+      "action": "login",
+      "actor": null,
+      "category": "auth",
+      "createdAt": "2026-12-21T18:42:00.158Z",
+      "level": "info",
+      "message": "",
+      "metadata": null,
+      "module": "auth",
+      "requestId": "",
+      "route": "",
+      "source": "backend",
+      "title": "login"
+    },
+    {
+      "_id": "6b2972f8eebde6dfb2a2e1b0",
+      "id": "evt_1797878518937_7994e6df",
+      "__v": 0,
+      "action": "2fa_enabled",
+      "actor": null,
+      "category": "auth",
+      "createdAt": "2026-12-21T18:41:58.938Z",
+      "level": "info",
+      "message": "",
+      "metadata": null,
+      "module": "auth",
+      "requestId": "",
+      "route": "",
+      "source": "backend",
+      "title": "2fa_enabled"
+    },
+    {
+      "_id": "6b2963bceebde6dfb2a2e15f",
+      "id": "evt_1797874620344_021f5598",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "frontend",
+      "createdAt": "2026-12-21T17:37:00.344Z",
+      "level": "error",
+      "message": "Failed to resolve module specifier \"three\". Relative references must start with either \"/\", \"./\", or \"../\".",
+      "metadata": {
+        "errorId": "err_1797874620254_7ca2e8fc",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "window-error",
+      "requestId": "req_mxxk4nde_8ca141db",
+      "route": "/?skipboot=true",
+      "source": "frontend",
+      "title": "TypeError: Failed to resolve module specifier \"three\". Relative references must start with either \"/\", \"./\", or \"../\"."
+    },
+    {
+      "id": "evt_1797874266646_971afd01",
+      "level": "error",
+      "category": "api",
+      "source": "frontend",
+      "module": "client-api",
+      "action": "error_captured",
+      "title": "TypeError: Failed to fetch",
+      "message": "Failed to fetch",
+      "actor": null,
+      "route": "GET /admin/stats",
+      "requestId": "req_mxxjx2g9_f28a8e2c",
+      "metadata": {
+        "errorId": "err_1797874266621_3633cc6b",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "createdAt": "2026-12-21T17:31:06.646Z"
+    },
+    {
+      "_id": "6b28c660eebde6dfb2a2df60",
+      "id": "evt_1797834334447_880b1996",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-21T06:25:34.447Z",
+      "level": "error",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "metadata": {
+        "errorId": "err_1797834334360_2fce4eb2",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxww56kv_611c97e1",
+      "route": "GET /public/skills",
+      "source": "frontend",
+      "title": "Backend service is temporarily unavailable or waking up. Please try again in a moment. (GET /public/skills)"
+    },
+    {
+      "_id": "6b28c65feebde6dfb2a2df5e",
+      "id": "evt_1797834333758_9a83a0fa",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-21T06:25:33.758Z",
+      "level": "error",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "metadata": {
+        "errorId": "err_1797834333755_88474ca5",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxww561h_f3f69226",
+      "route": "GET /public/settings",
+      "source": "frontend",
+      "title": "Backend service is temporarily unavailable or waking up. Please try again in a moment. (GET /public/settings)"
+    },
+    {
+      "_id": "6b28c65feebde6dfb2a2df5c",
+      "id": "evt_1797834332649_c67a2e3e",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-21T06:25:32.649Z",
+      "level": "error",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "metadata": {
+        "errorId": "err_1797834332558_9f650ac8",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxww554e_c50f2318",
+      "route": "GET /public/testimonials",
+      "source": "frontend",
+      "title": "Http502: Backend service is temporarily unavailable or waking up. Please try again in a moment."
+    },
+    {
+      "_id": "6b28c65eeebde6dfb2a2df5a",
+      "id": "evt_1797834332057_109ebab1",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-21T06:25:32.057Z",
+      "level": "error",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "metadata": {
+        "errorId": "err_1797834332054_94f1ee9f",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxww54qa_5b7a022a",
+      "route": "GET /public/settings",
+      "source": "frontend",
+      "title": "Http502: Backend service is temporarily unavailable or waking up. Please try again in a moment."
+    },
+    {
+      "_id": "6b28c65deebde6dfb2a2df58",
+      "id": "evt_1797834330462_debbe597",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-21T06:25:30.462Z",
+      "level": "error",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "metadata": {
+        "errorId": "err_1797834330456_b5134744",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxww53hy_336f664b",
+      "route": "GET /public/testimonials",
+      "source": "frontend",
+      "title": "Backend service is temporarily unavailable or waking up. Please try again in a moment. (GET /public/testimonials)"
+    },
+    {
+      "_id": "6b286463eebde6dfb2a2dba2",
+      "id": "evt_1797809250503_a48a0613",
+      "__v": 0,
+      "action": "error_reopened",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-20T23:27:30.503Z",
+      "level": "error",
+      "message": "Failed to fetch",
+      "metadata": {
+        "errorId": "err_1797784472701_1d4be58d",
+        "severity": "error",
+        "occurrenceCount": 3
+      },
+      "module": "client-api",
+      "requestId": "req_mxwh7joj_a5a97c0e",
+      "route": "GET /public/projects/featured",
+      "source": "frontend",
+      "title": "Reopened: TypeError: Failed to fetch"
+    },
+    {
+      "_id": "6b286463eebde6dfb2a2dba1",
+      "id": "evt_1797809250000_cab0e357",
+      "__v": 0,
+      "action": "error_reopened",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-20T23:27:30.000Z",
+      "level": "error",
+      "message": "Failed to fetch",
+      "metadata": {
+        "errorId": "err_1797788641512_e60e88cf",
+        "severity": "error",
+        "occurrenceCount": 2
+      },
+      "module": "client-api",
+      "requestId": "req_mxwh7jao_94d3edbd",
+      "route": "GET /public/blogs/featured?limit=3",
+      "source": "frontend",
+      "title": "Reopened: TypeError: Failed to fetch"
+    },
+    {
+      "_id": "6b286462eebde6dfb2a2dba0",
+      "id": "evt_1797809249202_74f1faad",
+      "__v": 0,
+      "action": "error_reopened",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-20T23:27:29.202Z",
+      "level": "error",
+      "message": "Failed to fetch",
+      "metadata": {
+        "errorId": "err_1797547180681_a0d51d16",
+        "severity": "error",
+        "occurrenceCount": 2
+      },
+      "module": "client-api",
+      "requestId": "req_mxwh7ilq_a5f47905",
+      "route": "GET /public/skills",
+      "source": "frontend",
+      "title": "Reopened: TypeError: Failed to fetch"
+    },
+    {
+      "_id": "6b286461eebde6dfb2a2db9e",
+      "id": "evt_1797809247801_279188a8",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-20T23:27:27.802Z",
+      "level": "error",
+      "message": "Failed to fetch",
+      "metadata": {
+        "errorId": "err_1797809247799_9a27a817",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxwh7hlg_132dc24e",
+      "route": "GET /public/settings",
+      "source": "frontend",
+      "title": "TypeError: Failed to fetch"
+    },
+    {
+      "_id": "6b286460eebde6dfb2a2db9d",
+      "id": "evt_1797809247106_fa0a5e63",
+      "__v": 0,
+      "action": "error_reopened",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-20T23:27:27.106Z",
+      "level": "error",
+      "message": "Failed to fetch",
+      "metadata": {
+        "errorId": "err_1797784737980_6266916c",
+        "severity": "error",
+        "occurrenceCount": 2
+      },
+      "module": "client-api",
+      "requestId": "req_mxwh7h25_ea1f939f",
+      "route": "GET /public/testimonials",
+      "source": "frontend",
+      "title": "Reopened: TypeError: Failed to fetch"
+    },
+    {
+      "_id": "6b285c44eebde6dfb2a2da87",
+      "id": "evt_1797807172038_d4d2fb62",
+      "__v": 0,
+      "action": "login",
+      "actor": null,
+      "category": "auth",
+      "createdAt": "2026-12-20T22:52:52.038Z",
+      "level": "info",
+      "message": "",
+      "metadata": null,
+      "module": "auth",
+      "requestId": "",
+      "route": "",
+      "source": "backend",
+      "title": "login"
+    },
+    {
+      "_id": "6b284e2deebde6dfb2a2da68",
+      "id": "evt_1797803565047_1c06f87d",
+      "__v": 0,
+      "action": "login",
+      "actor": null,
+      "category": "auth",
+      "createdAt": "2026-12-20T21:52:45.047Z",
+      "level": "info",
+      "message": "",
+      "metadata": null,
+      "module": "auth",
+      "requestId": "",
+      "route": "",
+      "source": "backend",
+      "title": "login"
+    },
+    {
+      "_id": "6b284e2deebde6dfb2a2da69",
+      "id": "evt_1797803564142_4ebdc0eb",
+      "__v": 0,
+      "action": "2fa_enabled",
+      "actor": null,
+      "category": "auth",
+      "createdAt": "2026-12-20T21:52:44.142Z",
+      "level": "info",
+      "message": "",
+      "metadata": null,
+      "module": "auth",
+      "requestId": "",
+      "route": "",
+      "source": "backend",
+      "title": "2fa_enabled"
+    },
+    {
+      "_id": "6b282d34eebde6dfb2a2da06",
+      "id": "evt_1797795124611_d85acd0d",
+      "__v": 0,
+      "action": "login",
+      "actor": null,
+      "category": "auth",
+      "createdAt": "2026-12-20T19:32:04.611Z",
+      "level": "info",
+      "message": "",
+      "metadata": null,
+      "module": "auth",
+      "requestId": "",
+      "route": "",
+      "source": "backend",
+      "title": "login"
+    },
+    {
+      "_id": "6b282b67eebde6dfb2a2da00",
+      "id": "evt_1797794663403_8042c134",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-20T19:24:23.403Z",
+      "level": "error",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "metadata": {
+        "errorId": "err_1797794663401_5af72d16",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxw8iw7a_0bb4c0bf",
+      "route": "GET /public/testimonials",
+      "source": "frontend",
+      "title": "Http502: Backend service is temporarily unavailable or waking up. Please try again in a moment."
+    },
+    {
+      "_id": "6b282b66eebde6dfb2a2d9fe",
+      "id": "evt_1797794662610_015adafa",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-20T19:24:22.610Z",
+      "level": "error",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "metadata": {
+        "errorId": "err_1797794662608_47d96dad",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxw8ivnr_4e33a679",
+      "route": "GET /public/testimonials",
+      "source": "frontend",
+      "title": "Backend service is temporarily unavailable or waking up. Please try again in a moment. (GET /public/testimonials)"
+    },
+    {
+      "_id": "6b282b66eebde6dfb2a2d9fb",
+      "id": "evt_1797794662304_5d096ec8",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-20T19:24:22.304Z",
+      "level": "error",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "metadata": {
+        "errorId": "err_1797794662301_eb06cf0d",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxw8ivcs_7435a0b1",
+      "route": "GET /public/settings",
+      "source": "frontend",
+      "title": "Http502: Backend service is temporarily unavailable or waking up. Please try again in a moment."
+    },
+    {
+      "_id": "6b282b66eebde6dfb2a2d9fa",
+      "id": "evt_1797794661408_20397adf",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-20T19:24:21.408Z",
+      "level": "error",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "metadata": {
+        "errorId": "err_1797794661406_ed9bf89f",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxw8iunz_c9d79c38",
+      "route": "GET /public/settings",
+      "source": "frontend",
+      "title": "Backend service is temporarily unavailable or waking up. Please try again in a moment. (GET /public/settings)"
+    },
+    {
+      "_id": "6b282b65eebde6dfb2a2d9f8",
+      "id": "evt_1797794661011_b5882945",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-20T19:24:21.011Z",
+      "level": "error",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "metadata": {
+        "errorId": "err_1797794661009_0f6087d0",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxw8iufd_96873ef1",
+      "route": "GET /public/skills",
+      "source": "frontend",
+      "title": "Http502: Backend service is temporarily unavailable or waking up. Please try again in a moment."
+    },
+    {
+      "_id": "6b282b64eebde6dfb2a2d9f6",
+      "id": "evt_1797794660206_de2f7090",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-20T19:24:20.206Z",
+      "level": "error",
+      "message": "Backend service is temporarily unavailable or waking up. Please try again in a moment.",
+      "metadata": {
+        "errorId": "err_1797794660011_ad7d5a9f",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxw8itif_8f0e9769",
+      "route": "GET /public/skills",
+      "source": "frontend",
+      "title": "Backend service is temporarily unavailable or waking up. Please try again in a moment. (GET /public/skills)"
+    },
+    {
+      "_id": "6b2825c4eebde6dfb2a2d9e9",
+      "id": "evt_1797793220402_db37c130",
+      "__v": 0,
+      "action": "login",
+      "actor": null,
+      "category": "auth",
+      "createdAt": "2026-12-20T19:00:20.402Z",
+      "level": "info",
+      "message": "",
+      "metadata": null,
+      "module": "auth",
+      "requestId": "",
+      "route": "",
+      "source": "backend",
+      "title": "login"
+    },
+    {
+      "_id": "6b2825c4eebde6dfb2a2d9e8",
+      "id": "evt_1797793219499_9cdf7fe6",
+      "__v": 0,
+      "action": "2fa_enabled",
+      "actor": null,
+      "category": "auth",
+      "createdAt": "2026-12-20T19:00:19.499Z",
+      "level": "info",
+      "message": "",
+      "metadata": null,
+      "module": "auth",
+      "requestId": "",
+      "route": "",
+      "source": "backend",
+      "title": "2fa_enabled"
+    },
+    {
+      "_id": "6b282555eebde6dfb2a2d9e4",
+      "id": "evt_1797793108666_598c887f",
+      "__v": 0,
+      "action": "error_reopened",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-20T18:58:28.666Z",
+      "level": "error",
+      "message": "Failed to fetch",
+      "metadata": {
+        "errorId": "err_1797788641512_e60e88cf",
+        "severity": "error",
+        "occurrenceCount": 2
+      },
+      "module": "client-api",
+      "requestId": "req_mxw7lkma_36a3e820",
+      "route": "GET /public/blogs/featured?limit=3",
+      "source": "frontend",
+      "title": "Reopened: TypeError: Failed to fetch"
+    },
+    {
+      "_id": "6b282557eebde6dfb2a2d9e5",
+      "id": "evt_1797793107952_5303f2b7",
+      "__v": 0,
+      "action": "error_captured",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-20T18:58:27.952Z",
+      "level": "error",
+      "message": "Failed to fetch",
+      "metadata": {
+        "errorId": "err_1797793107942_421a05a7",
+        "severity": "error",
+        "occurrenceCount": 1
+      },
+      "module": "client-api",
+      "requestId": "req_mxw7ljxq_2dab5793",
+      "route": "GET /public/settings",
+      "source": "frontend",
+      "title": "TypeError: Failed to fetch"
+    },
+    {
+      "_id": "6b282553eebde6dfb2a2d9e2",
+      "id": "evt_1797793106957_e22d4c8b",
+      "__v": 0,
+      "action": "error_reopened",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-20T18:58:26.957Z",
+      "level": "error",
+      "message": "Failed to fetch",
+      "metadata": {
+        "errorId": "err_1797547180444_51979c6b",
+        "severity": "error",
+        "occurrenceCount": 2
+      },
+      "module": "client-api",
+      "requestId": "req_mxw7lj8l_ced4a637",
+      "route": "GET /public/experiences",
+      "source": "frontend",
+      "title": "Reopened: TypeError: Failed to fetch"
+    },
+    {
+      "_id": "6b282552eebde6dfb2a2d9e1",
+      "id": "evt_1797793105806_d433f481",
+      "__v": 0,
+      "action": "error_reopened",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-20T18:58:25.806Z",
+      "level": "error",
+      "message": "Failed to fetch",
+      "metadata": {
+        "errorId": "err_1797547180681_a0d51d16",
+        "severity": "error",
+        "occurrenceCount": 2
+      },
+      "module": "client-api",
+      "requestId": "req_mxw7libi_1b68c9fc",
+      "route": "GET /public/skills",
+      "source": "frontend",
+      "title": "Reopened: TypeError: Failed to fetch"
+    },
+    {
+      "_id": "6b282551eebde6dfb2a2d9df",
+      "id": "evt_1797793104852_fc67c916",
+      "__v": 0,
+      "action": "error_reopened",
+      "actor": null,
+      "category": "api",
+      "createdAt": "2026-12-20T18:58:24.852Z",
+      "level": "error",
+      "message": "Failed to fetch",
+      "metadata": {
+        "errorId": "err_1797784472701_1d4be58d",
+        "severity": "error",
+        "occurrenceCount": 3
+      },
+      "module": "client-api",
+      "requestId": "req_mxw7lhjj_0f98264b",
+      "route": "GET /public/projects/featured",
+      "source": "frontend",
+      "title": "Reopened: TypeError: Failed to fetch"
+    },
     {
       "id": "evt_1797789015004_c6988a94",
       "level": "info",
@@ -3797,6 +5713,116 @@
   ],
   "notificationHistory": [
     {
+      "id": "ntf_1798027593989_f9e91e",
+      "triggerType": "critical_errors",
+      "alertKind": "initial",
+      "incidentKey": "err:frontend:window-error:7788ca6c6317181fd5b7504d",
+      "title": "ReferenceError: require is not defined",
+      "severity": "error",
+      "category": "frontend",
+      "module": "window-error",
+      "summary": "require is not defined",
+      "count": 1,
+      "suppressedCount": 0,
+      "isTest": false,
+      "deliveries": {
+        "dashboard": {
+          "ok": false,
+          "skipped": true
+        },
+        "email": {
+          "ok": true,
+          "skipped": false
+        },
+        "telegram": {
+          "ok": false,
+          "skipped": false,
+          "error": "Too Many Requests: retry after 143"
+        }
+      },
+      "at": "2026-12-23T12:06:33.989Z"
+    },
+    {
+      "id": "ntf_1798027583946_1b1627",
+      "triggerType": "critical_errors",
+      "alertKind": "initial",
+      "incidentKey": "err:frontend:window-error:7d81d537c79c31a9d9ba5cb6",
+      "title": "ReferenceError: require is not defined",
+      "severity": "error",
+      "category": "frontend",
+      "module": "window-error",
+      "summary": "require is not defined",
+      "count": 1,
+      "suppressedCount": 0,
+      "isTest": false,
+      "deliveries": {
+        "dashboard": {
+          "ok": false,
+          "skipped": true
+        },
+        "email": {
+          "ok": true,
+          "skipped": false
+        },
+        "telegram": {
+          "ok": false,
+          "skipped": false,
+          "error": "Too Many Requests: retry after 153"
+        }
+      },
+      "at": "2026-12-23T12:06:23.946Z"
+    },
+    {
+      "id": "ntf_1798024312981_53efb4",
+      "triggerType": "service_recovery",
+      "title": "Service Recovered: Notification Channels (Email / Telegram / WhatsApp)",
+      "severity": "info",
+      "category": "system",
+      "module": "health:notifications",
+      "summary": "Notification Channels (Email / Telegram / WhatsApp) is healthy again (1842 ms).",
+      "isTest": false,
+      "deliveries": {
+        "dashboard": {
+          "ok": false,
+          "skipped": true
+        },
+        "email": {
+          "ok": true,
+          "skipped": false
+        },
+        "telegram": {
+          "ok": true,
+          "skipped": false
+        }
+      },
+      "at": "2026-12-23T11:11:52.982Z"
+    },
+    {
+      "id": "ntf_1797874272525_1f499b",
+      "triggerType": "critical_errors",
+      "title": "TypeError: Failed to fetch",
+      "severity": "error",
+      "category": "api",
+      "module": "client-api",
+      "summary": "Failed to fetch",
+      "isTest": false,
+      "deliveries": {
+        "dashboard": {
+          "ok": false,
+          "skipped": true
+        },
+        "email": {
+          "ok": true,
+          "skipped": false
+        },
+        "telegram": {
+          "ok": true,
+          "skipped": false
+        }
+      },
+      "at": "2026-12-21T17:31:12.526Z"
+    },
+    {
       "id": "ntf_1797788986196_9ed301",
       "triggerType": "service_outage",
       "title": "Service DEGRADED: Notification Channels (Email / Telegram / WhatsApp)",
@@ -5078,66 +7104,113 @@
     "err:450d540af80fecf390c527c0:critical_errors": 1797784749423,
     "err:66708e1b73069c52620dafee:critical_errors": 1797788654191,
     "svc:ai_providers:down": 1797788967924,
-    "svc:notifications:recovered": 1797788967930,
+    "svc:notifications:recovered": 1798024312981,
     "svc:ai_providers:recovered": 1797788984919,
-    "svc:notifications:degraded": 1797788986196
+    "svc:notifications:degraded": 1797788986196,
+    "err:cca8bd519d51939da618ea0e:critical_errors": 1797874272525
+  },
+  "incidents": {
+    "err:frontend:window-error:7d81d537c79c31a9d9ba5cb6": {
+      "incidentKey": "err:frontend:window-error:7d81d537c79c31a9d9ba5cb6",
+      "fingerprint": "7d81d537c79c31a9d9ba5cb6",
+      "category": "frontend",
+      "module": "window-error",
+      "severity": "error",
+      "title": "ReferenceError: require is not defined",
+      "summary": "require is not defined",
+      "route": "/pages/admin/monitoring?tab=notifications",
+      "status": "active",
+      "firstSeenAt": "2026-12-23T12:06:19.444Z",
+      "lastSeenAt": "2026-12-23T12:08:43.530Z",
+      "occurrenceCount": 4,
+      "suppressedSinceLastAlert": 3,
+      "totalSuppressed": 3,
+      "initialAlertSentAt": "2026-12-23T12:06:19.444Z",
+      "lastNotifiedAt": "2026-12-23T12:06:19.444Z",
+      "lastSummarySentAt": null,
+      "resolvedAt": null,
+      "resolvedReason": null,
+      "reopenCount": 0
+    },
+    "err:frontend:window-error:7788ca6c6317181fd5b7504d": {
+      "incidentKey": "err:frontend:window-error:7788ca6c6317181fd5b7504d",
+      "fingerprint": "7788ca6c6317181fd5b7504d",
+      "category": "frontend",
+      "module": "window-error",
+      "severity": "error",
+      "title": "ReferenceError: require is not defined",
+      "summary": "require is not defined",
+      "route": "/pages/admin/dashboard",
+      "status": "active",
+      "firstSeenAt": "2026-12-23T12:06:30.170Z",
+      "lastSeenAt": "2026-12-23T12:06:30.170Z",
+      "occurrenceCount": 1,
+      "suppressedSinceLastAlert": 0,
+      "totalSuppressed": 0,
+      "initialAlertSentAt": "2026-12-23T12:06:30.170Z",
+      "lastNotifiedAt": "2026-12-23T12:06:30.170Z",
+      "lastSummarySentAt": null,
+      "resolvedAt": null,
+      "resolvedReason": null,
+      "reopenCount": 0
+    }
   },
   "serviceHistory": {
     "backend_api": {
       "status": "healthy",
-      "lastCheckedAt": "2026-12-20T17:55:11.701Z",
-      "lastHealthyAt": "2026-12-20T17:55:11.701Z",
+      "lastCheckedAt": "2026-12-23T12:20:04.563Z",
+      "lastHealthyAt": "2026-12-23T12:20:04.563Z",
       "lastFailureAt": null,
       "lastError": null,
-      "latencyMs": 808
+      "latencyMs": 1
     },
     "database": {
       "status": "healthy",
-      "lastCheckedAt": "2026-12-20T17:55:11.701Z",
-      "lastHealthyAt": "2026-12-20T17:55:11.701Z",
+      "lastCheckedAt": "2026-12-23T12:20:04.563Z",
+      "lastHealthyAt": "2026-12-23T12:20:04.563Z",
       "lastFailureAt": "2026-12-20T17:50:09.698Z",
       "lastError": null,
-      "latencyMs": 264
+      "latencyMs": 173
     },
     "auth_security": {
       "status": "healthy",
-      "lastCheckedAt": "2026-12-20T17:55:11.701Z",
-      "lastHealthyAt": "2026-12-20T17:55:11.701Z",
+      "lastCheckedAt": "2026-12-23T12:20:04.563Z",
+      "lastHealthyAt": "2026-12-23T12:20:04.563Z",
       "lastFailureAt": null,
-      "lastError": null,
-      "latencyMs": 2
-    },
-    "ai_providers": {
-      "status": "healthy",
-      "lastCheckedAt": "2026-12-20T17:55:11.701Z",
-      "lastHealthyAt": "2026-12-20T17:55:11.701Z",
-      "lastFailureAt": "2026-12-20T17:48:40.172Z",
-      "lastError": null,
-      "latencyMs": 613
-    },
-    "realtime_chat": {
-      "status": "healthy",
-      "lastCheckedAt": "2026-12-20T17:55:11.701Z",
-      "lastHealthyAt": "2026-12-20T17:55:11.701Z",
-      "lastFailureAt": "2026-12-16T21:55:35.299Z",
       "lastError": null,
       "latencyMs": 3
     },
+    "ai_providers": {
+      "status": "healthy",
+      "lastCheckedAt": "2026-12-23T12:20:04.563Z",
+      "lastHealthyAt": "2026-12-23T12:20:04.563Z",
+      "lastFailureAt": "2026-12-20T17:48:40.172Z",
+      "lastError": null,
+      "latencyMs": 826
+    },
+    "realtime_chat": {
+      "status": "healthy",
+      "lastCheckedAt": "2026-12-23T12:20:04.563Z",
+      "lastHealthyAt": "2026-12-23T12:20:04.563Z",
+      "lastFailureAt": "2026-12-16T21:55:35.299Z",
+      "lastError": null,
+      "latencyMs": 6
+    },
     "file_storage": {
       "status": "healthy",
-      "lastCheckedAt": "2026-12-20T17:55:11.701Z",
-      "lastHealthyAt": "2026-12-20T17:55:11.701Z",
+      "lastCheckedAt": "2026-12-23T12:20:04.563Z",
+      "lastHealthyAt": "2026-12-23T12:20:04.563Z",
       "lastFailureAt": null,
       "lastError": null,
-      "latencyMs": 2
+      "latencyMs": 5
     },
     "notifications": {
-      "status": "degraded",
-      "lastCheckedAt": "2026-12-20T17:55:11.701Z",
-      "lastHealthyAt": "2026-12-20T17:48:40.172Z",
-      "lastFailureAt": "2026-12-20T17:55:11.701Z",
-      "lastError": "SMTP verify timeout — Could not reach smtp.gmail.com on port 465 (or fallback port). Check SMTP_HOST, SMTP_PORT (587 STARTTLS or 465 SSL), and outbound network access.",
-      "latencyMs": 13024
+      "status": "healthy",
+      "lastCheckedAt": "2026-12-23T12:20:04.563Z",
+      "lastHealthyAt": "2026-12-23T12:20:04.563Z",
+      "lastFailureAt": "2026-12-23T11:11:38.664Z",
+      "lastError": null,
+      "latencyMs": 3078
     }
   },
   "retention": {
@@ -5164,8 +7237,9 @@
     },
     "repeatedThreshold": 3,
     "cooldownMinutes": 15,
+    "summaryIntervalMinutes": 60,
     "updatedAt": "2026-12-16T16:52:21.273Z",
     "updatedBy": "ganiyuusman43@gmail.com"
   },
-  "updatedAt": "2026-12-20T17:55:11.974Z"
+  "updatedAt": "2026-12-23T12:20:06.852Z"
 }

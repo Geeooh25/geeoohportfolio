@@ -9,15 +9,39 @@ const SESSION_COOKIE_NAME = 'geeooh_admin_session';
 const CHALLENGE_COOKIE_NAME = 'geeooh_admin_challenge';
 const TRUSTED_DEVICE_COOKIE_NAME = 'geeooh_trusted_device';
 
+const FALLBACK_JWT_KEY_FILE = path.join(DATA_DIR, '.jwt-fallback.key');
+
 let ephemeralSecret = null;
 
+function isPersistentJwtConfigured() {
+  return Boolean(process.env.JWT_SECRET && String(process.env.JWT_SECRET).trim().length >= 16);
+}
+
 function getSigningSecret() {
-  if (process.env.JWT_SECRET && process.env.JWT_SECRET.length >= 16) {
-    return process.env.JWT_SECRET;
+  if (isPersistentJwtConfigured()) {
+    return String(process.env.JWT_SECRET).trim();
   }
-  if (!ephemeralSecret) {
-    ephemeralSecret = crypto.randomBytes(32).toString('hex');
+  if (ephemeralSecret) {
+    return ephemeralSecret;
   }
+  try {
+    if (fs.existsSync(FALLBACK_JWT_KEY_FILE)) {
+      const stored = fs.readFileSync(FALLBACK_JWT_KEY_FILE, 'utf8').trim();
+      if (stored.length >= 32) {
+        ephemeralSecret = stored;
+        return ephemeralSecret;
+      }
+    }
+  } catch (_) {}
+  ensureDataDir();
+  const generated = crypto.randomBytes(32).toString('hex');
+  try {
+    const tmp = `${FALLBACK_JWT_KEY_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, generated, { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmp, FALLBACK_JWT_KEY_FILE);
+    try { fs.chmodSync(FALLBACK_JWT_KEY_FILE, 0o600); } catch (_) {}
+  } catch (_) {}
+  ephemeralSecret = generated;
   return ephemeralSecret;
 }
 
@@ -790,17 +814,17 @@ function sanitizeReturnTo(raw) {
     ) {
       return fallback;
     }
-    if (pathLower === '/admin/dashboard' || pathLower === '/admin/dashboard/' || pathLower === '/admin/dashboard.html' || pathLower === '/pages/admin/dashboard.html') {
-      return `/pages/admin/dashboard${parsed.search}${parsed.hash}`;
+    const slugMatch = pathLower.match(/^\/(?:pages\/)?admin\/(dashboard|projects|blog|skills|experience|testimonials|messages|assistant|newsletter|themes|settings|monitoring|website-content)(?:\.html|\/)?$/);
+    if (slugMatch) {
+      return `/pages/admin/${slugMatch[1]}${parsed.search}${parsed.hash}`;
     }
-    const allowedPrefixes = [
-      '/pages/admin/dashboard',
-      '/admin/'
-    ];
-    if (!allowedPrefixes.some((p) => pathLower === p || pathLower.startsWith(p))) {
-      return fallback;
+    if (pathLower === '/messages.html') {
+      return `/pages/admin/messages${parsed.search}${parsed.hash}`;
     }
-    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    if (pathLower.startsWith('/pages/admin/') || pathLower.startsWith('/admin/')) {
+      return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+    return fallback;
   } catch (_) {
     return fallback;
   }
@@ -1065,6 +1089,14 @@ function enforceUserSocketAccess(email, reason = 'expired', message = '') {
           sock.emit('admin-session-expired', { reason, message: noticeMsg });
         } catch (_) {}
         try { sock.leave('admin-room'); } catch (_) {}
+        try { sock.leave('user:' + cleanEmail); } catch (_) {}
+        try {
+          for (const room of sock.rooms || []) {
+            if (typeof room === 'string' && room.startsWith('team:')) {
+              sock.leave(room);
+            }
+          }
+        } catch (_) {}
         if (sock.data) {
           sock.data.isAdmin = false;
           sock.data.adminRole = null;
@@ -1122,5 +1154,6 @@ module.exports = {
   requireAdminAuth,
   requireRole,
   requireOwner,
-  enforceUserSocketAccess
+  enforceUserSocketAccess,
+  isPersistentJwtConfigured
 };

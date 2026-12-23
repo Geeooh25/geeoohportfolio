@@ -373,6 +373,7 @@ async function runSingleGeminiModel({ apiKey, model, apiMethod = 'auto', systemI
   if (!text) throw new Error('Empty Gemini REST response');
   const latencyMs = Date.now() - start;
   recordModelMetrics({ provider: 'gemini', model, taskKey: 'public_ai', apiMethod: 'generateContent', ok: true, latencyMs });
+  aiModelService.updateModelTelemetry('gemini', model, { status: 'available', lastSuccessAt: new Date().toISOString(), lastLatencyMs: latencyMs, lastApiMethod: 'generateContent', recordAsLastUsed: true, taskKey: 'public_ai' });
   return { text, provider: 'gemini', model, apiMethod: 'generateContent', latencyMs };
 }
 

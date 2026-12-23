@@ -450,10 +450,14 @@
           if (parsed.origin !== window.location.origin) return '/pages/admin/dashboard';
           var p = parsed.pathname.toLowerCase();
           if (p.indexOf('/login') !== -1) return '/pages/admin/dashboard';
-          if (p === '/admin/dashboard' || p === '/admin/dashboard/' || p === '/admin/dashboard.html' || p === '/pages/admin/dashboard.html') {
-            return '/pages/admin/dashboard' + parsed.search + parsed.hash;
+          var m = p.match(/^\/(?:pages\/)?admin\/(dashboard|projects|blog|skills|experience|testimonials|messages|assistant|newsletter|themes|settings|monitoring|website-content)(?:\.html|\/)?$/);
+          if (m) {
+            return '/pages/admin/' + m[1] + parsed.search + parsed.hash;
           }
-          if (p === '/pages/admin/dashboard' || p.startsWith('/admin/')) {
+          if (p === '/messages.html') {
+            return '/pages/admin/messages' + parsed.search + parsed.hash;
+          }
+          if (p.startsWith('/pages/admin/') || p.startsWith('/admin/')) {
             return parsed.pathname + parsed.search + parsed.hash;
           }
         } catch (_) {}
@@ -943,7 +947,17 @@
           if (error.data && error.data.challengeExpired) {
             setView('login');
           }
-          showError(error.message || 'Invalid verification code');
+          if (error.status === 503 || (error.data && (error.data.twoFactorKeyMismatch || error.data.code === 'TOTP_KEY_MISMATCH'))) {
+            showError(
+              (error.message || 'Server 2FA encryption key changed after restart.') +
+              ' Enter one of your 8-character backup recovery codes ("Use backup recovery code" below), or ask the Portfolio Owner to reset your 2FA.'
+            );
+            if (!useRecoveryMode && toggleRecoveryModeBtn) {
+              toggleRecoveryModeBtn.focus();
+            }
+          } else {
+            showError(error.message || 'Invalid verification code');
+          }
           shakeEl(twoFaVerifyForm);
           if (error.status === 429 && error.data && error.data.retryAfterSeconds) {
             startRateLimitCooldown(twoFaVerifyBtn, twoFaVerifyText, 'Verify & Continue', error.data.retryAfterSeconds);

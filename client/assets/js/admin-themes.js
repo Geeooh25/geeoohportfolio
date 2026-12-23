@@ -580,5 +580,16 @@
     if (!currentUser) return;
     bindEvents();
     await loadThemes();
+    if (window.AdminShell && typeof window.AdminShell.subscribeRealtime === 'function') {
+      var _themeRtTimer = null;
+      window.AdminShell.subscribeRealtime(function (evName, payload) {
+        if (evName !== 'cms:updated') return;
+        var dom = String((payload && payload.domain) || '').toLowerCase();
+        if (dom && dom !== 'themes' && dom !== 'settings') return;
+        if (document.getElementById('themeModal')?.classList.contains('open')) return;
+        clearTimeout(_themeRtTimer);
+        _themeRtTimer = setTimeout(function () { loadThemes().catch(function () {}); }, 250);
+      });
+    }
   });
 })();

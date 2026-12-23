@@ -1,6 +1,7 @@
 const Conversation = require('../models/Conversation');
 const { isMongoReady, loadState } = require('./chatFallbackStore');
 const { saveMessage } = require('./chatService');
+const { readChatAttachmentForVision } = require('./uploadedFileService');
 const {
   generateAssistantReply,
   detectHumanHandoverIntent,
@@ -38,11 +39,25 @@ async function handleVisitorAiTurn({ io, conversation, visitorMessage, duplicate
     return { aiMessage: null, skipped: true };
   }
 
-  // Skip empty text-only if only binary attachment without caption — acknowledge neatly or let AI describe
-  const promptText = String(visitorMessage.content || '').trim();
-  if (!promptText) {
+  const rawPromptText = String(visitorMessage.content || '').trim();
+  const hasAttachment = Boolean(visitorMessage.fileUrl);
+  if (!rawPromptText && !hasAttachment) {
     return { aiMessage: null, skipped: true };
   }
+
+  const imageAttachment = hasAttachment
+    ? await readChatAttachmentForVision(visitorMessage.fileUrl, visitorMessage.mimeType || '').catch(() => null)
+    : null;
+
+  const isPureFilenameFallback =
+    visitorMessage.fileName &&
+    rawPromptText === `📎 ${visitorMessage.fileName}`;
+
+  const promptText = (!rawPromptText || isPureFilenameFallback) && hasAttachment
+    ? (imageAttachment?.isImage
+        ? 'The visitor uploaded an image with no caption. Inspect the attached image carefully and respond helpfully.'
+        : `The visitor uploaded a file (${visitorMessage.fileName || 'attachment'}). Acknowledge it helpfully and ask how you can help.`)
+    : rawPromptText;
 
   const cid = visitorMessage.conversationId;
   if (io) {
@@ -61,6 +76,7 @@ async function handleVisitorAiTurn({ io, conversation, visitorMessage, duplicate
     const reply = await generateAssistantReply({
       conversationId: cid,
       userMessage: promptText,
+      imageAttachment: imageAttachment?.isImage ? imageAttachment : null,
       preferredLanguage: preferredLanguage || visitorMessage.metadata?.preferredLanguage || 'auto',
       onChunk: io
         ? (_delta, fullText) => {

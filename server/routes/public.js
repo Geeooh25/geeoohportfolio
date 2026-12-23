@@ -1,5 +1,5 @@
 const express = require('express');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -630,6 +630,7 @@ router.post('/chat/messages', chatLimiter, async (req, res) => {
       content: req.body.content || '',
       fileUrl: req.body.fileUrl || undefined,
       fileName: req.body.fileName || undefined,
+      mimeType: req.body.mimeType || undefined,
       source: 'website',
       clientMessageId: req.body.clientMessageId,
       metadata: {

@@ -374,6 +374,17 @@
         window.Admin.setButtonBusy(this, false);
       }
     });
+    if (window.AdminShell && typeof window.AdminShell.subscribeRealtime === 'function') {
+      let _skillsRtTimer = null;
+      window.AdminShell.subscribeRealtime((evName, payload) => {
+        if (evName !== 'cms:updated') return;
+        const dom = String(payload?.domain || '').toLowerCase();
+        if (dom && dom !== 'skills') return;
+        if (document.getElementById('skillModal')?.classList.contains('open')) return;
+        clearTimeout(_skillsRtTimer);
+        _skillsRtTimer = setTimeout(() => { loadSkills().catch(() => {}); }, 250);
+      });
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

@@ -37,6 +37,7 @@ if (!mongoose) {
     {
       id: { type: String, required: true, unique: true, index: true },
       fingerprint: { type: String, required: true, unique: true, index: true },
+      incidentKey: { type: String, default: '', index: true },
       title: { type: String, required: true },
       message: { type: String, required: true },
       errorType: { type: String, default: 'Error' },
@@ -54,7 +55,7 @@ if (!mongoose) {
       occurrenceCount: { type: Number, default: 1 },
       firstSeenAt: { type: String, required: true, index: true },
       lastSeenAt: { type: String, required: true, index: true },
-      isNew: { type: Boolean, default: true },
+      isFirstSeen: { type: Boolean, default: true },
       isRecurring: { type: Boolean, default: false },
       status: { type: String, default: 'open', index: true },
       resolvedAt: { type: String, default: null },
@@ -100,6 +101,8 @@ if (!mongoose) {
       notificationPrefs: { type: mongoose.Schema.Types.Mixed, default: {} },
       retention: { type: mongoose.Schema.Types.Mixed, default: {} },
       serviceHistory: { type: mongoose.Schema.Types.Mixed, default: {} },
+      cooldownMap: { type: mongoose.Schema.Types.Mixed, default: {} },
+      incidents: { type: mongoose.Schema.Types.Mixed, default: {} },
       updatedAt: { type: String, default: '' }
     },
     {

@@ -50,7 +50,7 @@ function getSafeDashboardUrl(conversationId) {
   if (!base || /localhost|127\.0\.0\.1/i.test(base) || !/^https:\/\//i.test(base)) {
     return null;
   }
-  return `${base}/admin/messages.html?cid=${encodeURIComponent(conversationId)}`;
+  return `${base}/pages/admin/messages?cid=${encodeURIComponent(conversationId)}`;
 }
 
 function buildHandoverKeyboard(shortRef, conversationId) {
@@ -123,7 +123,7 @@ async function sendTelegramHandoverAlert({
   pageUrl
 }) {
   const inboxBase = (process.env.PUBLIC_SITE_URL || 'https://geeoohdev.netlify.app').replace(/\/$/, '');
-  const inboxLink = `${inboxBase}/admin/messages.html?cid=${encodeURIComponent(conversationId)}`;
+  const inboxLink = `${inboxBase}/pages/admin/messages?cid=${encodeURIComponent(conversationId)}`;
 
   const contactBits = [];
   if (visitorContact?.email) contactBits.push(`Email: ${visitorContact.email}`);
@@ -202,6 +202,54 @@ async function verifyTelegramBot() {
   };
 }
 
+function sanitizeTelegramSummary(rawSummary = '', maxLen = 260) {
+  let text = String(rawSummary || '').replace(/\r\n/g, '\n').trim();
+  if (!text) return 'No additional details.';
+
+  // Strip stack trace frames ("at fn (/path/file.js:10:5)")
+  const lines = text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !/^at\s+.+\(.+:\d+:\d+\)$/i.test(line) && !/^at\s+[^\s]+:\d+:\d+$/i.test(line));
+  text = lines.join(' ').replace(/\s+/g, ' ').trim();
+
+  // Redact secrets, tokens, auth blobs, URLs with credentials, and noisy Gmail ESMTP trace suffixes
+  text = text
+    .replace(/\b(GEMINI_API_KEY|GROQ_API_KEY|JWT_SECRET|ADMIN_PASSWORD|SMTP_PASS|SMTP_USER|SMTP_FROM|OWNER_NOTIFY_EMAIL|OWNER_ALERT_EMAIL|CLOUDINARY_API_SECRET|TELEGRAM_BOT_TOKEN|TELEGRAM_WEBHOOK_SECRET|WHATSAPP_CLOUD_TOKEN|WHATSAPP_APP_SECRET|MONGODB_URI|TOTP_ENCRYPTION_KEY|GITHUB_TOKEN)\s*[:=]\s*[^\s\n"'`]+/gi, '$1=[REDACTED]')
+    .replace(/\bAUTH\s+(?:PLAIN|LOGIN)\s+[A-Za-z0-9+/=]{6,}/gi, 'AUTH [REDACTED]')
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [REDACTED]')
+    .replace(/([a-z]+:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, '$1[user]:[REDACTED]@')
+    .replace(/\bFor more information,?\s*go to\s*(?:535\s+5\.7\.8\s+)?https?:\/\/support\.google\.com\/mail\/\S*/gi, '')
+    .replace(/\b[a-z0-9._-]{2,}\s*-\s*gsmtp\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[.\s]+$/, '')
+    .trim();
+
+  if (process.env.SMTP_PASS && process.env.SMTP_PASS.length >= 4) {
+    text = text.split(process.env.SMTP_PASS).join('[REDACTED]');
+  }
+  if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_BOT_TOKEN.length >= 8) {
+    text = text.split(process.env.TELEGRAM_BOT_TOKEN).join('[REDACTED]');
+  }
+
+  if (text.length > maxLen) {
+    text = `${text.slice(0, maxLen - 1).trimEnd()}…`;
+  }
+  return text || 'No additional details.';
+}
+
+function formatDurationCompact(ms) {
+  const num = Number(ms);
+  if (!Number.isFinite(num) || num <= 0) return '';
+  const totalSec = Math.round(num / 1000);
+  if (totalSec < 60) return `${totalSec}s`;
+  const mins = Math.floor(totalSec / 60);
+  if (mins < 60) return `${mins}m`;
+  const hrs = Math.floor(mins / 60);
+  const remMins = mins % 60;
+  return remMins ? `${hrs}h ${remMins}m` : `${hrs}h`;
+}
+
 async function sendTelegramMonitoringAlert({
   title,
   severity = 'error',
@@ -209,30 +257,71 @@ async function sendTelegramMonitoringAlert({
   module = 'core',
   summary = '',
   count = 1,
+  suppressedCount = 0,
+  alertKind = 'initial',
+  durationMs = null,
   route = '',
-  requestId = '',
   dashboardUrl = '',
   isTest = false
 }) {
   if (!isTelegramConfigured()) {
     return { ok: false, skipped: true, error: 'Telegram bot credentials not configured' };
   }
+  const kind = isTest ? 'test' : String(alertKind || 'initial').toLowerCase();
   const sev = String(severity || 'error').toUpperCase();
-  const icon = severity === 'critical' || severity === 'security' ? '🚨' : severity === 'warning' ? '⚠️' : severity === 'info' ? '✅' : '❗';
+  const icon =
+    kind === 'recovered'
+      ? '✅'
+      : kind === 'summary'
+        ? '📊'
+        : kind === 'test'
+          ? '🧪'
+          : severity === 'critical' || severity === 'security'
+            ? '🚨'
+            : severity === 'warning'
+              ? '⚠️'
+              : '❗';
+
+  const statusTag =
+    kind === 'recovered'
+      ? '[RECOVERED]'
+      : kind === 'summary'
+        ? `[${sev} · SUMMARY]`
+        : kind === 'test'
+          ? '[TEST]'
+          : `[${sev} · INCIDENT]`;
+
+  const cleanTitle = sanitizeTelegramSummary(title || 'System Alert', 120);
+  const cleanSummary = sanitizeTelegramSummary(summary || '', 260);
+  const occCount = Math.max(1, Number(count) || 1);
+  const supCount = Math.max(0, Number(suppressedCount) || 0);
+  const durationStr = formatDurationCompact(durationMs);
+
+  const metaParts = [
+    `<b>Module:</b> ${escapeTelegramHtml(module)}`,
+    `<b>Category:</b> ${escapeTelegramHtml(category)}`,
+    `<b>Severity:</b> ${escapeTelegramHtml(sev)}`,
+    `<b>Occurrences:</b> ${occCount}`
+  ];
+  if (supCount > 0) {
+    metaParts.push(`<b>Suppressed:</b> ${supCount}`);
+  }
+  if (kind === 'recovered' && durationStr) {
+    metaParts.push(`<b>Duration:</b> ${escapeTelegramHtml(durationStr)}`);
+  }
+
   const base = String(dashboardUrl || process.env.PUBLIC_SITE_URL || '').trim().replace(/\/$/, '');
   const link = base && /^https?:\/\//i.test(base)
-    ? `${base}${base.includes('/admin/monitoring') ? '' : '/admin/monitoring.html'}`
+    ? `${base}${base.includes('/admin/monitoring') ? '' : '/pages/admin/monitoring'}`
     : '';
 
   const lines = [
-    `${icon} <b>${isTest ? '[TEST] ' : ''}[${escapeTelegramHtml(sev)}] GEEOOH Monitoring</b>`,
-    `<b>${escapeTelegramHtml(title || 'System Alert')}</b>`,
-    `<b>Category:</b> ${escapeTelegramHtml(category)} · <b>Module:</b> ${escapeTelegramHtml(module)} · <b>Count:</b> ${Number(count) || 1}`,
-    route ? `<b>Route:</b> <code>${escapeTelegramHtml(route)}</code>` : null,
-    requestId ? `<b>Request ID:</b> <code>${escapeTelegramHtml(requestId)}</code>` : null,
-    '',
-    escapeTelegramHtml(String(summary || '').slice(0, 1800)),
-    link ? `\nAdmin Console: ${escapeTelegramHtml(link)}` : null
+    `${icon} <b>${escapeTelegramHtml(statusTag)} GEEOOH Monitoring</b>`,
+    `<b>${escapeTelegramHtml(cleanTitle)}</b>`,
+    metaParts.join(' · '),
+    route ? `<b>Route:</b> <code>${escapeTelegramHtml(sanitizeTelegramSummary(route, 100))}</code>` : null,
+    cleanSummary ? `<b>Detail:</b> ${escapeTelegramHtml(cleanSummary)}` : null,
+    link ? `Console: ${escapeTelegramHtml(link)}` : null
   ].filter((x) => x !== null);
 
   return sendTelegramOwnerMessage(lines.join('\n'), { parseMode: 'HTML' });
@@ -242,6 +331,7 @@ module.exports = {
   isTelegramConfigured,
   callTelegramApi,
   verifyTelegramBot,
+  sanitizeTelegramSummary,
   sendTelegramOwnerMessage,
   sendTelegramHandoverAlert,
   sendTelegramVisitorFollowup,

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Messages · GEEOOH Admin</title>
+  <title>Communications Centre · GEEOOH Admin</title>
   <link rel="icon" type="image/svg+xml" href="/assets/images/geeooh-symbol.svg" />
   <link rel="icon" type="image/png" sizes="32x32" href="/assets/images/favicon-32x32.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/assets/images/apple-touch-icon.png" />
@@ -117,11 +117,11 @@
   <main class="admin-main chat-layout">
     <header class="admin-topbar">
       <div class="topbar-greeting">
-        <h1 class="greeting-title">Live Messages &amp; Handover</h1>
-        <p class="greeting-subtitle">Reply to visitors in real time, take over from AI, or configure Knowledge &amp; GitHub console settings.</p>
+        <h1 class="greeting-title">Communications Centre</h1>
+        <p class="greeting-subtitle">Manage visitor handovers, private team messaging, and AI &amp; system notifications in real time.</p>
       </div>
       <div class="top-bar-actions">
-        <span class="online-count" id="socketStatusBadge" style="display:inline-flex;opacity:0.85;" title="Real-time messaging connection status">
+        <span class="online-count" id="socketStatusBadge" style="display:inline-flex;opacity:0.9;" title="Real-time messaging connection status">
           <span class="online-dot" id="socketStatusDot"></span>
           <span id="socketStatusText">Connecting…</span>
         </span>
@@ -136,196 +136,431 @@
       </div>
     </header>
 
-    <div class="chat-container">
-      
-      <aside class="chat-sidebar" id="chatSidebar">
-        <div class="chat-sidebar-header">
-          <div class="chat-sidebar-title-row">
-            <h2>Conversations</h2>
-            <span class="online-count" id="onlineCountDesk" style="display:none;">
-              <span class="online-dot"></span>
-              <span id="onlineCountDeskText">0</span> online
-            </span>
-          </div>
-          <div class="chat-sidebar-actions">
-            <div class="search-wrapper" style="flex:1;">
-              <span class="material-symbols-outlined search-icon">search</span>
-              <input type="search" class="search-input" placeholder="Search conversations..." id="chatSearch" style="width:100%;" />
-            </div>
-            <button class="chat-filter-btn" id="chatFilterBtn" title="Clear filter">
-              <span class="material-symbols-outlined">filter_list</span>
-            </button>
-            <button class="chat-filter-btn" id="openAiConsoleBtn" title="AI, Knowledge & GitHub Console">
-              <span class="material-symbols-outlined">neurology</span>
-            </button>
-          </div>
-          <div class="chat-filter-tabs" id="chatFilterTabs">
-            <button class="filter-tab active" data-filter="all">All</button>
-            <button class="filter-tab" data-filter="unread">Unread</button>
-            <button class="filter-tab" data-filter="human_needed">Active</button>
-            <button class="filter-tab" data-filter="contact">Contact</button>
-            <button class="filter-tab" data-filter="ai_active">AI</button>
-            <button class="filter-tab" data-filter="resolved">Resolved</button>
-          </div>
-        </div>
-        <div class="chat-contacts" id="chatContacts">
-          <div class="activity-empty">No conversations yet</div>
-        </div>
-        <div class="chat-sidebar-footer">
-          <span class="sidebar-footer-text" id="conversationCount">0 conversations</span>
-        </div>
-      </aside>
+    <div class="comms-area-tabs" id="commsAreaTabs" role="tablist" aria-label="Communications Centre Areas">
+      <button type="button" class="comms-area-tab active" data-comms-area="visitor" role="tab" aria-selected="true">
+        <span class="material-symbols-outlined">forum</span>
+        <span>Visitor Conversations</span>
+        <span class="comms-area-badge is-hidden" id="areaBadgeVisitor">0</span>
+      </button>
+      <button type="button" class="comms-area-tab" data-comms-area="team" role="tab" aria-selected="false">
+        <span class="material-symbols-outlined">groups</span>
+        <span>Team Messages</span>
+        <span class="comms-area-badge is-hidden" id="areaBadgeTeam">0</span>
+      </button>
+      <button type="button" class="comms-area-tab" data-comms-area="notifications" role="tab" aria-selected="false">
+        <span class="material-symbols-outlined">notifications_active</span>
+        <span>AI &amp; System Notifications</span>
+        <span class="comms-area-badge is-hidden" id="areaBadgeNotif">0</span>
+      </button>
+      <button type="button" class="comms-console-trigger" id="openAiConsoleBtn" title="AI, Knowledge & GitHub Console">
+        <span class="material-symbols-outlined">neurology</span>
+        <span>AI Console</span>
+      </button>
+    </div>
 
-      <div class="chat-main" id="chatMain">
-        <div class="chat-empty-state" id="chatEmpty">
-          <div class="chat-empty-inner">
-            <div class="chat-empty-icon">
-              <span class="material-symbols-outlined">forum</span>
+    <!-- AREA A: VISITOR CONVERSATIONS -->
+    <section class="comms-area-panel" id="visitorCommsPanel" aria-label="Visitor Conversations">
+      <div class="chat-container">
+        <aside class="chat-sidebar" id="chatSidebar">
+          <div class="chat-sidebar-header">
+            <div class="chat-sidebar-title-row">
+              <h2>Visitor Conversations</h2>
+              <span class="online-count" id="onlineCountDesk" style="display:none;">
+                <span class="online-dot"></span>
+                <span id="onlineCountDeskText">0</span> online
+              </span>
             </div>
-            <h3>Select a conversation</h3>
-            <p>Choose a contact from the left to start chatting. New messages appear here in real-time.</p>
-          </div>
-        </div>
-
-        <div class="chat-active" id="chatActive" style="display:none;">
-          <div class="chat-active-header">
-            <button class="chat-back-btn" id="chatBackBtn">
-              <span class="material-symbols-outlined">arrow_back</span>
-            </button>
-            <div class="chat-active-user">
-              <div class="chat-active-avatar" id="chatActiveAvatar">?</div>
-              <div class="chat-active-info">
-                <div class="chat-active-name-row">
-                  <span class="chat-active-name" id="chatActiveName">Unknown</span>
-                  <span class="admin-state-pill is-ai_active" id="chatStateBadge">AI Active</span>
-                  <span class="chat-active-status" id="chatActiveStatus"></span>
-                </div>
-                <span class="chat-active-details" id="chatActiveDetails"></span>
+            <div class="chat-sidebar-actions">
+              <div class="search-wrapper" style="flex:1;">
+                <span class="material-symbols-outlined search-icon">search</span>
+                <input type="search" class="search-input" placeholder="Search visitors, refs, or replies..." id="chatSearch" style="width:100%;" />
               </div>
-            </div>
-            <div class="chat-active-actions">
-              <button type="button" class="admin-action-chip" id="quickTakeoverBtn" title="Take over from AI" data-requires-role="editor" style="display:none;">Take Over</button>
-              <button type="button" class="admin-action-chip is-secondary" id="quickReturnAiBtn" title="Return conversation to AI" data-requires-role="editor" style="display:none;">Return to AI</button>
-              <button class="chat-action-btn" id="searchMessagesBtn" title="Search in conversation">
-                <span class="material-symbols-outlined">search</span>
-              </button>
-              <button class="chat-action-btn" id="conversationMenuBtn" title="More actions">
-                <span class="material-symbols-outlined">more_vert</span>
+              <button type="button" class="chat-filter-btn" id="chatFilterBtn" title="Clear search">
+                <span class="material-symbols-outlined">filter_list_off</span>
               </button>
             </div>
-          </div>
-
-          <div class="handover-context-banner" id="handoverContextBanner" style="display:none;"></div>
-
-          <div class="in-thread-search-bar" id="inThreadSearchBar" style="display:none;">
-            <span class="material-symbols-outlined" style="font-size:16px;">search</span>
-            <input type="search" id="inThreadSearchInput" placeholder="Search messages in this thread..." />
-            <button type="button" id="inThreadSearchClose" aria-label="Close thread search">✕</button>
-          </div>
-
-          <div class="conversation-menu" id="conversationMenu" style="display:none;">
-            <button class="conversation-menu-item" id="markResolvedBtn" data-requires-role="editor">
-              <span class="material-symbols-outlined">check_circle</span>
-              Mark Resolved
-            </button>
-            <button class="conversation-menu-item" id="returnToAiBtn" data-requires-role="editor">
-              <span class="material-symbols-outlined">smart_toy</span>
-              Return to AI
-            </button>
-            <button class="conversation-menu-item" id="markUnreadBtn" data-requires-role="editor">
-              <span class="material-symbols-outlined">mark_chat_unread</span>
-              Mark Unread
-            </button>
-            <button class="conversation-menu-item danger" id="deleteConversationBtn" data-requires-role="admin">
-              <span class="material-symbols-outlined">delete</span>
-              Delete Conversation
-            </button>
-          </div>
-
-          <div class="chat-messages" id="chatMessages">
-            <div class="chat-date-divider"><span>Today</span></div>
-          </div>
-
-          <div class="typing-indicator" id="typingIndicator" style="display:none;">
-            <span class="typing-dots">
-              <span></span><span></span><span></span>
-            </span>
-            <span id="typingText">Someone is typing...</span>
-          </div>
-
-          <div class="quick-replies-bar" id="quickRepliesBar">
-            <button class="quick-reply-btn" data-reply="Thanks for reaching out! I'll look into this.">👋 Thanks!</button>
-            <button class="quick-reply-btn" data-reply="Can you share more details about your request?">📋 More Details</button>
-            <button class="quick-reply-btn" data-reply="I'll get back to you shortly.">⏳ Follow Up</button>
-            <button class="quick-reply-btn" data-reply="Your project is looking great! Let me update you soon.">🎉 Great Progress</button>
-          </div>
-
-          <div class="chat-input-bar">
-            <div class="upload-preview-bar" id="uploadPreviewBar" style="display:none;">
-              <div class="upload-preview-list" id="uploadPreviewList"></div>
-              <button class="upload-preview-clear" id="clearUploads">
-                <span class="material-symbols-outlined">close</span>
-              </button>
+            <div class="chat-filter-tabs" id="chatFilterTabs">
+              <button type="button" class="filter-tab active" data-filter="all">All</button>
+              <button type="button" class="filter-tab" data-filter="unread">Unread</button>
+              <button type="button" class="filter-tab" data-filter="waiting_team">Waiting Team</button>
+              <button type="button" class="filter-tab" data-filter="waiting_visitor">Waiting Visitor</button>
+              <button type="button" class="filter-tab" data-filter="active">Active</button>
+              <button type="button" class="filter-tab" data-filter="contact">Contact</button>
+              <button type="button" class="filter-tab" data-filter="ai_active">AI</button>
+              <button type="button" class="filter-tab" data-filter="resolved">Resolved</button>
             </div>
-            <form id="chatSendForm" class="chat-input-form">
-              <input type="file" id="fileInput" accept="image/*,.pdf,.doc,.docx,.zip,.txt" multiple style="display:none;" />
-              <button type="button" class="chat-input-action" id="attachBtn" title="Attach file" data-requires-role="editor">
-                <span class="material-symbols-outlined">attach_file</span>
-              </button>
-              <button type="button" class="chat-input-action" id="emojiBtn" title="Emoji" data-requires-role="editor">
-                <span class="material-symbols-outlined">mood</span>
-              </button>
-              <div class="chat-input-wrapper">
-                <textarea id="chatMessageInput" placeholder="Type your reply (Enter sends, Shift+Enter new line)..." autocomplete="off" rows="1" data-requires-role="editor"></textarea>
+          </div>
+          <div class="chat-contacts" id="chatContacts">
+            <div class="activity-empty">No conversations yet</div>
+          </div>
+          <div class="chat-sidebar-footer">
+            <span class="sidebar-footer-text" id="conversationCount">0 conversations</span>
+          </div>
+        </aside>
+
+        <div class="chat-main" id="chatMain">
+          <div class="chat-empty-state" id="chatEmpty">
+            <div class="chat-empty-inner">
+              <div class="chat-empty-icon">
+                <span class="material-symbols-outlined">forum</span>
               </div>
-              <button type="button" class="chat-input-action" id="voiceBtn" title="Record voice note" data-requires-role="editor">
-                <span class="material-symbols-outlined">mic</span>
-              </button>
-              <button type="submit" class="chat-send-btn" id="chatSendBtn" data-requires-role="editor">
-                <span class="material-symbols-outlined">send</span>
-              </button>
-            </form>
-            <div class="voice-recording-bar" id="voiceRecordingBar" style="display:none;">
-              <button type="button" class="voice-cancel-btn" id="voiceCancelBtn" title="Discard recording">
-                <span class="material-symbols-outlined">delete</span>
-              </button>
-              <div class="voice-recording-indicator">
-                <span class="voice-recording-dot"></span>
-                <span id="voiceRecordingTime">00:00</span>
-              </div>
-              <button type="button" class="voice-send-btn" id="voiceSendBtn" title="Stop & preview">
-                <span class="material-symbols-outlined">stop</span>
-              </button>
+              <h3>Select a visitor conversation</h3>
+              <p>Choose a thread on the left to inspect shared handover context, assign a responder, or reply in real time.</p>
             </div>
-            <div class="voice-preview-bar" id="voicePreviewBar" style="display:none;">
-              <button type="button" class="vn-preview-btn is-danger" id="voicePreviewDeleteBtn" title="Delete recording">
-                <span class="material-symbols-outlined">delete</span>
+          </div>
+
+          <div class="chat-active" id="chatActive" style="display:none;">
+            <div class="chat-active-header">
+              <button type="button" class="chat-back-btn" id="chatBackBtn" aria-label="Back to visitor list">
+                <span class="material-symbols-outlined">arrow_back</span>
               </button>
-              <button type="button" class="vn-preview-btn" id="voicePreviewRerecordBtn" title="Record again">
-                <span class="material-symbols-outlined">replay</span>
-              </button>
-              <button type="button" class="vn-preview-btn" id="voicePreviewPlayBtn" title="Play / Pause preview">
-                <span class="material-symbols-outlined">play_arrow</span>
-              </button>
-              <div class="vn-preview-track">
-                <input type="range" class="vn-preview-range" id="voicePreviewRange" min="0" max="100" value="0" />
-                <div class="vn-preview-times">
-                  <span id="voicePreviewCurrent">0:00</span>
-                  <span id="voicePreviewDuration">0:00</span>
+              <div class="chat-active-user">
+                <div class="chat-active-avatar" id="chatActiveAvatar">?</div>
+                <div class="chat-active-info">
+                  <div class="chat-active-name-row">
+                    <span class="chat-active-name" id="chatActiveName">Unknown</span>
+                    <span class="admin-state-pill is-ai_active" id="chatStateBadge">AI Active</span>
+                    <span class="chat-active-status" id="chatActiveStatus"></span>
+                  </div>
+                  <span class="chat-active-details" id="chatActiveDetails"></span>
                 </div>
               </div>
-              <button type="button" class="vn-preview-btn is-send" id="voicePreviewSendBtn" title="Send voice note">
-                <span class="material-symbols-outlined">send</span>
+              <div class="chat-active-actions">
+                <select id="visitorAssignSelect" class="comms-header-select" data-requires-role="editor" aria-label="Assign responder" title="Assign responder">
+                  <option value="">Unassigned</option>
+                </select>
+                <select id="visitorWorkflowSelect" class="comms-header-select" data-requires-role="editor" aria-label="Workflow status" title="Conversation status">
+                  <option value="active">Active</option>
+                  <option value="waiting_visitor">Waiting for visitor</option>
+                  <option value="waiting_team">Waiting for team</option>
+                  <option value="resolved">Resolved</option>
+                </select>
+                <button type="button" class="admin-action-chip" id="quickTakeoverBtn" title="Take over from AI" data-requires-role="editor" style="display:none;">Take Over</button>
+                <button type="button" class="admin-action-chip is-secondary" id="quickReturnAiBtn" title="Return conversation to AI" data-requires-role="editor" style="display:none;">Return to AI</button>
+                <button type="button" class="chat-action-btn" id="searchMessagesBtn" title="Search in conversation">
+                  <span class="material-symbols-outlined">search</span>
+                </button>
+                <button type="button" class="chat-action-btn" id="conversationMenuBtn" title="More actions">
+                  <span class="material-symbols-outlined">more_vert</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="handover-context-banner" id="handoverContextBanner" style="display:none;"></div>
+
+            <div class="in-thread-search-bar" id="inThreadSearchBar" style="display:none;">
+              <span class="material-symbols-outlined" style="font-size:16px;">search</span>
+              <input type="search" id="inThreadSearchInput" placeholder="Search messages in this thread..." />
+              <button type="button" id="inThreadSearchClose" aria-label="Close thread search">✕</button>
+            </div>
+
+            <div class="conversation-menu" id="conversationMenu" style="display:none;">
+              <button type="button" class="conversation-menu-item" id="markResolvedBtn" data-requires-role="editor">
+                <span class="material-symbols-outlined">check_circle</span>
+                Mark Resolved
               </button>
+              <button type="button" class="conversation-menu-item" id="returnToAiBtn" data-requires-role="editor">
+                <span class="material-symbols-outlined">smart_toy</span>
+                Return to AI
+              </button>
+              <button type="button" class="conversation-menu-item" id="markUnreadBtn" data-requires-role="editor">
+                <span class="material-symbols-outlined">mark_chat_unread</span>
+                Mark Unread
+              </button>
+              <button type="button" class="conversation-menu-item danger" id="deleteConversationBtn" data-requires-role="admin">
+                <span class="material-symbols-outlined">delete</span>
+                Delete Conversation
+              </button>
+            </div>
+
+            <div class="chat-messages" id="chatMessages">
+              <div class="chat-date-divider"><span>Today</span></div>
+            </div>
+
+            <div class="typing-indicator" id="typingIndicator" style="display:none;">
+              <span class="typing-dots">
+                <span></span><span></span><span></span>
+              </span>
+              <span id="typingText">Someone is typing...</span>
+            </div>
+
+            <div class="quick-replies-bar" id="quickRepliesBar">
+              <button type="button" class="quick-reply-btn" data-reply="Thanks for reaching out! I'll look into this.">👋 Thanks!</button>
+              <button type="button" class="quick-reply-btn" data-reply="Can you share more details about your request?">📋 More Details</button>
+              <button type="button" class="quick-reply-btn" data-reply="I'll get back to you shortly.">⏳ Follow Up</button>
+              <button type="button" class="quick-reply-btn" data-reply="Your project is looking great! Let me update you soon.">🎉 Great Progress</button>
+            </div>
+
+            <div class="chat-input-bar">
+              <div class="upload-preview-bar" id="uploadPreviewBar" style="display:none;">
+                <div class="upload-preview-list" id="uploadPreviewList"></div>
+                <button type="button" class="upload-preview-clear" id="clearUploads">
+                  <span class="material-symbols-outlined">close</span>
+                </button>
+              </div>
+              <form id="chatSendForm" class="chat-input-form">
+                <input type="file" id="fileInput" accept="image/*,.pdf,.doc,.docx,.zip,.txt" multiple style="display:none;" />
+                <button type="button" class="chat-input-action" id="attachBtn" title="Attach file" data-requires-role="editor">
+                  <span class="material-symbols-outlined">attach_file</span>
+                </button>
+                <button type="button" class="chat-input-action" id="emojiBtn" title="Emoji" data-requires-role="editor">
+                  <span class="material-symbols-outlined">mood</span>
+                </button>
+                <div class="chat-input-wrapper">
+                  <textarea id="chatMessageInput" placeholder="Write a reply…" autocomplete="off" rows="1" data-requires-role="editor"></textarea>
+                </div>
+                <button type="button" class="chat-input-action" id="voiceBtn" title="Record voice note" data-requires-role="editor">
+                  <span class="material-symbols-outlined">mic</span>
+                </button>
+                <button type="submit" class="chat-send-btn" id="chatSendBtn" data-requires-role="editor">
+                  <span class="material-symbols-outlined">send</span>
+                </button>
+              </form>
+              <div class="voice-recording-bar" id="voiceRecordingBar" style="display:none;">
+                <button type="button" class="voice-cancel-btn" id="voiceCancelBtn" title="Discard recording">
+                  <span class="material-symbols-outlined">delete</span>
+                </button>
+                <div class="voice-recording-indicator">
+                  <span class="voice-recording-dot"></span>
+                  <span id="voiceRecordingTime">00:00</span>
+                </div>
+                <button type="button" class="voice-send-btn" id="voiceSendBtn" title="Stop & preview">
+                  <span class="material-symbols-outlined">stop</span>
+                </button>
+              </div>
+              <div class="voice-preview-bar" id="voicePreviewBar" style="display:none;">
+                <button type="button" class="vn-preview-btn is-danger" id="voicePreviewDeleteBtn" title="Delete recording">
+                  <span class="material-symbols-outlined">delete</span>
+                </button>
+                <button type="button" class="vn-preview-btn" id="voicePreviewRerecordBtn" title="Record again">
+                  <span class="material-symbols-outlined">replay</span>
+                </button>
+                <button type="button" class="vn-preview-btn" id="voicePreviewPlayBtn" title="Play / Pause preview">
+                  <span class="material-symbols-outlined">play_arrow</span>
+                </button>
+                <div class="vn-preview-track">
+                  <input type="range" class="vn-preview-range" id="voicePreviewRange" min="0" max="100" value="0" />
+                  <div class="vn-preview-times">
+                    <span id="voicePreviewCurrent">0:00</span>
+                    <span id="voicePreviewDuration">0:00</span>
+                  </div>
+                </div>
+                <button type="button" class="vn-preview-btn is-send" id="voicePreviewSendBtn" title="Send voice note">
+                  <span class="material-symbols-outlined">send</span>
+                </button>
+              </div>
             </div>
           </div>
         </div>
       </div>
+    </section>
 
-    </div>
+    <!-- AREA B: TEAM MESSAGES -->
+    <section class="comms-area-panel is-hidden" id="teamCommsPanel" aria-label="Team Messages">
+      <div class="chat-container team-chat-container">
+        <aside class="chat-sidebar" id="teamSidebar">
+          <div class="chat-sidebar-header">
+            <div class="chat-sidebar-title-row">
+              <div>
+                <h2>Team Messages</h2>
+                <span class="team-visibility-pill" id="teamVisibilityPill">Private DMs &amp; Groups</span>
+              </div>
+              <button type="button" class="admin-action-chip" id="newTeamChatBtn">
+                <span class="material-symbols-outlined" style="font-size:15px;vertical-align:middle;">add_comment</span>
+                New Chat
+              </button>
+            </div>
+            <div class="chat-sidebar-actions">
+              <div class="search-wrapper" style="flex:1;">
+                <span class="material-symbols-outlined search-icon">search</span>
+                <input type="search" class="search-input" id="teamSearchInput" placeholder="Search team members or groups..." style="width:100%;" />
+              </div>
+            </div>
+          </div>
+          <div class="chat-contacts" id="teamConversationList">
+            <div class="activity-empty">No team conversations yet</div>
+          </div>
+          <div class="chat-sidebar-footer">
+            <span class="sidebar-footer-text" id="teamConversationCount">0 team threads</span>
+          </div>
+        </aside>
 
+        <div class="chat-main" id="teamMain">
+          <div class="chat-empty-state" id="teamEmptyState">
+            <div class="chat-empty-inner">
+              <div class="chat-empty-icon">
+                <span class="material-symbols-outlined">groups</span>
+              </div>
+              <h3>Internal Team Messaging</h3>
+              <p>Start a private 1-to-1 DM or private group chat with authenticated GEEOOH team members across Admin, Editor, and Viewer roles.</p>
+              <button type="button" class="btn-admin-primary" id="teamEmptyNewBtn" style="margin-top:14px;">
+                <span class="material-symbols-outlined">add_comment</span>
+                <span>Start Team Conversation</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="chat-active" id="teamActiveThread" style="display:none;">
+            <div class="chat-active-header">
+              <button type="button" class="chat-back-btn" id="teamBackBtn" aria-label="Back to team list">
+                <span class="material-symbols-outlined">arrow_back</span>
+              </button>
+              <div class="chat-active-user">
+                <div class="chat-active-avatar" id="teamThreadAvatar">T</div>
+                <div class="chat-active-info">
+                  <div class="chat-active-name-row">
+                    <span class="chat-active-name" id="teamThreadName">Team Thread</span>
+                    <span class="admin-state-pill" id="teamThreadBadge">Private</span>
+                  </div>
+                  <span class="chat-active-details" id="teamThreadMeta"></span>
+                </div>
+              </div>
+              <div class="chat-active-actions">
+                <button type="button" class="admin-action-chip is-secondary is-hidden" id="teamManageMembersBtn">
+                  <span class="material-symbols-outlined" style="font-size:15px;vertical-align:middle;">group_add</span>
+                  Members
+                </button>
+              </div>
+            </div>
+
+            <div class="chat-messages" id="teamMessagesList"></div>
+
+            <div class="typing-indicator" id="teamTypingIndicator" style="display:none;">
+              <span class="typing-dots"><span></span><span></span><span></span></span>
+              <span id="teamTypingText">Teammate is typing...</span>
+            </div>
+
+            <div class="team-readonly-banner is-hidden" id="teamReadOnlyBanner">
+              <span class="material-symbols-outlined">campaign</span>
+              <span>Only Admins and Editors can post in Team Announcements.</span>
+            </div>
+
+            <div class="chat-input-bar" id="teamInputBar">
+              <div class="upload-preview-bar" id="teamPendingFiles" style="display:none;">
+                <div class="upload-preview-list" id="teamPendingFilesList"></div>
+                <button type="button" class="upload-preview-clear" id="teamClearUploadsBtn" aria-label="Clear attachments">
+                  <span class="material-symbols-outlined">close</span>
+                </button>
+              </div>
+              <form id="teamMessageForm" class="chat-input-form">
+                <input type="file" id="teamFileInput" accept="image/*,.pdf,.doc,.docx,.zip,.txt,.csv,.json" multiple style="display:none;" />
+                <button type="button" class="chat-input-action" id="teamAttachBtn" title="Attach file to team message">
+                  <span class="material-symbols-outlined">attach_file</span>
+                </button>
+                <div class="chat-input-wrapper">
+                  <textarea id="teamMessageInput" placeholder="Message your team…" autocomplete="off" rows="1"></textarea>
+                </div>
+                <button type="submit" class="chat-send-btn" id="teamSendBtn" title="Send team message">
+                  <span class="material-symbols-outlined">send</span>
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- AREA C: AI & SYSTEM NOTIFICATIONS -->
+    <section class="comms-area-panel is-hidden" id="notifCommsPanel" aria-label="AI and System Notifications">
+      <div class="notif-panel">
+        <div class="notif-toolbar">
+          <div class="notif-cat-tabs" id="notifCategoryTabs" role="tablist">
+            <button type="button" class="filter-tab active" data-notif-cat="all">All</button>
+            <button type="button" class="filter-tab" data-notif-cat="ai_handover">AI Handovers</button>
+            <button type="button" class="filter-tab" data-notif-cat="security">Security</button>
+            <button type="button" class="filter-tab" data-notif-cat="system_error">System Errors</button>
+            <button type="button" class="filter-tab" data-notif-cat="delivery_failure">Delivery Failures</button>
+            <button type="button" class="filter-tab" data-notif-cat="admin_event">Admin Events</button>
+          </div>
+          <div class="notif-toolbar-controls">
+            <select id="notifStatusFilter" class="notif-filter-select" aria-label="Filter notification status">
+              <option value="all">All Statuses</option>
+              <option value="new">New</option>
+              <option value="acknowledged">Acknowledged</option>
+              <option value="dismissed">Dismissed</option>
+            </select>
+            <input type="search" id="notifSearchInput" class="notif-search-input" placeholder="Search alerts..." />
+            <button type="button" class="admin-action-chip" id="notifAckAllBtn" data-requires-role="editor">Acknowledge All New</button>
+          </div>
+        </div>
+        <div class="notif-feed-list" id="notifFeedList">
+          <div class="activity-empty">Loading notifications...</div>
+        </div>
+      </div>
+    </section>
   </main>
 
+  <!-- Modal: New Team Chat / Group / Shared Space -->
+  <div class="modal-overlay" id="teamNewChatModal" role="dialog" aria-modal="true" aria-labelledby="teamNewChatModalTitle">
+    <div class="modal-premium modal-sm">
+      <div class="modal-header">
+        <h2 id="teamNewChatModalTitle">New Team Conversation</h2>
+        <button type="button" class="modal-close" id="closeTeamNewChatModal" aria-label="Close">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <form id="teamNewChatForm">
+        <div class="form-group">
+          <label for="teamNewChatType">Conversation Type</label>
+          <select id="teamNewChatType">
+            <option value="direct">Private Direct Message (1-to-1)</option>
+            <option value="group">Private Group Chat</option>
+          </select>
+        </div>
+        <div class="form-group is-hidden" id="teamNewChatNameGroup">
+          <label for="teamNewChatName">Group / Space Name</label>
+          <input type="text" id="teamNewChatName" placeholder="e.g. Launch Coordination" maxlength="80" />
+        </div>
+        <div class="form-group" id="teamNewChatMembersGroup">
+          <label for="teamMemberSearchInput">Select Team Members</label>
+          <input type="search" id="teamMemberSearchInput" placeholder="Filter by name, email, or role..." style="margin-bottom:8px;" />
+          <div class="team-member-picker" id="teamNewChatMembers"></div>
+        </div>
+        <div class="team-modal-error is-hidden" id="teamNewChatError"></div>
+        <div class="modal-actions">
+          <button type="button" class="btn-admin-secondary" id="cancelTeamNewChatBtn">Cancel</button>
+          <button type="submit" class="btn-admin-primary" id="submitTeamNewChatBtn">Start Chat</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Manage Private Group Members -->
+  <div class="modal-overlay" id="teamMembersModal" role="dialog" aria-modal="true" aria-labelledby="teamMembersModalTitle">
+    <div class="modal-premium modal-sm">
+      <div class="modal-header">
+        <h2 id="teamMembersModalTitle">Group Members &amp; Details</h2>
+        <button type="button" class="modal-close" id="closeTeamMembersModal" aria-label="Close">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label for="teamGroupRenameInput">Group Name</label>
+          <div style="display:flex;gap:8px;">
+            <input type="text" id="teamGroupRenameInput" maxlength="80" />
+            <button type="button" class="btn-admin-secondary" id="teamGroupRenameBtn">Rename</button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Participants</label>
+          <div class="team-current-members" id="teamCurrentMembersList"></div>
+        </div>
+        <div class="form-group">
+          <label for="teamAddMemberSelect">Add Member</label>
+          <div style="display:flex;gap:8px;">
+            <select id="teamAddMemberSelect"></select>
+            <button type="button" class="btn-admin-primary" id="teamAddMemberBtn">Add</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-actions" style="padding:14px 22px;">
+        <button type="button" class="btn-admin-secondary" id="doneTeamMembersBtn">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI & Portfolio Console Modal -->
   <div class="admin-console-backdrop" id="aiConsoleModal" role="dialog" aria-modal="true" aria-label="AI, GitHub and Governance Console">
     <div class="admin-console-card">
       <div class="admin-console-head">

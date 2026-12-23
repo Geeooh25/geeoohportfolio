@@ -4,6 +4,7 @@ const crypto = require('crypto');
 
 const DATA_DIR = path.resolve(__dirname, '../../data');
 const SECURITY_FILE = path.join(DATA_DIR, 'auth-security.json');
+const FALLBACK_TOTP_KEY_FILE = path.join(DATA_DIR, '.totp-fallback.key');
 
 const SESSION_IDLE_REMEMBER_MS = 7 * 24 * 60 * 60 * 1000; // 7 days idle for persistent sessions
 const SESSION_IDLE_EPHEMERAL_MS = 4 * 60 * 60 * 1000;     // 4 hours idle for browser-session logins
@@ -12,6 +13,15 @@ const SESSION_MAX_EPHEMERAL_MS = 12 * 60 * 60 * 1000;     // 12 hours hard cap
 const TOUCH_THROTTLE_MS = 30 * 1000;
 
 let ephemeralTotpKey = null;
+
+class TwoFactorDecryptError extends Error {
+  constructor(message, details = {}) {
+    super(message || 'Encrypted TOTP secret could not be decrypted.');
+    this.name = 'TwoFactorDecryptError';
+    this.code = 'TOTP_KEY_MISMATCH';
+    this.details = details;
+  }
+}
 
 function ensureDataDir() {
   if (!fs.existsSync(DATA_DIR)) {
@@ -38,37 +48,136 @@ function defaultState() {
   };
 }
 
+let cachedSecurityState = null;
+let mongoHydrated = false;
+
+function getAuthSecurityModel() {
+  try {
+    return require('../models/AuthSecurityState');
+  } catch (_) {
+    return null;
+  }
+}
+
+function isMongoReady() {
+  try {
+    const mongoose = require('mongoose');
+    return Boolean(mongoose.connection && mongoose.connection.readyState === 1);
+  } catch (_) {
+    return false;
+  }
+}
+
+function normalizeLoadedState(parsed = {}) {
+  const def = defaultState();
+  return {
+    version: 1,
+    twoFactorPolicy: {
+      ...def.twoFactorPolicy,
+      ...(parsed.twoFactorPolicy && typeof parsed.twoFactorPolicy === 'object' ? parsed.twoFactorPolicy : {})
+    },
+    twoFactorAccounts: parsed.twoFactorAccounts && typeof parsed.twoFactorAccounts === 'object' ? parsed.twoFactorAccounts : {},
+    sessions: parsed.sessions && typeof parsed.sessions === 'object' ? parsed.sessions : {},
+    challenges: parsed.challenges && typeof parsed.challenges === 'object' ? parsed.challenges : {},
+    resetTokens: parsed.resetTokens && typeof parsed.resetTokens === 'object' ? parsed.resetTokens : {},
+    trustedDevices: parsed.trustedDevices && typeof parsed.trustedDevices === 'object' ? parsed.trustedDevices : {},
+    rateLimits: parsed.rateLimits && typeof parsed.rateLimits === 'object' ? parsed.rateLimits : {}
+  };
+}
+
+function syncToMongoAsync(prunedState) {
+  const Model = getAuthSecurityModel();
+  if (!Model || !isMongoReady() || !prunedState) return;
+  Model.findOneAndUpdate(
+    { _id: 'auth_security_v1' },
+    {
+      $set: {
+        _id: 'auth_security_v1',
+        state: prunedState,
+        updatedAt: new Date().toISOString()
+      }
+    },
+    { upsert: true, new: true }
+  ).catch(() => {});
+}
+
 function loadState() {
   ensureDataDir();
   try {
     if (fs.existsSync(SECURITY_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(SECURITY_FILE, 'utf8'));
-      const def = defaultState();
-      return {
-        version: 1,
-        twoFactorPolicy: {
-          ...def.twoFactorPolicy,
-          ...(parsed.twoFactorPolicy && typeof parsed.twoFactorPolicy === 'object' ? parsed.twoFactorPolicy : {})
-        },
-        twoFactorAccounts: parsed.twoFactorAccounts && typeof parsed.twoFactorAccounts === 'object' ? parsed.twoFactorAccounts : {},
-        sessions: parsed.sessions && typeof parsed.sessions === 'object' ? parsed.sessions : {},
-        challenges: parsed.challenges && typeof parsed.challenges === 'object' ? parsed.challenges : {},
-        resetTokens: parsed.resetTokens && typeof parsed.resetTokens === 'object' ? parsed.resetTokens : {},
-        trustedDevices: parsed.trustedDevices && typeof parsed.trustedDevices === 'object' ? parsed.trustedDevices : {},
-        rateLimits: parsed.rateLimits && typeof parsed.rateLimits === 'object' ? parsed.rateLimits : {}
-      };
+      cachedSecurityState = normalizeLoadedState(parsed);
+      return cachedSecurityState;
     }
   } catch (_) {}
+  if (cachedSecurityState) {
+    return cachedSecurityState;
+  }
   return defaultState();
 }
 
-function saveState(state) {
+function saveState(state, options = {}) {
   ensureDataDir();
   const pruned = pruneExpiredState(state);
+  cachedSecurityState = pruned;
   const tmp = `${SECURITY_FILE}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(pruned, null, 2), 'utf8');
   fs.renameSync(tmp, SECURITY_FILE);
+  if (!options.skipMongoSync) {
+    syncToMongoAsync(pruned);
+  }
   return pruned;
+}
+
+function mergeTwoFactorRecord(localRec, remoteRec) {
+  if (!localRec) return remoteRec;
+  if (!remoteRec) return localRec;
+  const localTs = Date.parse(localRec.updatedAt || localRec.enabledAt || localRec.pendingCreatedAt || 0) || 0;
+  const remoteTs = Date.parse(remoteRec.updatedAt || remoteRec.enabledAt || remoteRec.pendingCreatedAt || 0) || 0;
+  return remoteTs >= localTs ? remoteRec : localRec;
+}
+
+async function hydrateFromMongoIfAvailable() {
+  if (mongoHydrated || !isMongoReady()) return false;
+  mongoHydrated = true;
+  try {
+    const Model = getAuthSecurityModel();
+    if (!Model) return false;
+    const doc = await Model.findOne({ _id: 'auth_security_v1' }).lean();
+    const local = loadState();
+    if (!doc || !doc.state || typeof doc.state !== 'object') {
+      if (Object.keys(local.twoFactorAccounts || {}).length > 0 || local.twoFactorPolicy?.updatedAt) {
+        syncToMongoAsync(pruneExpiredState(local));
+      }
+      return false;
+    }
+    const remote = normalizeLoadedState(doc.state);
+    const merged = defaultState();
+
+    const localPolicyTs = Date.parse(local.twoFactorPolicy?.updatedAt || 0) || 0;
+    const remotePolicyTs = Date.parse(remote.twoFactorPolicy?.updatedAt || 0) || 0;
+    merged.twoFactorPolicy = remotePolicyTs >= localPolicyTs ? remote.twoFactorPolicy : local.twoFactorPolicy;
+
+    const emails = new Set([
+      ...Object.keys(remote.twoFactorAccounts || {}),
+      ...Object.keys(local.twoFactorAccounts || {})
+    ]);
+    for (const email of emails) {
+      const winner = mergeTwoFactorRecord(local.twoFactorAccounts?.[email], remote.twoFactorAccounts?.[email]);
+      if (winner) merged.twoFactorAccounts[email] = winner;
+    }
+
+    merged.sessions = { ...(remote.sessions || {}), ...(local.sessions || {}) };
+    merged.challenges = { ...(remote.challenges || {}), ...(local.challenges || {}) };
+    merged.resetTokens = { ...(remote.resetTokens || {}), ...(local.resetTokens || {}) };
+    merged.trustedDevices = { ...(remote.trustedDevices || {}), ...(local.trustedDevices || {}) };
+    merged.rateLimits = { ...(remote.rateLimits || {}), ...(local.rateLimits || {}) };
+
+    saveState(merged, { skipMongoSync: false });
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 function pruneExpiredState(state) {
@@ -126,22 +235,82 @@ function normalizeEmail(email) {
   return String(email || '').trim().toLowerCase();
 }
 
+function deriveKeyFromTotpEnv(rawKey) {
+  const clean = String(rawKey || '').trim();
+  if (!clean) return null;
+  if (/^[0-9a-f]{64}$/i.test(clean)) {
+    return Buffer.from(clean, 'hex');
+  }
+  return crypto.createHash('sha256').update(`geeooh-totp-key:${clean}`, 'utf8').digest();
+}
+
+function deriveKeyFromJwtEnv(rawSecret) {
+  const clean = String(rawSecret || '').trim();
+  if (clean.length < 16) return null;
+  return crypto.createHash('sha256').update(`geeooh-totp-derived:${clean}`, 'utf8').digest();
+}
+
+function readExistingLocalFallbackKey() {
+  try {
+    if (fs.existsSync(FALLBACK_TOTP_KEY_FILE)) {
+      const hex = fs.readFileSync(FALLBACK_TOTP_KEY_FILE, 'utf8').trim();
+      if (/^[0-9a-f]{64}$/i.test(hex)) {
+        return Buffer.from(hex, 'hex');
+      }
+    }
+  } catch (_) {}
+  return null;
+}
+
+function getOrCreateLocalFallbackKey() {
+  if (ephemeralTotpKey) return ephemeralTotpKey;
+  const existing = readExistingLocalFallbackKey();
+  if (existing) {
+    ephemeralTotpKey = existing;
+    return ephemeralTotpKey;
+  }
+  ensureDataDir();
+  const generated = crypto.randomBytes(32);
+  try {
+    const tmp = `${FALLBACK_TOTP_KEY_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, generated.toString('hex'), { encoding: 'utf8', mode: 0o600 });
+    fs.renameSync(tmp, FALLBACK_TOTP_KEY_FILE);
+    try { fs.chmodSync(FALLBACK_TOTP_KEY_FILE, 0o600); } catch (_) {}
+  } catch (_) {}
+  ephemeralTotpKey = generated;
+  return ephemeralTotpKey;
+}
+
 function getEncryptionKey() {
   const rawKey = String(process.env.TOTP_ENCRYPTION_KEY || '').trim();
   if (rawKey) {
-    if (/^[0-9a-f]{64}$/i.test(rawKey)) {
-      return Buffer.from(rawKey, 'hex');
-    }
-    return crypto.createHash('sha256').update(`geeooh-totp-key:${rawKey}`, 'utf8').digest();
+    return deriveKeyFromTotpEnv(rawKey);
   }
   const jwtSecret = String(process.env.JWT_SECRET || '').trim();
   if (jwtSecret.length >= 16) {
-    return crypto.createHash('sha256').update(`geeooh-totp-derived:${jwtSecret}`, 'utf8').digest();
+    return deriveKeyFromJwtEnv(jwtSecret);
   }
-  if (!ephemeralTotpKey) {
-    ephemeralTotpKey = crypto.randomBytes(32);
-  }
-  return ephemeralTotpKey;
+  return getOrCreateLocalFallbackKey();
+}
+
+function getCandidateDecryptionKeys() {
+  const keys = [];
+  const seenHex = new Set();
+  const pushKey = (buf, isPrimary = false) => {
+    if (!buf || !Buffer.isBuffer(buf) || buf.length !== 32) return;
+    const h = buf.toString('hex');
+    if (seenHex.has(h)) return;
+    seenHex.add(h);
+    keys.push({ buf, isPrimary });
+  };
+
+  const primary = getEncryptionKey();
+  pushKey(primary, true);
+  pushKey(deriveKeyFromJwtEnv(process.env.JWT_SECRET), false);
+  pushKey(deriveKeyFromTotpEnv(process.env.TOTP_ENCRYPTION_KEY_PREVIOUS), false);
+  pushKey(deriveKeyFromJwtEnv(process.env.JWT_SECRET_PREVIOUS), false);
+  pushKey(readExistingLocalFallbackKey(), false);
+  return keys;
 }
 
 function isPersistentEncryptionConfigured() {
@@ -149,6 +318,23 @@ function isPersistentEncryptionConfigured() {
     String(process.env.TOTP_ENCRYPTION_KEY || '').trim() ||
     String(process.env.JWT_SECRET || '').trim().length >= 16
   );
+}
+
+function getEncryptionDiagnosticStatus() {
+  const hasTotpKeyEnv = Boolean(String(process.env.TOTP_ENCRYPTION_KEY || '').trim());
+  const hasJwtSecretEnv = String(process.env.JWT_SECRET || '').trim().length >= 16;
+  const persistentConfigured = hasTotpKeyEnv || hasJwtSecretEnv;
+  return {
+    persistentConfigured,
+    hasTotpKeyEnv,
+    hasJwtSecretEnv,
+    hasPreviousKeyEnv: Boolean(
+      String(process.env.TOTP_ENCRYPTION_KEY_PREVIOUS || '').trim() ||
+      String(process.env.JWT_SECRET_PREVIOUS || '').trim().length >= 16
+    ),
+    usingLocalFallbackKey: !persistentConfigured,
+    isRender: Boolean(process.env.RENDER || process.env.RENDER_SERVICE_ID || process.env.RENDER_INSTANCE_ID)
+  };
 }
 
 function encryptSecret(plaintext) {
@@ -165,15 +351,37 @@ function encryptSecret(plaintext) {
   };
 }
 
-function decryptSecret(enc) {
+function decryptSecretWithMeta(enc) {
   if (!enc || typeof enc !== 'object' || !enc.iv || !enc.tag || !enc.ct) {
-    throw new Error('Encrypted TOTP secret payload is invalid.');
+    throw new TwoFactorDecryptError('Encrypted TOTP secret payload is invalid.', { reason: 'malformed_payload' });
   }
-  const key = getEncryptionKey();
-  const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(enc.iv, 'hex'));
-  decipher.setAuthTag(Buffer.from(enc.tag, 'hex'));
-  const pt = Buffer.concat([decipher.update(Buffer.from(enc.ct, 'hex')), decipher.final()]);
-  return pt.toString('utf8');
+  const iv = Buffer.from(enc.iv, 'hex');
+  const tag = Buffer.from(enc.tag, 'hex');
+  const ct = Buffer.from(enc.ct, 'hex');
+  const candidates = getCandidateDecryptionKeys();
+
+  for (const candidate of candidates) {
+    try {
+      const decipher = crypto.createDecipheriv('aes-256-gcm', candidate.buf, iv);
+      decipher.setAuthTag(tag);
+      const pt = Buffer.concat([decipher.update(ct), decipher.final()]);
+      return {
+        plaintext: pt.toString('utf8'),
+        rotatedFromSecondary: !candidate.isPrimary
+      };
+    } catch (_) {
+      // Try next candidate key without mutating stored ciphertexts
+    }
+  }
+
+  throw new TwoFactorDecryptError(
+    'Two-factor secret could not be decrypted with the current server encryption key.',
+    getEncryptionDiagnosticStatus()
+  );
+}
+
+function decryptSecret(enc) {
+  return decryptSecretWithMeta(enc).plaintext;
 }
 
 // ===== TWO-FACTOR POLICY & ACCOUNT STATE =====
@@ -255,10 +463,23 @@ function getPendingTwoFactorSecret(email) {
 }
 
 function getActiveTwoFactorSecret(email) {
-  const rec = getTwoFactorRecord(email);
+  const key = normalizeEmail(email);
+  const rec = getTwoFactorRecord(key);
   if (!rec || !rec.enabled || !rec.secretEnc) return null;
+  const { plaintext, rotatedFromSecondary } = decryptSecretWithMeta(rec.secretEnc);
+  // Seamless rotation: if an older/fallback key decrypted the secret, re-encrypt under current primary key
+  if (rotatedFromSecondary) {
+    try {
+      const state = loadState();
+      if (state.twoFactorAccounts[key] && state.twoFactorAccounts[key].enabled) {
+        state.twoFactorAccounts[key].secretEnc = encryptSecret(plaintext);
+        state.twoFactorAccounts[key].keyRotatedAt = new Date().toISOString();
+        saveState(state);
+      }
+    } catch (_) {}
+  }
   return {
-    secret: decryptSecret(rec.secretEnc),
+    secret: plaintext,
     lastUsedStep: Number.isFinite(rec.lastUsedStep) ? rec.lastUsedStep : null
   };
 }
@@ -913,11 +1134,14 @@ function clearRateAttempts(buckets = []) {
 
 module.exports = {
   SECURITY_FILE,
+  TwoFactorDecryptError,
   sha256Hex,
   normalizeEmail,
   isPersistentEncryptionConfigured,
+  getEncryptionDiagnosticStatus,
   encryptSecret,
   decryptSecret,
+  decryptSecretWithMeta,
   getTwoFactorPolicy,
   setTwoFactorPolicy,
   isTwoFactorRequiredForRole,
@@ -953,5 +1177,6 @@ module.exports = {
   invalidateUserResetTokens,
   checkRateLimit,
   recordRateAttempt,
-  clearRateAttempts
+  clearRateAttempts,
+  hydrateFromMongoIfAvailable
 };

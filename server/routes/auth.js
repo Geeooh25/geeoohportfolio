@@ -6,6 +6,7 @@ const totpService = require('../services/totpService');
 const emailService = require('../services/emailService');
 const cmsStore = require('../services/cmsStoreService');
 const monitoringService = require('../services/monitoringService');
+const commsNotificationService = require('../services/commsNotificationService');
 
 function setAuthNoStore(res) {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -72,6 +73,35 @@ function auditAuthEvent({ actor, action, summary, status = 'success', details = 
       details
     });
   } catch (_) {}
+  try {
+    const alertActions = new Set([
+      'login_failed',
+      'login_denied',
+      '2fa_failed',
+      '2fa_decrypt_mismatch',
+      '2fa_enabled',
+      '2fa_disabled',
+      '2fa_recovery_regenerated',
+      'password_reset',
+      '2fa_owner_reset'
+    ]);
+    if (alertActions.has(action) || status === 'failed' || status === 'denied') {
+      const isFailure = status === 'failed' || status === 'denied' || action === '2fa_decrypt_mismatch';
+      commsNotificationService.createNotification({
+        category: 'security',
+        severity: action === '2fa_decrypt_mismatch' ? 'critical' : (isFailure ? 'security' : 'info'),
+        title: action === '2fa_decrypt_mismatch'
+          ? 'TOTP Encryption Key Mismatch'
+          : (isFailure ? 'Admin Authentication Security Alert' : 'Admin Account Security Update'),
+        message: summary,
+        sourceModule: 'auth',
+        actorEmail: actor?.email || actor?.sub || '',
+        metadata: { action, status },
+        dedupeKey: `auth:${action}:${String(actor?.email || actor?.sub || '').toLowerCase()}`,
+        dedupeWindowMs: 30000
+      });
+    }
+  } catch (_) {}
 }
 
 function buildPublicUserPayload(userObj) {
@@ -105,6 +135,11 @@ router.get('/me', (req, res) => {
   const auth = adminAuthService.extractAdminFromRequest(req);
   const policy = securityStore.getTwoFactorPolicy();
 
+  const securityDiagnostics = {
+    ...securityStore.getEncryptionDiagnosticStatus(),
+    jwtEnvConfigured: adminAuthService.isPersistentJwtConfigured()
+  };
+
   if (auth) {
     return res.status(200).json({
       success: true,
@@ -112,6 +147,8 @@ router.get('/me', (req, res) => {
       needsBootstrap: false,
       policy,
       smtpConfigured: emailService.isSmtpConfigured(),
+      encryptionKeyConfigured: securityDiagnostics.persistentConfigured,
+      securityDiagnostics,
       user: buildPublicUserPayload(auth.user)
     });
   }
@@ -416,22 +453,31 @@ router.post('/2fa/verify', (req, res) => {
       try {
         monitoringService.captureError({
           source: 'backend',
-          category: 'auth',
+          category: 'security',
           severity: 'critical',
           module: 'auth-2fa',
           errorType: decErr?.name || 'TwoFactorDecryptError',
-          message: decErr?.message || 'Two-factor secret decryption failure',
+          message: decErr?.message || 'Two-factor secret decryption failure (TOTP_ENCRYPTION_KEY mismatch)',
           stack: decErr?.stack || '',
           route: req.originalUrl || req.path,
           method: req.method,
-          statusCode: 500,
+          statusCode: 503,
           userRole: account?.role || '',
           userEmail: account?.email || ''
         });
       } catch (_) {}
-      return res.status(500).json({
+      auditAuthEvent({
+        actor: account,
+        action: '2fa_decrypt_mismatch',
+        status: 'failed',
+        summary: `Stored TOTP secret for ${account.email} could not be decrypted with the active server key. Stored secret preserved; use a recovery code or configure TOTP_ENCRYPTION_KEY.`
+      });
+      return res.status(503).json({
         success: false,
-        message: 'Two-factor secret could not be decrypted with the current server key. Use a recovery code or reconfigure 2FA.'
+        code: decErr?.code || 'TOTP_KEY_MISMATCH',
+        twoFactorKeyMismatch: true,
+        persistentKeyConfigured: securityStore.isPersistentEncryptionConfigured(),
+        message: 'Your authenticator secret could not be unlocked because the server encryption key changed (for example after a host restart without a persistent TOTP_ENCRYPTION_KEY). Sign in using one of your 8-character backup recovery codes, then re-enroll Google Authenticator in Security settings.'
       });
     }
     if (!activeTotp) {
@@ -681,7 +727,13 @@ router.post('/2fa/disable', adminAuthService.requireAdminAuth, (req, res) => {
   }
 
   let secondFactorOk = false;
-  const activeTotp = securityStore.getActiveTwoFactorSecret(email);
+  let totpDecryptMismatch = false;
+  let activeTotp = null;
+  try {
+    activeTotp = securityStore.getActiveTwoFactorSecret(email);
+  } catch (decErr) {
+    totpDecryptMismatch = true;
+  }
   if (activeTotp) {
     const check = totpService.verifyTotpCode(activeTotp.secret, code, {
       window: 1,
@@ -698,9 +750,12 @@ router.post('/2fa/disable', adminAuthService.requireAdminAuth, (req, res) => {
   }
 
   if (!secondFactorOk) {
-    return res.status(401).json({
+    return res.status(totpDecryptMismatch ? 401 : 401).json({
       success: false,
-      message: 'Provide a valid 6-digit authenticator code or unused backup recovery code to disable 2FA.'
+      code: totpDecryptMismatch ? 'TOTP_KEY_MISMATCH' : undefined,
+      message: totpDecryptMismatch
+        ? 'Your authenticator secret cannot be unlocked with the current server key. Enter an unused backup recovery code to disable and re-enroll 2FA.'
+        : 'Provide a valid 6-digit authenticator code or unused backup recovery code to disable 2FA.'
     });
   }
 
@@ -740,7 +795,16 @@ router.post('/2fa/recovery-codes/regenerate', adminAuthService.requireAdminAuth,
     return res.status(401).json({ success: false, message: 'Current password is incorrect.' });
   }
 
-  const activeTotp = securityStore.getActiveTwoFactorSecret(email);
+  let activeTotp = null;
+  try {
+    activeTotp = securityStore.getActiveTwoFactorSecret(email);
+  } catch (decErr) {
+    return res.status(503).json({
+      success: false,
+      code: decErr?.code || 'TOTP_KEY_MISMATCH',
+      message: 'Your authenticator secret could not be decrypted with the current server encryption key. Re-enroll 2FA before regenerating recovery codes.'
+    });
+  }
   if (!activeTotp) {
     return res.status(400).json({ success: false, message: 'Enable 2FA before generating recovery codes.' });
   }
@@ -774,10 +838,15 @@ router.post('/2fa/recovery-codes/regenerate', adminAuthService.requireAdminAuth,
 // ===== TEAM 2FA POLICY (ADMIN / OWNER ONLY) =====
 router.get('/policy', adminAuthService.requireAdminAuth, (_req, res) => {
   setAuthNoStore(res);
+  const securityDiagnostics = {
+    ...securityStore.getEncryptionDiagnosticStatus(),
+    jwtEnvConfigured: adminAuthService.isPersistentJwtConfigured()
+  };
   return res.status(200).json({
     success: true,
     policy: securityStore.getTwoFactorPolicy(),
-    encryptionKeyConfigured: securityStore.isPersistentEncryptionConfigured()
+    encryptionKeyConfigured: securityDiagnostics.persistentConfigured,
+    securityDiagnostics
   });
 });
 
@@ -906,7 +975,8 @@ router.post('/forgot-password', async (req, res) => {
       name: account.name,
       resetUrl,
       expiresMinutes: issued.expiresMinutes,
-      siteOrigin: baseOrigin
+      siteOrigin: baseOrigin,
+      skipFailureAlert: true
     });
 
     if (!mailRes.ok) {
@@ -927,18 +997,20 @@ router.post('/forgot-password', async (req, res) => {
       try {
         monitoringService.captureError({
           source: 'backend',
-          category: 'auth',
+          category: 'email',
           severity: 'error',
           module: 'email-smtp',
           route: '/api/v1/auth/forgot-password',
           method: 'POST',
           statusCode: 502,
           requestId: req.correlationId || '',
-          errorType: 'SmtpDeliveryError',
+          incidentKey: mailRes.incidentKey || `email:smtp_${mailRes.category || 'delivery'}`,
+          errorType: mailRes.code || 'SmtpDeliveryError',
           message: `Password reset email delivery failed: ${smtpErrMsg}`,
           context: {
             channel: 'smtp',
             action: 'forgot_password',
+            incidentKey: mailRes.incidentKey || `email:smtp_${mailRes.category || 'delivery'}`,
             smtpHost: mailRes.host || '',
             smtpPort: mailRes.port || null,
             triedPorts: Array.isArray(mailRes.triedPorts) ? mailRes.triedPorts : [],
@@ -950,9 +1022,9 @@ router.post('/forgot-password', async (req, res) => {
         });
         monitoringService.recordServiceHint('notifications', {
           name: 'Notification Channels (Email / Telegram / WhatsApp)',
-          status: 'down',
+          status: mailRes.category === 'auth' ? 'down' : 'degraded',
           error: smtpSummary.slice(0, 260)
-        });
+        }, { suppressAlert: true });
       } catch (_) {}
       return res.status(502).json({
         success: false,

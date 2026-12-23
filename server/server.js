@@ -15,6 +15,9 @@ const setupSocket = require('./config/socket');
 const monitoringService = require('./services/monitoringService');
 const githubService = require('./services/githubService');
 const maintenanceSchedulerService = require('./services/maintenanceSchedulerService');
+const authSecurityStore = require('./services/authSecurityStore');
+const teamChatService = require('./services/teamChatService');
+const commsNotificationService = require('./services/commsNotificationService');
 
 async function connectDatabaseIfAvailable() {
   const dbConfigPath = path.join(__dirname, 'config', 'db.js');
@@ -55,7 +58,11 @@ async function startServer() {
     const io = setupSocket(server, { app });
     app.set('io', io);
     monitoringService.setIo(io);
+    commsNotificationService.setIo(io);
     monitoringService.hydrateFromMongoIfAvailable().catch(() => {});
+    authSecurityStore.hydrateFromMongoIfAvailable().catch(() => {});
+    teamChatService.hydrateFromMongoIfAvailable().catch(() => {});
+    commsNotificationService.hydrateFromMongoIfAvailable().catch(() => {});
 
     const PORT = Number(process.env.PORT) || 5000;
     const HOST = process.env.HOST || '0.0.0.0';

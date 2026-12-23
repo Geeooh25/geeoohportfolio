@@ -40,6 +40,7 @@
         var res = await fetch(this.API_BASE + '/auth/me', {
           method: 'GET',
           credentials: 'include',
+          cache: 'no-store',
           headers: { 'X-Requested-With': 'XMLHttpRequest' }
         });
         var data = await this.parseResponseJson(res);
@@ -75,6 +76,9 @@
     request: async function (url, options) {
       options = options || {};
       options.credentials = 'include';
+      if (!options.method || String(options.method).toUpperCase() === 'GET') {
+        options.cache = options.cache || 'no-store';
+      }
       options.headers = Object.assign({ 'X-Requested-With': 'XMLHttpRequest' }, options.headers || {});
       if (options.body && typeof options.body === 'object' && !(options.body instanceof FormData)) {
         options.headers['Content-Type'] = 'application/json';

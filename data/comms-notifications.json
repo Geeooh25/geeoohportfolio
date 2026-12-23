@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "notifications": [
+    {
+      "_id": "notif_1798027719100_ea8d62",
+      "category": "system_error",
+      "severity": "error",
+      "status": "new",
+      "title": "ReferenceError: require is not defined",
+      "message": "require is not defined",
+      "conversationId": null,
+      "shortRef": null,
+      "sourceModule": "window-error",
+      "actorEmail": "",
+      "metadata": {
+        "errorId": "err_1798027579385_9f5ab7e5",
+        "route": "/pages/admin/monitoring",
+        "occurrenceCount": 3
+      },
+      "dedupeKey": "mon:7d81d537c79c31a9d9ba5cb6",
+      "createdAt": "2026-12-23T12:08:39.100Z",
+      "updatedAt": "2026-12-23T12:08:39.100Z",
+      "acknowledgedAt": null,
+      "acknowledgedBy": null,
+      "dismissedAt": null,
+      "dismissedBy": null
+    },
+    {
+      "_id": "notif_1798027590128_d6c013",
+      "category": "system_error",
+      "severity": "error",
+      "status": "new",
+      "title": "ReferenceError: require is not defined",
+      "message": "require is not defined",
+      "conversationId": null,
+      "shortRef": null,
+      "sourceModule": "window-error",
+      "actorEmail": "",
+      "metadata": {
+        "errorId": "err_1798027590101_9ee5bb88",
+        "route": "/pages/admin/dashboard",
+        "occurrenceCount": 1
+      },
+      "dedupeKey": "mon:7788ca6c6317181fd5b7504d",
+      "createdAt": "2026-12-23T12:06:30.128Z",
+      "updatedAt": "2026-12-23T12:06:30.128Z",
+      "acknowledgedAt": null,
+      "acknowledgedBy": null,
+      "dismissedAt": null,
+      "dismissedBy": null
+    },
+    {
+      "_id": "notif_1798027579427_1bf2e3",
+      "category": "system_error",
+      "severity": "error",
+      "status": "new",
+      "title": "ReferenceError: require is not defined",
+      "message": "require is not defined",
+      "conversationId": null,
+      "shortRef": null,
+      "sourceModule": "window-error",
+      "actorEmail": "",
+      "metadata": {
+        "errorId": "err_1798027579385_9f5ab7e5",
+        "route": "/pages/admin/monitoring?tab=notifications",
+        "occurrenceCount": 1
+      },
+      "dedupeKey": "mon:7d81d537c79c31a9d9ba5cb6",
+      "createdAt": "2026-12-23T12:06:19.427Z",
+      "updatedAt": "2026-12-23T12:06:19.427Z",
+      "acknowledgedAt": null,
+      "acknowledgedBy": null,
+      "dismissedAt": null,
+      "dismissedBy": null
+    }
+  ],
+  "updatedAt": "2026-12-23T12:08:39.102Z"
+}

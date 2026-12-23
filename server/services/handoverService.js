@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const Conversation = require('../models/Conversation');
 const Contact = require('../models/Contact');
 const HandoverRequest = require('../models/HandoverRequest');
+const { isMongoReady, loadState, saveState } = require('./chatFallbackStore');
 const { saveMessage, sanitizeConversation } = require('./chatService');
 const { notifyOwnerHandover } = require('./notificationService');
 
@@ -14,28 +15,59 @@ async function initiateHandover({ io, conversation, reason, requestedBy = 'visit
   const cid = conversation.conversationId;
   const shortRef = conversation.metadata?.shortRef || deriveShortRef(cid);
 
-  let handover = await HandoverRequest.findOne({
-    conversationId: cid,
-    status: { $in: ['consent_pending', 'requested', 'waiting', 'active'] }
-  }).sort({ createdAt: -1 });
-
-  if (!handover) {
-    handover = await HandoverRequest.create({
+  let handover = null;
+  if (!isMongoReady()) {
+    const st = loadState();
+    const now = new Date().toISOString();
+    handover = st.handovers
+      .filter((h) => h.conversationId === cid && ['consent_pending', 'requested', 'waiting', 'active'].includes(h.status))
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))[0] || null;
+    if (!handover) {
+      handover = {
+        _id: 'ho_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex'),
+        conversationId: cid,
+        shortRef,
+        requestedBy,
+        reason: String(reason || '').slice(0, 900),
+        visitorName: conversation.visitorName || 'Website Visitor',
+        status: 'consent_pending',
+        createdAt: now,
+        updatedAt: now
+      };
+      st.handovers.push(handover);
+    }
+    conversation.status = 'requested';
+    conversation.handoverState = 'consent_pending';
+    conversation.metadata = { ...(conversation.metadata || {}), shortRef };
+    const cIdx = st.conversations.findIndex((c) => c.conversationId === cid);
+    if (cIdx >= 0) {
+      st.conversations[cIdx] = { ...st.conversations[cIdx], ...conversation, updatedAt: now };
+    }
+    saveState(st);
+  } else {
+    handover = await HandoverRequest.findOne({
       conversationId: cid,
-      conversationRef: conversation._id,
-      contactRef: conversation.contactRef,
-      shortRef,
-      requestedBy,
-      reason: String(reason || '').slice(0, 900),
-      visitorName: conversation.visitorName || 'Website Visitor',
-      status: 'consent_pending'
-    });
-  }
+      status: { $in: ['consent_pending', 'requested', 'waiting', 'active'] }
+    }).sort({ createdAt: -1 });
 
-  conversation.status = 'requested';
-  conversation.handoverState = 'consent_pending';
-  conversation.metadata = { ...(conversation.metadata || {}), shortRef };
-  await conversation.save();
+    if (!handover) {
+      handover = await HandoverRequest.create({
+        conversationId: cid,
+        conversationRef: conversation._id,
+        contactRef: conversation.contactRef,
+        shortRef,
+        requestedBy,
+        reason: String(reason || '').slice(0, 900),
+        visitorName: conversation.visitorName || 'Website Visitor',
+        status: 'consent_pending'
+      });
+    }
+
+    conversation.status = 'requested';
+    conversation.handoverState = 'consent_pending';
+    conversation.metadata = { ...(conversation.metadata || {}), shortRef };
+    await conversation.save();
+  }
 
   if (io) {
     io.to(cid).emit('chat:session', {
@@ -81,59 +113,121 @@ async function submitHandoverConsent({
     note: visitorContact?.note ? String(visitorContact.note).trim().slice(0, 450) : undefined
   };
 
-  if (cleanName !== conversation.visitorName || cleanContact.email || cleanContact.phone) {
-    conversation.visitorName = cleanName;
-    if (cleanContact.email) conversation.visitorEmail = cleanContact.email;
-    if (cleanContact.phone) conversation.visitorPhone = cleanContact.phone;
-    if (conversation.contactRef) {
-      const contactUpdate = { name: cleanName };
-      if (cleanContact.email) contactUpdate.email = cleanContact.email;
-      if (cleanContact.phone) contactUpdate.phone = cleanContact.phone;
-      await Contact.updateOne({ _id: conversation.contactRef }, { $set: contactUpdate });
+  let handover = null;
+  if (!isMongoReady()) {
+    const st = loadState();
+    const now = new Date().toISOString();
+    if (cleanName !== conversation.visitorName || cleanContact.email || cleanContact.phone) {
+      conversation.visitorName = cleanName;
+      if (cleanContact.email) conversation.visitorEmail = cleanContact.email;
+      if (cleanContact.phone) conversation.visitorPhone = cleanContact.phone;
+      const ctIdx = st.contacts.findIndex((ct) => ct.guestId === conversation.guestId);
+      if (ctIdx >= 0) {
+        st.contacts[ctIdx].name = cleanName;
+        if (cleanContact.email) st.contacts[ctIdx].email = cleanContact.email;
+        if (cleanContact.phone) st.contacts[ctIdx].phone = cleanContact.phone;
+      }
     }
-  }
 
-  let handover = await HandoverRequest.findOne({
-    conversationId: cid,
-    status: { $in: ['consent_pending', 'requested', 'waiting', 'active'] }
-  }).sort({ createdAt: -1 });
+    handover = st.handovers
+      .filter((h) => h.conversationId === cid && ['consent_pending', 'requested', 'waiting', 'active'].includes(h.status))
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))[0] || null;
+    if (!handover) {
+      handover = {
+        _id: 'ho_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex'),
+        conversationId: cid,
+        shortRef,
+        createdAt: now
+      };
+      st.handovers.push(handover);
+    }
 
-  if (!handover) {
-    handover = new HandoverRequest({
+    handover.visitorName = cleanName;
+    handover.visitorContact = cleanContact;
+    handover.consentMode = consentMode;
+    handover.consentedAt = now;
+    handover.consentRevokedAt = undefined;
+    if (reason) handover.reason = String(reason).slice(0, 900);
+    if (consentMode === 'declined') {
+      handover.consentedMessageIds = [];
+      handover.sharedHistorySnapshot = [];
+      handover.summary = '';
+      handover.latestMessage = '';
+    }
+    handover.status = 'waiting';
+    handover.updatedAt = now;
+
+    conversation.status = 'waiting';
+    conversation.handoverState = 'waiting';
+    conversation.consentMode = consentMode;
+    conversation.consentRevokedAt = undefined;
+    if (consentMode === 'declined') {
+      conversation.consentedMessageIds = [];
+      conversation.approvedSummary = '';
+      conversation.sharedHistorySnapshot = [];
+      conversation.aiSummary = '';
+    }
+    conversation.metadata = { ...(conversation.metadata || {}), shortRef, hasHumanHandover: true };
+    const cIdx = st.conversations.findIndex((c) => c.conversationId === cid);
+    if (cIdx >= 0) {
+      st.conversations[cIdx] = { ...st.conversations[cIdx], ...conversation, updatedAt: now };
+    }
+    saveState(st);
+  } else {
+    if (cleanName !== conversation.visitorName || cleanContact.email || cleanContact.phone) {
+      conversation.visitorName = cleanName;
+      if (cleanContact.email) conversation.visitorEmail = cleanContact.email;
+      if (cleanContact.phone) conversation.visitorPhone = cleanContact.phone;
+      if (conversation.contactRef) {
+        const contactUpdate = { name: cleanName };
+        if (cleanContact.email) contactUpdate.email = cleanContact.email;
+        if (cleanContact.phone) contactUpdate.phone = cleanContact.phone;
+        await Contact.updateOne({ _id: conversation.contactRef }, { $set: contactUpdate });
+      }
+    }
+
+    handover = await HandoverRequest.findOne({
       conversationId: cid,
-      conversationRef: conversation._id,
-      contactRef: conversation.contactRef,
-      shortRef
-    });
-  }
+      status: { $in: ['consent_pending', 'requested', 'waiting', 'active'] }
+    }).sort({ createdAt: -1 });
 
-  handover.visitorName = cleanName;
-  handover.visitorContact = cleanContact;
-  handover.consentMode = consentMode;
-  handover.consentedAt = new Date();
-  handover.consentRevokedAt = undefined;
-  if (reason) handover.reason = String(reason).slice(0, 900);
-  if (consentMode === 'declined') {
-    handover.consentedMessageIds = [];
-    handover.sharedHistorySnapshot = [];
-    handover.summary = '';
-    handover.latestMessage = '';
-  }
-  handover.status = 'waiting';
-  await handover.save();
+    if (!handover) {
+      handover = new HandoverRequest({
+        conversationId: cid,
+        conversationRef: conversation._id,
+        contactRef: conversation.contactRef,
+        shortRef
+      });
+    }
 
-  conversation.status = 'waiting';
-  conversation.handoverState = 'waiting';
-  conversation.consentMode = consentMode;
-  conversation.consentRevokedAt = undefined;
-  if (consentMode === 'declined') {
-    conversation.consentedMessageIds = [];
-    conversation.approvedSummary = '';
-    conversation.sharedHistorySnapshot = [];
-    conversation.aiSummary = '';
+    handover.visitorName = cleanName;
+    handover.visitorContact = cleanContact;
+    handover.consentMode = consentMode;
+    handover.consentedAt = new Date();
+    handover.consentRevokedAt = undefined;
+    if (reason) handover.reason = String(reason).slice(0, 900);
+    if (consentMode === 'declined') {
+      handover.consentedMessageIds = [];
+      handover.sharedHistorySnapshot = [];
+      handover.summary = '';
+      handover.latestMessage = '';
+    }
+    handover.status = 'waiting';
+    await handover.save();
+
+    conversation.status = 'waiting';
+    conversation.handoverState = 'waiting';
+    conversation.consentMode = consentMode;
+    conversation.consentRevokedAt = undefined;
+    if (consentMode === 'declined') {
+      conversation.consentedMessageIds = [];
+      conversation.approvedSummary = '';
+      conversation.sharedHistorySnapshot = [];
+      conversation.aiSummary = '';
+    }
+    conversation.metadata = { ...(conversation.metadata || {}), shortRef };
+    await conversation.save();
   }
-  conversation.metadata = { ...(conversation.metadata || {}), shortRef };
-  await conversation.save();
 
   const { message: noticeMsg } = await saveMessage({
     conversationId: cid,
@@ -188,21 +282,42 @@ async function withdrawHandoverConsent({ io, conversation }) {
   conversation.approvedSummary = '';
   conversation.sharedHistorySnapshot = [];
   conversation.aiSummary = '';
-  await conversation.save();
 
-  await HandoverRequest.updateMany(
-    { conversationId: cid, status: { $in: ['consent_pending', 'requested', 'waiting', 'active'] } },
-    {
-      $set: {
-        consentMode: 'declined',
-        consentRevokedAt: now,
-        consentedMessageIds: [],
-        sharedHistorySnapshot: [],
-        summary: '',
-        latestMessage: ''
-      }
+  if (!isMongoReady()) {
+    const st = loadState();
+    const iso = now.toISOString();
+    const cIdx = st.conversations.findIndex((c) => c.conversationId === cid);
+    if (cIdx >= 0) {
+      st.conversations[cIdx] = { ...st.conversations[cIdx], ...conversation, consentRevokedAt: iso, updatedAt: iso };
     }
-  );
+    st.handovers.forEach((h) => {
+      if (h.conversationId === cid && ['consent_pending', 'requested', 'waiting', 'active'].includes(h.status)) {
+        h.consentMode = 'declined';
+        h.consentRevokedAt = iso;
+        h.consentedMessageIds = [];
+        h.sharedHistorySnapshot = [];
+        h.summary = '';
+        h.latestMessage = '';
+      }
+    });
+    saveState(st);
+  } else {
+    await conversation.save();
+
+    await HandoverRequest.updateMany(
+      { conversationId: cid, status: { $in: ['consent_pending', 'requested', 'waiting', 'active'] } },
+      {
+        $set: {
+          consentMode: 'declined',
+          consentRevokedAt: now,
+          consentedMessageIds: [],
+          sharedHistorySnapshot: [],
+          summary: '',
+          latestMessage: ''
+        }
+      }
+    );
+  }
 
   const { message: sysMsg } = await saveMessage({
     conversationId: cid,
@@ -227,19 +342,105 @@ async function withdrawHandoverConsent({ io, conversation }) {
   return { conversation: sanitizeConversation(conversation), systemMessage: sysMsg };
 }
 
-async function markConversationHumanActive({ io, conversationId, channel = 'dashboard' }) {
-  const conv = await Conversation.findOne({ conversationId });
-  if (!conv) return null;
+async function markConversationHumanActive({ io, conversationId, channel = 'dashboard', actor = null }) {
+  let conv = null;
+  let wasAlreadyHuman = false;
+  if (!isMongoReady()) {
+    const st = loadState();
+    const iso = new Date().toISOString();
+    const idx = st.conversations.findIndex((c) => c.conversationId === conversationId);
+    if (idx === -1) {
+      conv = {
+        conversationId,
+        guestId: 'guest_' + conversationId,
+        channel: ['whatsapp', 'telegram', 'email'].includes(channel) ? channel : 'website',
+        status: 'human_active',
+        workflowStatus: 'waiting_visitor',
+        handoverState: 'active',
+        consentMode: 'none',
+        hasHumanHandover: true,
+        visitorName: 'Visitor #' + String(conversationId || '0000').slice(-4),
+        unreadCount: 0,
+        lastMessageText: '',
+        lastMessageSender: 'admin',
+        lastMessageAt: iso,
+        metadata: { hasHumanHandover: true },
+        createdAt: iso,
+        updatedAt: iso
+      };
+      st.conversations.push(conv);
+    } else {
+      conv = st.conversations[idx];
+      wasAlreadyHuman = conv.status === 'human_active';
+      conv.status = 'human_active';
+      conv.workflowStatus = 'waiting_visitor';
+      conv.handoverState = 'active';
+      conv.hasHumanHandover = true;
+      conv.unreadCount = 0;
+      conv.metadata = { ...(conv.metadata || {}), hasHumanHandover: true };
+      conv.updatedAt = iso;
+    }
+    if (!conv.assignedTo && actor && (actor.email || actor.sub)) {
+      conv.assignedTo = {
+        id: String(actor.id || actor.uid || actor.email || actor.sub),
+        name: actor.name || actor.email || actor.sub,
+        email: String(actor.email || actor.sub).toLowerCase()
+      };
+    }
+    st.handovers.forEach((h) => {
+      if (h.conversationId === conversationId && ['consent_pending', 'requested', 'waiting'].includes(h.status)) {
+        h.status = 'active';
+        h.claimedByChannel = channel;
+        h.claimedAt = iso;
+      }
+    });
+    saveState(st);
+  } else {
+    conv = await Conversation.findOne({ conversationId });
+    if (!conv) {
+      conv = await Conversation.create({
+        conversationId,
+        channel: ['whatsapp', 'telegram', 'email', 'dashboard', 'contact', 'contact_form'].includes(channel) ? channel : 'website',
+        status: 'human_active',
+        workflowStatus: 'waiting_visitor',
+        handoverState: 'active',
+        hasHumanHandover: true,
+        visitorName: 'Visitor #' + String(conversationId || '0000').slice(-4),
+        unreadCount: 0,
+        metadata: { hasHumanHandover: true },
+        ...(actor && (actor.email || actor.sub)
+          ? {
+              assignedTo: {
+                id: String(actor.id || actor.uid || actor.email || actor.sub),
+                name: actor.name || actor.email || actor.sub,
+                email: String(actor.email || actor.sub).toLowerCase()
+              }
+            }
+          : {})
+      });
+    } else {
+      wasAlreadyHuman = conv.status === 'human_active';
+      conv.status = 'human_active';
+      conv.workflowStatus = 'waiting_visitor';
+      conv.handoverState = 'active';
+      conv.hasHumanHandover = true;
+      conv.unreadCount = 0;
+      conv.metadata = { ...(conv.metadata || {}), hasHumanHandover: true };
+      if (!conv.assignedTo?.email && actor && (actor.email || actor.sub)) {
+        conv.assignedTo = {
+          id: String(actor.id || actor.uid || actor.email || actor.sub),
+          name: actor.name || actor.email || actor.sub,
+          email: String(actor.email || actor.sub).toLowerCase()
+        };
+      }
+      await conv.save();
+    }
 
-  const wasAlreadyHuman = conv.status === 'human_active';
-  conv.status = 'human_active';
-  conv.handoverState = 'active';
-  await conv.save();
-
-  await HandoverRequest.updateMany(
-    { conversationId, status: { $in: ['consent_pending', 'requested', 'waiting'] } },
-    { $set: { status: 'active', claimedByChannel: channel, claimedAt: new Date() } }
-  );
+    await HandoverRequest.updateMany(
+      { conversationId, status: { $in: ['consent_pending', 'requested', 'waiting'] } },
+      { $set: { status: 'active', claimedByChannel: channel, claimedAt: new Date() } }
+    );
+  }
 
   if (!wasAlreadyHuman) {
     const { message: sysMsg } = await saveMessage({
@@ -272,33 +473,69 @@ async function markConversationHumanActive({ io, conversationId, channel = 'dash
 }
 
 async function updateConversationHandoverState({ io, conversationId, action }) {
-  const conv = await Conversation.findOne({ conversationId });
-  if (!conv) return null;
-
-  let noticeText = '';
-  if (action === 'resolve') {
-    conv.status = 'resolved';
-    conv.handoverState = 'resolved';
-    noticeText = 'This conversation has been marked as resolved.';
-    await HandoverRequest.updateMany(
-      { conversationId, status: { $in: ['consent_pending', 'requested', 'waiting', 'active'] } },
-      { $set: { status: 'resolved', resolvedAt: new Date() } }
-    );
-  } else if (action === 'return_to_ai' || action === 'reopen') {
-    conv.status = action === 'return_to_ai' ? 'returned_to_ai' : 'waiting';
-    conv.handoverState = action === 'return_to_ai' ? 'none' : 'waiting';
-    if (action === 'return_to_ai') {
-      noticeText = 'GEEOOH Assistant (AI) is back to help with any other questions.';
-      await HandoverRequest.updateMany(
-        { conversationId, status: { $in: ['requested', 'waiting', 'active'] } },
-        { $set: { status: 'returned_to_ai' } }
-      );
-    }
-  } else if (action === 'takeover') {
+  if (action === 'takeover') {
     return markConversationHumanActive({ io, conversationId, channel: 'dashboard' });
   }
 
-  await conv.save();
+  let conv = null;
+  let noticeText = '';
+
+  if (!isMongoReady()) {
+    const st = loadState();
+    const idx = st.conversations.findIndex((c) => c.conversationId === conversationId);
+    if (idx === -1) return null;
+    conv = st.conversations[idx];
+    const iso = new Date().toISOString();
+    if (action === 'resolve') {
+      conv.status = 'resolved';
+      conv.handoverState = 'resolved';
+      noticeText = 'This conversation has been marked as resolved.';
+      st.handovers.forEach((h) => {
+        if (h.conversationId === conversationId && ['consent_pending', 'requested', 'waiting', 'active'].includes(h.status)) {
+          h.status = 'resolved';
+          h.resolvedAt = iso;
+        }
+      });
+    } else if (action === 'return_to_ai' || action === 'reopen') {
+      conv.status = action === 'return_to_ai' ? 'returned_to_ai' : 'waiting';
+      conv.handoverState = action === 'return_to_ai' ? 'none' : 'waiting';
+      if (action === 'return_to_ai') {
+        noticeText = 'GEEOOH Assistant (AI) is back to help with any other questions.';
+        st.handovers.forEach((h) => {
+          if (h.conversationId === conversationId && ['requested', 'waiting', 'active'].includes(h.status)) {
+            h.status = 'returned_to_ai';
+          }
+        });
+      }
+    }
+    conv.updatedAt = iso;
+    saveState(st);
+  } else {
+    conv = await Conversation.findOne({ conversationId });
+    if (!conv) return null;
+
+    if (action === 'resolve') {
+      conv.status = 'resolved';
+      conv.handoverState = 'resolved';
+      noticeText = 'This conversation has been marked as resolved.';
+      await HandoverRequest.updateMany(
+        { conversationId, status: { $in: ['consent_pending', 'requested', 'waiting', 'active'] } },
+        { $set: { status: 'resolved', resolvedAt: new Date() } }
+      );
+    } else if (action === 'return_to_ai' || action === 'reopen') {
+      conv.status = action === 'return_to_ai' ? 'returned_to_ai' : 'waiting';
+      conv.handoverState = action === 'return_to_ai' ? 'none' : 'waiting';
+      if (action === 'return_to_ai') {
+        noticeText = 'GEEOOH Assistant (AI) is back to help with any other questions.';
+        await HandoverRequest.updateMany(
+          { conversationId, status: { $in: ['requested', 'waiting', 'active'] } },
+          { $set: { status: 'returned_to_ai' } }
+        );
+      }
+    }
+
+    await conv.save();
+  }
 
   let systemMessage = null;
   if (noticeText) {

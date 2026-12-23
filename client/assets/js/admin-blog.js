@@ -2429,6 +2429,25 @@
         window.Admin.setButtonBusy(this, false);
       }
     });
+    if (window.AdminShell && typeof window.AdminShell.subscribeRealtime === 'function') {
+      let _blogRtTimer = null;
+      window.AdminShell.subscribeRealtime((evName, payload) => {
+        if (evName !== 'cms:updated') return;
+        const dom = String(payload?.domain || '').toLowerCase();
+        if (dom && dom !== 'blogs' && dom !== 'projects') return;
+        clearTimeout(_blogRtTimer);
+        _blogRtTimer = setTimeout(() => {
+          const studioOpen = document.getElementById('blogModal')?.classList.contains('open');
+          if (!studioOpen) {
+            loadBlogs().catch(() => {});
+            if (dom === 'projects' || !dom) loadProjectsForConnections().catch(() => {});
+          }
+          if (activeCommentsBlogId && document.getElementById('commentsModal')?.classList.contains('open')) {
+            openCommentsModal(activeCommentsBlogId).catch(() => {});
+          }
+        }, 250);
+      });
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

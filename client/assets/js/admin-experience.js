@@ -332,6 +332,17 @@
         window.Admin.setButtonBusy(this, false);
       }
     });
+    if (window.AdminShell && typeof window.AdminShell.subscribeRealtime === 'function') {
+      let _expRtTimer = null;
+      window.AdminShell.subscribeRealtime((evName, payload) => {
+        if (evName !== 'cms:updated') return;
+        const dom = String(payload?.domain || '').toLowerCase();
+        if (dom && dom !== 'experiences') return;
+        if (document.getElementById('expModal')?.classList.contains('open')) return;
+        clearTimeout(_expRtTimer);
+        _expRtTimer = setTimeout(() => { loadExperiences().catch(() => {}); }, 250);
+      });
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

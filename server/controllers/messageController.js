@@ -41,9 +41,12 @@ function resolveConversationDisplayName(cid, convDoc, msgs, contactDoc) {
 
 function isConversationVisibleToAdmin(convDoc, msgs = []) {
   if (!convDoc) {
-    return msgs.some((m) => m.source === 'contact' || m.senderType === 'admin' || m.source === 'whatsapp' || m.source === 'telegram');
+    return msgs.some((m) => m.source === 'contact' || m.source === 'contact_form' || m.source === 'dashboard' || m.senderType === 'admin' || m.type === 'admin' || m.source === 'whatsapp' || m.source === 'telegram');
   }
-  if (convDoc.metadata?.isContactForm || convDoc.metadata?.hasHumanHandover) return true;
+  if (convDoc.metadata?.isContactForm || convDoc.metadata?.hasHumanHandover || convDoc.hasHumanHandover) return true;
+  if (msgs.some((m) => m.senderType === 'admin' || (m.type === 'admin' && m.source === 'dashboard') || m.source === 'dashboard' || m.source === 'contact' || m.source === 'contact_form')) {
+    return true;
+  }
   if (['requested', 'waiting', 'human_active', 'resolved', 'closed'].includes(convDoc.status)) {
     if (convDoc.status === 'requested' && convDoc.handoverState === 'consent_pending') {
       return false;
@@ -57,15 +60,26 @@ function isConversationVisibleToAdmin(convDoc, msgs = []) {
 function filterVisibleMessagesForAdmin(messages = [], convDoc, hoDoc) {
   if (!convDoc) return messages;
   const consentMode = convDoc.consentMode || hoDoc?.consentMode || 'none';
-  if (convDoc.metadata?.isContactForm) return messages;
+  if (convDoc.metadata?.isContactForm || convDoc.isContactForm || convDoc.channel === 'email' || convDoc.channel === 'contact') return messages;
 
   const cutoff = hoDoc?.consentedAt || convDoc.consentRevokedAt || hoDoc?.createdAt || null;
   const cutoffTs = cutoff ? new Date(cutoff).getTime() : 0;
 
-  if (consentMode === 'declined') {
+  if (convDoc.consentRevokedAt || consentMode === 'declined') {
     return messages.filter((m) => {
       if (m.senderType === 'ai' || m.source === 'ai') return false;
-      if (m.senderType === 'admin' || m.senderType === 'system' || m.source === 'contact') return true;
+      if (
+        m.senderType === 'admin' ||
+        m.type === 'admin' ||
+        m.source === 'dashboard' ||
+        m.senderType === 'system' ||
+        m.source === 'contact' ||
+        m.source === 'contact_form' ||
+        m.source === 'whatsapp' ||
+        m.source === 'telegram'
+      ) {
+        return true;
+      }
       const t = new Date(m.createdAt || 0).getTime();
       return cutoffTs > 0 && t >= cutoffTs;
     });
@@ -76,7 +90,18 @@ function filterVisibleMessagesForAdmin(messages = [], convDoc, hoDoc) {
       (convDoc.consentedMessageIds || hoDoc?.consentedMessageIds || []).map((id) => String(id))
     );
     return messages.filter((m) => {
-      if (m.senderType === 'admin' || m.senderType === 'system' || m.source === 'contact') return true;
+      if (
+        m.senderType === 'admin' ||
+        m.type === 'admin' ||
+        m.source === 'dashboard' ||
+        m.senderType === 'system' ||
+        m.source === 'contact' ||
+        m.source === 'contact_form' ||
+        m.source === 'whatsapp' ||
+        m.source === 'telegram'
+      ) {
+        return true;
+      }
       if (allowedIds.has(String(m._id)) || (m.clientMessageId && allowedIds.has(String(m.clientMessageId)))) return true;
       const t = new Date(m.createdAt || 0).getTime();
       return cutoffTs > 0 && t >= cutoffTs && m.senderType !== 'ai';
@@ -93,6 +118,11 @@ function fallbackSanitizeConv(conv) {
     guestId: conv.guestId,
     channel: conv.channel,
     status: conv.status,
+    workflowStatus: conv.workflowStatus || null,
+    hasHumanHandover: Boolean(conv.hasHumanHandover || conv.metadata?.hasHumanHandover),
+    isContactForm: Boolean(conv.isContactForm || conv.metadata?.isContactForm || conv.channel === 'email'),
+    isPrivacyDeclined: Boolean(conv.consentRevokedAt || conv.consentMode === 'declined'),
+    assignedTo: conv.assignedTo || null,
     handoverState: conv.handoverState,
     consentMode: conv.consentMode,
     visitorName: conv.visitorName,
@@ -163,8 +193,10 @@ exports.getMessages = async (_req, res) => {
               visitorPhone: contactDoc?.phone || contactDoc?.whatsappPhone || hoDoc?.visitorContact?.phone || '',
               channel: convDoc?.channel || newestMsg?.source || 'website',
               status: convDoc?.status || 'waiting',
+              workflowStatus: convDoc?.workflowStatus || (convDoc?.status === 'resolved' ? 'resolved' : convDoc?.status === 'waiting' ? 'waiting_team' : convDoc?.status === 'human_active' ? 'waiting_visitor' : 'active'),
               handoverState: convDoc?.handoverState || 'waiting',
               consentMode: convDoc?.consentMode || hoDoc?.consentMode || 'none',
+              assignedTo: convDoc?.assignedTo || null,
               shortRef: convDoc?.metadata?.shortRef || hoDoc?.shortRef || cid.slice(-5).toUpperCase(),
               handoverSummary: convDoc?.consentMode === 'declined' ? '' : convDoc?.approvedSummary || hoDoc?.summary || '',
               ownerChannelStatus: convDoc?.ownerChannelStatus || {},
@@ -375,10 +407,15 @@ exports.sendMessage = async (req, res) => {
       if (Message && Conversation && chatService && handoverService) {
         try {
           if (isAdminReply) {
-            await handoverService.markConversationHumanActive({ io, conversationId: cid, channel: 'dashboard' });
+            await handoverService.markConversationHumanActive({
+              io,
+              conversationId: cid,
+              channel: 'dashboard',
+              actor: req.user || null
+            });
           }
 
-          const { message, duplicate } = await chatService.saveMessage({
+          const { message, duplicate, conversation: savedConv } = await chatService.saveMessage({
             conversationId: cid,
             senderType: isAdminReply ? 'admin' : 'visitor',
             type: isAdminReply ? 'admin' : 'visitor',
@@ -393,19 +430,22 @@ exports.sendMessage = async (req, res) => {
             content: req.body.content || '',
             fileUrl: req.body.fileUrl || undefined,
             fileName: req.body.fileName || undefined,
+            mimeType: req.body.mimeType || undefined,
             source: isAdminReply ? 'dashboard' : req.body.source || 'website',
             clientMessageId: req.body.clientMessageId,
             delivered: true
           });
 
-          const conv = await Conversation.findOne({ conversationId: cid }).populate('contactRef').lean();
           if (isAdminReply) {
             await Conversation.updateOne({ conversationId: cid }, { $set: { unreadCount: 0 } });
             await Message.updateMany(
               { conversationId: cid, senderType: 'visitor', read: false },
               { read: true, readAt: new Date() }
             );
+          }
 
+          const conv = await Conversation.findOne({ conversationId: cid }).populate('contactRef').lean();
+          if (isAdminReply) {
             try {
               if (conv?.contactRef?.verifiedChannels?.whatsapp && conv?.contactRef?.whatsappPhone && message.content) {
                 const { sendWhatsAppText } = require('../utils/whatsapp');
@@ -417,7 +457,8 @@ exports.sendMessage = async (req, res) => {
           const isHumanVisible =
             isAdminReply ||
             message.source === 'contact' ||
-            (conv && ['requested', 'waiting', 'human_active'].includes(conv.status));
+            message.source === 'contact_form' ||
+            (conv && ['requested', 'waiting', 'human_active', 'resolved', 'closed'].includes(conv.status));
           if (io && !duplicate) {
             io.to(cid).emit('new-message', message);
             if (isAdminReply) {
@@ -432,14 +473,15 @@ exports.sendMessage = async (req, res) => {
             }
           }
 
-          return res.status(duplicate ? 200 : 201).json({ success: true, duplicate, message });
+          const sanitizedConv = chatService.sanitizeConversation(conv) || savedConv || fallbackSanitizeConv(conv);
+          return res.status(duplicate ? 200 : 201).json({ success: true, duplicate, message, conversation: sanitizedConv });
         } catch (mongoErr) {
           console.warn('[messageController] Mongo sendMessage failed, falling back:', mongoErr.message);
         }
       }
     }
 
-    const { message, duplicate } = fallbackStore.sendMessage(req.body || {}, req.user || null);
+    const { message, duplicate, conv } = fallbackStore.sendMessage(req.body || {}, req.user || null);
     if (io && !duplicate) {
       io.to(message.conversationId).emit('new-message', message);
       if (isAdminReply) io.to(message.conversationId).emit('admin-reply', message);
@@ -449,7 +491,13 @@ exports.sendMessage = async (req, res) => {
         timestamp: new Date()
       });
     }
-    return res.status(duplicate ? 200 : 201).json({ success: true, fallback: true, duplicate, message });
+    return res.status(duplicate ? 200 : 201).json({
+      success: true,
+      fallback: true,
+      duplicate,
+      message,
+      conversation: fallbackStore.sanitizeConversationSummary ? fallbackStore.sanitizeConversationSummary(conv) : fallbackSanitizeConv(conv)
+    });
   } catch (error) {
     console.error('Send message error:', error.message);
     return res.status(500).json({ success: false, message: error.message });
@@ -587,20 +635,38 @@ exports.markConversationUnread = async (req, res) => {
   }
 };
 
-// @desc    Update conversation handover / resolution status (resolve | reopen | return_to_ai | takeover)
+// @desc    Update conversation handover / resolution status (resolve | reopen | return_to_ai | takeover | waiting_team | waiting_visitor | active)
 exports.updateConversationStatus = async (req, res) => {
   try {
     const cid = req.params.conversationId;
     const action = req.body.action;
-    if (!['resolve', 'reopen', 'return_to_ai', 'takeover'].includes(action)) {
+    if (!['resolve', 'reopen', 'return_to_ai', 'takeover', 'waiting_team', 'waiting_visitor', 'active'].includes(action)) {
       return res.status(400).json({ success: false, message: 'Invalid status action' });
     }
 
     const io = req.app.get('io');
     if (isMongoReady()) {
-      const { handoverService, chatService } = getMongoModels();
+      const { handoverService, chatService, Conversation } = getMongoModels();
       const sanitize = chatService?.sanitizeConversation || fallbackSanitizeConv;
-      if (handoverService) {
+      if (['waiting_team', 'waiting_visitor', 'active'].includes(action) && Conversation) {
+        try {
+          const nextStatus = action === 'waiting_team' ? 'waiting' : 'human_active';
+          const conv = await Conversation.findOneAndUpdate(
+            { conversationId: cid },
+            { $set: { status: nextStatus, workflowStatus: action, handoverState: nextStatus === 'waiting' ? 'waiting' : 'active' } },
+            { new: true }
+          );
+          if (!conv) return res.status(404).json({ success: false, message: 'Conversation not found' });
+          const clean = sanitize(conv);
+          if (io) {
+            io.to('admin-room').emit('conversation-updated', clean);
+            io.to('admin-room').emit('admin:stats-updated', { source: 'conversation_status', updatedAt: new Date().toISOString() });
+          }
+          return res.status(200).json({ success: true, conversation: clean, systemMessage: null });
+        } catch (mongoErr) {
+          console.warn('[messageController] Mongo workflowStatus update failed, falling back:', mongoErr.message);
+        }
+      } else if (handoverService) {
         try {
           const result = await handoverService.updateConversationHandoverState({ io, conversationId: cid, action });
           if (!result) {
@@ -618,9 +684,89 @@ exports.updateConversationStatus = async (req, res) => {
       }
     }
 
-    const result = fallbackStore.updateConversationStatus(cid, action);
+    const result = fallbackStore.updateConversationStatus(cid, action, req.user || null);
     if (!result) return res.status(404).json({ success: false, message: 'Conversation not found' });
+    if (io) {
+      if (result.systemMessage) io.to(cid).emit('new-message', result.systemMessage);
+      io.to(cid).emit('chat:session', { conversationId: cid, conversation: result.conversation });
+      io.to('admin-room').emit('conversation-updated', result.conversation);
+      io.to('admin-room').emit('admin:stats-updated', { source: 'conversation_status', updatedAt: new Date().toISOString() });
+    }
     return res.status(200).json({ success: true, fallback: true, ...result });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+// @desc    Assign or unassign a visitor conversation to an authorised team member
+exports.assignConversation = async (req, res) => {
+  try {
+    const cid = req.params.conversationId;
+    const teamChatService = safeRequire('../services/teamChatService');
+    const commsNotificationService = safeRequire('../services/commsNotificationService');
+    const assigneeEmail = String(req.body?.assigneeEmail || '').trim().toLowerCase();
+    let assignee = null;
+
+    if (assigneeEmail) {
+      const member = teamChatService?.findMemberByEmail ? teamChatService.findMemberByEmail(assigneeEmail) : null;
+      if (!member) {
+        return res.status(404).json({ success: false, message: 'Selected responder was not found or is inactive.' });
+      }
+      assignee = { id: member.id, name: member.name, email: member.email };
+    }
+
+    const io = req.app.get('io');
+    let updated = null;
+
+    if (isMongoReady()) {
+      const { Conversation, chatService } = getMongoModels();
+      const sanitize = chatService?.sanitizeConversation || fallbackSanitizeConv;
+      if (Conversation) {
+        try {
+          const doc = await Conversation.findOneAndUpdate(
+            { conversationId: cid },
+            { $set: { assignedTo: assignee } },
+            { new: true }
+          );
+          if (!doc) {
+            return res.status(404).json({ success: false, message: 'Conversation not found.' });
+          }
+          updated = sanitize(doc);
+        } catch (mongoErr) {
+          console.warn('[messageController] Mongo assignConversation failed, falling back:', mongoErr.message);
+        }
+      }
+    }
+
+    if (!updated) {
+      updated = fallbackStore.assignConversation(cid, assignee);
+      if (!updated) {
+        return res.status(404).json({ success: false, message: 'Conversation not found.' });
+      }
+    }
+
+    if (io) {
+      io.to('admin-room').emit('conversation-updated', updated);
+      io.to('admin-room').emit('admin:stats-updated', { source: 'conversation_assign', updatedAt: new Date().toISOString() });
+    }
+    try {
+      if (commsNotificationService) {
+        commsNotificationService.createNotification({
+          category: 'admin_event',
+          severity: 'info',
+          title: assignee ? `Conversation assigned to ${assignee.name}` : 'Conversation unassigned',
+          message: assignee
+            ? `${req.user?.name || req.user?.email || 'Admin'} assigned visitor conversation ${updated.shortRef || cid} to ${assignee.name}.`
+            : `${req.user?.name || req.user?.email || 'Admin'} cleared the assignee on ${updated.shortRef || cid}.`,
+          conversationId: cid,
+          shortRef: updated.shortRef || null,
+          sourceModule: 'visitor_inbox',
+          actorEmail: req.user?.email || ''
+        });
+      }
+    } catch (_) {}
+
+    return res.status(200).json({ success: true, conversation: updated });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
   }

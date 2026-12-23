@@ -1,4 +1,5 @@
 const DEFAULT_SITE_ORIGIN = 'https://geeoohdev.netlify.app';
+const DEFAULT_OG_IMAGE_PATH = '/assets/images/og-preview.jpg?v=202612';
 
 const ACCENT_PALETTES = {
   orange: { primary: '#FF6B00', secondary: '#FF8C42', glow: 'rgba(255,107,0,0.28)' },
@@ -38,7 +39,7 @@ function normalizeOrigin(origin) {
 function toAbsoluteUrl(urlOrPath, origin = DEFAULT_SITE_ORIGIN) {
   const base = normalizeOrigin(origin);
   const val = String(urlOrPath || '').trim();
-  if (!val) return `${base}/assets/images/og-preview.jpg`;
+  if (!val) return `${base}${DEFAULT_OG_IMAGE_PATH}`;
   if (/^https?:\/\//i.test(val)) return val;
   const normalized = val.replace(/^\.\//, '/');
   return `${base}${normalized.startsWith('/') ? normalized : `/${normalized}`}`;
@@ -154,19 +155,33 @@ function renderShareCardSvg({
 </svg>`;
 }
 
+function inferImageMime(imgUrl) {
+  const clean = String(imgUrl || '').split('?')[0].toLowerCase();
+  if (clean.endsWith('.png')) return 'image/png';
+  if (clean.endsWith('.webp')) return 'image/webp';
+  return 'image/jpeg';
+}
+
 function injectHtmlMeta(html, meta = {}) {
   let out = String(html || '');
   const origin = normalizeOrigin(meta.origin || DEFAULT_SITE_ORIGIN);
   const title = escapeHtmlAttr(meta.title || 'Ganiyu Usman · GEEOOH');
   const desc = escapeHtmlAttr(meta.description || 'Full-stack developer crafting fast, scalable web apps.');
   const url = escapeHtmlAttr(meta.url || origin);
-  const rawImage = toAbsoluteUrl(meta.image || '/assets/images/og-preview.jpg', origin);
-  const fallbackRaster = toAbsoluteUrl('/assets/images/og-preview.jpg', origin);
-  const isSvgPrimary = /\.svg(?:$|\?)/i.test(rawImage);
-  // Crawlers like WhatsApp/Facebook require raster images (JPG/PNG) cleanly; use raster first when primary is SVG, and also advertise SVG card.
-  const primarySocialImg = escapeHtmlAttr(isSvgPrimary ? fallbackRaster : rawImage);
-  const secondarySvgImg = isSvgPrimary ? escapeHtmlAttr(rawImage) : '';
-  const imageAlt = escapeHtmlAttr(meta.imageAlt || meta.title || 'GEEOOH Portfolio');
+  const fallbackRaster = toAbsoluteUrl(DEFAULT_OG_IMAGE_PATH, origin);
+  const rawImage = toAbsoluteUrl(meta.image || DEFAULT_OG_IMAGE_PATH, origin);
+  const isSvgOrDataPrimary = /\.svg(?:$|\?)/i.test(rawImage) || /^data:/i.test(rawImage);
+  // Social scrapers (WhatsApp, iMessage, LinkedIn, X) require a single clean raster image (<600 KB) and ignore or fail on SVG.
+  let chosenImg = isSvgOrDataPrimary ? fallbackRaster : rawImage;
+  if (/\/assets\/images\/og-preview\.jpg(?:$|\?)/i.test(chosenImg) && !chosenImg.includes('v=')) {
+    chosenImg = fallbackRaster;
+  }
+  const primarySocialImg = escapeHtmlAttr(chosenImg);
+  const isDefaultBrandCard = /\/assets\/images\/og-preview\.jpg/i.test(chosenImg);
+  const imgMime = inferImageMime(chosenImg);
+  const imgWidth = meta.imageWidth || (isDefaultBrandCard ? 1200 : '');
+  const imgHeight = meta.imageHeight || (isDefaultBrandCard ? 630 : '');
+  const imageAlt = escapeHtmlAttr(meta.imageAlt || meta.title || 'Ganiyu Usman · GEEOOH Portfolio');
   const siteName = escapeHtmlAttr(meta.siteName || 'GEEOOH');
   const type = escapeHtmlAttr(meta.type || 'website');
 
@@ -174,8 +189,8 @@ function injectHtmlMeta(html, meta = {}) {
     out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`);
   }
 
-  // Strip existing og:image tags (with any trailing spaces/newline) before upserting cleanly
-  out = out.replace(/[ \t]*<meta\s+[^>]*property=["']og:image(?::alt|:width|:height)?["'][^>]*>[ \t]*\r?\n?/gi, '');
+  // Strip existing og:image* tags (including secure_url/type/width/height/alt) before upserting cleanly
+  out = out.replace(/[ \t]*<meta\s+[^>]*property=["']og:image(?::secure_url|:url|:type|:alt|:width|:height)?["'][^>]*>[ \t]*\r?\n?/gi, '');
   out = out.replace(/[ \t]*<script[^>]*id=["']geeooh-ld-json["'][^>]*>[\s\S]*?<\/script>[ \t]*\r?\n?/gi, '');
 
   const upsertMeta = (attr, key, val) => {
@@ -206,11 +221,15 @@ function injectHtmlMeta(html, meta = {}) {
   upsertMeta('property', 'twitter:description', desc);
   upsertMeta('property', 'twitter:image', primarySocialImg);
   upsertMeta('name', 'twitter:image', primarySocialImg);
+  upsertMeta('name', 'twitter:image:alt', imageAlt);
 
   const imageMetaLines = [
     `  <meta property="og:image" content="${primarySocialImg}" />`,
-    `  <meta property="og:image:alt" content="${imageAlt}" />`,
-    secondarySvgImg ? `  <meta property="og:image" content="${secondarySvgImg}" />` : ''
+    `  <meta property="og:image:secure_url" content="${primarySocialImg}" />`,
+    `  <meta property="og:image:type" content="${imgMime}" />`,
+    imgWidth ? `  <meta property="og:image:width" content="${imgWidth}" />` : '',
+    imgHeight ? `  <meta property="og:image:height" content="${imgHeight}" />` : '',
+    `  <meta property="og:image:alt" content="${imageAlt}" />`
   ].filter(Boolean).join('\n');
   out = out.replace(/<\/head>/i, `${imageMetaLines}\n</head>`);
 

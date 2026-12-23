@@ -128,8 +128,66 @@
     };
   }
 
+  const DEPRECATED_UI_MODEL_RE = /^(?:gemini-1\.0|gemini-1\.5|gemini-2\.0|gemini-2\.5|gemini-pro(?:-\d+)?$)/i;
+
   function formatProviderLabel(provider) {
     return provider === 'groq' ? 'Groq' : 'Gemini';
+  }
+
+  function formatCapsSummary(caps = {}) {
+    const labels = [];
+    if (caps.text !== false) labels.push('Text');
+    if (caps.reasoning) labels.push('Reasoning');
+    if (caps.structuredOutput) labels.push('JSON');
+    if (caps.multimodal) labels.push('Multimodal');
+    if (caps.toolCalling) labels.push('Tools');
+    return labels.slice(0, 3).join(', ') || 'Text';
+  }
+
+  function formatModelAvailabilityLabel(status, cooldownSec = 0) {
+    const st = String(status || 'available').toLowerCase();
+    if (st === 'permanently_unsupported') return 'Unsupported';
+    if (st === 'temporarily_unavailable') {
+      return cooldownSec > 0 ? `Cooldown ${cooldownSec}s` : 'Temporarily Unavailable';
+    }
+    if (st === 'degraded') return 'Degraded';
+    return 'Available';
+  }
+
+  function getSelectableModelsList() {
+    if (Array.isArray(modelOverview?.selectableModels) && modelOverview.selectableModels.length) {
+      return modelOverview.selectableModels.filter(
+        (m) => m && m.id && !DEPRECATED_UI_MODEL_RE.test(m.id) && m.status !== 'permanently_unsupported'
+      );
+    }
+    if (Array.isArray(aiState?.selectableModels) && aiState.selectableModels.length) {
+      return aiState.selectableModels.filter(
+        (m) => m && m.id && !DEPRECATED_UI_MODEL_RE.test(m.id) && m.status !== 'permanently_unsupported'
+      );
+    }
+    const cfg = modelOverview?.config || {};
+    const healthMap = cfg.modelHealth || {};
+    return getDiscoveredAllModels()
+      .filter((m) => m && m.usableForCopilot && !m.isDeprecated && !DEPRECATED_UI_MODEL_RE.test(m.id))
+      .map((m) => {
+        const hk = `${m.provider}:${m.id}`;
+        const h = healthMap[hk] || {};
+        const status = h.status || 'available';
+        const untilMs = h.cooldownUntil ? Date.parse(h.cooldownUntil) : 0;
+        const cooldownRemainingSec = status === 'temporarily_unavailable' && untilMs > Date.now()
+          ? Math.max(1, Math.ceil((untilMs - Date.now()) / 1000))
+          : 0;
+        return {
+          provider: m.provider,
+          id: m.id,
+          displayName: m.displayName || m.id,
+          capabilities: m.capabilities || { text: true },
+          status: status === 'temporarily_unavailable' && !cooldownRemainingSec ? 'available' : status,
+          inCooldown: Boolean(cooldownRemainingSec),
+          cooldownRemainingSec
+        };
+      })
+      .filter((m) => m.status !== 'permanently_unsupported');
   }
 
   function syncQuickModelSelectorAndIndicator() {
@@ -138,20 +196,25 @@
     const cfg = modelOverview?.config || {};
 
     if (quickSel) {
-      const usableGem = (cfg.discovery?.gemini?.models || []).filter((m) => m.usableForCopilot);
-      const usableGroq = (cfg.discovery?.groq?.models || []).filter((m) => m.usableForCopilot);
+      const selectable = getSelectableModelsList();
+      const usableGem = selectable.filter((m) => m.provider === 'gemini');
+      const usableGroq = selectable.filter((m) => m.provider === 'groq');
       const prevVal = selectedQuickModel || quickSel.value || '';
 
-      let opts = '<option value="">Model: Auto (Task Default)</option>';
+      const renderOpt = (m) => {
+        const val = `${m.provider}::${m.id}`;
+        const capsText = formatCapsSummary(m.capabilities);
+        const statusText = formatModelAvailabilityLabel(m.status, m.cooldownRemainingSec);
+        const label = `${m.id} · ${formatProviderLabel(m.provider)} · ${capsText} · ${statusText}`;
+        return `<option value="${esc(val)}">${esc(label)}</option>`;
+      };
+
+      let opts = '<option value="">Model: Auto (Compatible Default)</option>';
       if (usableGem.length) {
-        opts += '<optgroup label="Gemini (Discovered)">' +
-          usableGem.map((m) => `<option value="gemini::${esc(m.id)}">Gemini — ${esc(m.id)}</option>`).join('') +
-          '</optgroup>';
+        opts += '<optgroup label="Gemini">' + usableGem.map(renderOpt).join('') + '</optgroup>';
       }
       if (usableGroq.length) {
-        opts += '<optgroup label="Groq (Discovered)">' +
-          usableGroq.map((m) => `<option value="groq::${esc(m.id)}">Groq — ${esc(m.id)}</option>`).join('') +
-          '</optgroup>';
+        opts += '<optgroup label="Groq">' + usableGroq.map(renderOpt).join('') + '</optgroup>';
       }
       quickSel.innerHTML = opts;
       const validValues = new Set(Array.from(quickSel.options).map((o) => o.value));
@@ -162,7 +225,7 @@
     if (indicator) {
       const explicit = parseProviderModelValue(selectedQuickModel);
       if (explicit) {
-        indicator.textContent = `Using ${formatProviderLabel(explicit.provider)} — ${explicit.model} (override)`;
+        indicator.textContent = `Using ${formatProviderLabel(explicit.provider)} — ${explicit.model} (selected)`;
         indicator.dataset.provider = explicit.provider;
         return;
       }
@@ -170,13 +233,13 @@
       const lastAssistant = [...msgs].reverse().find((m) => m.role === 'assistant' && (m.modelUsed?.model || m.model));
       const activeInfo = lastActiveModelUsed || lastAssistant?.modelUsed || (lastAssistant?.model ? { provider: lastAssistant.provider || 'gemini', model: lastAssistant.model } : null) || cfg.lastUsed;
       if (activeInfo && activeInfo.model) {
-        indicator.textContent = `Using ${formatProviderLabel(activeInfo.provider)} — ${activeInfo.model}`;
+        indicator.textContent = `Using ${formatProviderLabel(activeInfo.provider)} — ${activeInfo.model}${activeInfo.usedFallback ? ' (fallback)' : ''}`;
         indicator.dataset.provider = activeInfo.provider || 'gemini';
-      } else if (cfg.defaultModel) {
+      } else if (cfg.defaultModel && !DEPRECATED_UI_MODEL_RE.test(cfg.defaultModel)) {
         indicator.textContent = `Configured: ${formatProviderLabel(cfg.defaultProvider)} — ${cfg.defaultModel}`;
         indicator.dataset.provider = cfg.defaultProvider || 'gemini';
       } else {
-        indicator.textContent = 'Model: Not configured';
+        indicator.textContent = 'Model: Auto';
       }
     }
   }
@@ -192,7 +255,7 @@
     } catch (err) {
       const credEl = document.getElementById('aiCredsSummaryRow');
       if (credEl) {
-        credEl.innerHTML = `<div class="ai-proposal-error">Unable to load AI Model Control Centre: ${esc(err.message)}</div>`;
+        credEl.innerHTML = `<div class="ai-proposal-error">Unable to load AI Model Control Centre.</div>`;
       }
     }
   }
@@ -323,7 +386,8 @@
           proposalHistory: stateRes.proposalHistory || [],
           incompleteProjects: stateRes.incompleteProjects || [],
           conflicts: stateRes.conflicts || [],
-          siteHealthSummary: stateRes.siteHealthSummary || {}
+          siteHealthSummary: stateRes.siteHealthSummary || {},
+          selectableModels: Array.isArray(stateRes.selectableModels) ? stateRes.selectableModels : []
         };
       }
       if (projRes?.success && Array.isArray(projRes.projects)) {
@@ -331,6 +395,8 @@
       }
       if (overviewRes?.success) {
         modelOverview = overviewRes;
+      } else if (modelOverview && Array.isArray(aiState.selectableModels) && aiState.selectableModels.length) {
+        modelOverview.selectableModels = aiState.selectableModels;
       }
       applyCopilotRbacUi();
       renderProjectSelect();
@@ -662,25 +728,31 @@
     });
   }
 
+  function sanitizeSafeErrorText(msg, category = '') {
+    const raw = String(msg || '').trim();
+    const looksRaw = /[{<>}\n]|stack|exception|at\s+[a-z0-9_]+\s*\(|generativelanguage|googleapis|api\.groq/i.test(raw) || raw.length > 140;
+    if (raw && !looksRaw) return raw;
+    const cat = String(category || '').toLowerCase();
+    if (cat === 'rate_limit') return 'Provider quota reached.';
+    if (cat === 'model_not_found' || cat === 'permanently_unsupported') return 'Model no longer supported.';
+    if (cat === 'timeout' || cat === 'network_error') return 'Connection problem.';
+    if (cat === 'provider_error' || cat === 'degraded') return 'Model temporarily unavailable.';
+    return 'AI service temporarily unavailable.';
+  }
+
   function renderChatErrorBannerHtml() {
     if (!lastChatError) return '';
-    const attemptsHtml = Array.isArray(lastChatError.attempts) && lastChatError.attempts.length
-      ? `<ul class="ai-error-attempts">${lastChatError.attempts
-          .slice(0, 4)
-          .map((a) => `<li><code>${esc(a.provider)}/${esc(a.model)}</code> — ${esc(a.category || 'error')}: ${esc(a.message || '')}</li>`)
-          .join('')}</ul>`
-      : '';
+    const safeMsg = sanitizeSafeErrorText(lastChatError.message, lastChatError.errorCategory);
     return `
       <div class="ai-chat-error-banner" id="aiChatErrorBanner" role="alert">
-        <div class="ai-chat-error-head">
-          <strong><span class="material-symbols-outlined">error</span> AI Generation Failed${lastChatError.errorCategory ? ` (${esc(lastChatError.errorCategory)})` : ''}</strong>
-          <div class="ai-chat-error-actions">
-            ${lastChatError.retryable !== false ? '<button type="button" class="btn-admin-primary btn-admin-sm js-retry-ai-prompt">Retry</button>' : ''}
-            <button type="button" class="btn-admin-secondary btn-admin-sm js-dismiss-ai-error">Dismiss</button>
-          </div>
+        <div class="ai-chat-error-main">
+          <span class="material-symbols-outlined ai-chat-error-icon" aria-hidden="true">info</span>
+          <span class="ai-chat-error-msg">${esc(safeMsg)}</span>
         </div>
-        <p class="ai-chat-error-msg">${esc(lastChatError.message || 'The AI provider could not complete your request. Your prompt has been preserved below.')}</p>
-        ${attemptsHtml}
+        <div class="ai-chat-error-actions">
+          ${lastChatError.retryable !== false ? '<button type="button" class="btn-admin-secondary btn-admin-sm js-retry-ai-prompt">Retry</button>' : ''}
+          <button type="button" class="btn-admin-secondary btn-admin-sm js-dismiss-ai-error">Dismiss</button>
+        </div>
       </div>
     `;
   }
@@ -726,8 +798,12 @@
               ? `<span class="ai-msg-mode-pill">${esc(m.mode)}</span>`
               : '';
             const modelInfo = !isUser ? (m.modelUsed || (m.model ? { provider: m.provider || 'gemini', model: m.model, apiMethod: m.apiMethod } : null)) : null;
+            const fb = !isUser ? (m.fallbackInfo || (modelInfo?.usedFallback ? { usedFallback: true, originalModel: modelInfo.originalModel, activeModel: modelInfo.model } : null)) : null;
+            const fallbackNotice = fb && fb.usedFallback && fb.activeModel
+              ? `<div class="ai-fallback-notice">${fb.originalModel ? `Switched automatically from ${esc(fb.originalModel)} to ${esc(fb.activeModel)}.` : `Handled automatically by compatible model ${esc(fb.activeModel)}.`}</div>`
+              : '';
             const modelTag = modelInfo && modelInfo.model
-              ? `<span class="ai-msg-model-meta">${esc(formatProviderLabel(modelInfo.provider))} · ${esc(modelInfo.model)}${modelInfo.apiMethod ? ` · ${esc(modelInfo.apiMethod)}` : ''}${modelInfo.usedFallback ? ' (fallback)' : ''}</span>`
+              ? `<span class="ai-msg-model-meta">${esc(formatProviderLabel(modelInfo.provider))} · ${esc(modelInfo.model)}${modelInfo.apiMethod ? ` · ${esc(modelInfo.apiMethod)}` : ''}${modelInfo.usedFallback ? ' · fallback' : ''}</span>`
               : '';
             const refineBtn = !isUser && m.promptArtifact
               ? `<button type="button" class="btn-admin-secondary btn-admin-sm js-refine-prompt" data-msg="${esc(m.id)}">Refine Prompt</button>`
@@ -736,7 +812,7 @@
             return `
           <div class="chat-message ${isUser ? 'user' : 'admin'} admin-ai-bubble ${isUser ? 'user' : 'assistant'}">
             <div class="chat-sender-label">${esc(senderLabel)} ${modeTag}</div>
-            <div class="message-bubble"><div class="message-content">${bodyHtml}</div></div>
+            <div class="message-bubble">${fallbackNotice}<div class="message-content">${bodyHtml}</div></div>
             <div class="ai-msg-footer">
               <div class="ai-msg-footer-meta">
                 ${timeStr ? `<span class="message-time ai-bubble-time">${esc(timeStr)}</span>` : ''}
@@ -1272,13 +1348,23 @@
         const isFallback = cfg.fallbackProvider === m.provider && cfg.fallbackModel === m.id;
         const testRes = modelTestResults[hk] || null;
 
+        const effStatus = (m.isDeprecated || DEPRECATED_UI_MODEL_RE.test(m.id) || h.status === 'permanently_unsupported')
+          ? 'permanently_unsupported'
+          : (h.status || 'available');
+        const cooldownMs = effStatus === 'temporarily_unavailable' && h.cooldownUntil ? Math.max(0, Date.parse(h.cooldownUntil) - Date.now()) : 0;
+        const cooldownSec = Math.ceil(cooldownMs / 1000);
+
         let healthBadge = '<span class="admin-role-pill">Untested</span>';
-        if (m.isDeprecated) {
-          healthBadge = '<span class="admin-badge-danger">Deprecated</span>';
-        } else if (h.status === 'available') {
-          healthBadge = `<span class="admin-badge-ok">Healthy${h.lastLatencyMs ? ` · ${h.lastLatencyMs}ms` : ''}</span>`;
-        } else if (h.status === 'unavailable') {
-          healthBadge = `<span class="admin-badge-danger">Unavailable${h.lastErrorCategory ? ` (${esc(h.lastErrorCategory)})` : ''}</span>`;
+        if (effStatus === 'permanently_unsupported') {
+          healthBadge = '<span class="admin-badge-danger">Unsupported</span>';
+        } else if (effStatus === 'temporarily_unavailable' && cooldownSec > 0) {
+          healthBadge = `<span class="admin-badge-warn">Cooldown ${cooldownSec}s</span>`;
+        } else if (effStatus === 'degraded') {
+          healthBadge = `<span class="admin-badge-warn">Degraded</span>`;
+        } else if (effStatus === 'available' && h.lastSuccessAt) {
+          healthBadge = `<span class="admin-badge-ok">Available${h.lastLatencyMs ? ` · ${h.lastLatencyMs}ms` : ''}</span>`;
+        } else if (effStatus === 'unavailable') {
+          healthBadge = `<span class="admin-badge-warn">Degraded</span>`;
         }
 
         const capLabels = [
@@ -1425,25 +1511,25 @@
   }
 
   function buildUsableModelOptionsHtml(selectedProvider, selectedModel, includeAuto = false, autoLabel = 'Use Global Default') {
-    const usable = getDiscoveredAllModels().filter((m) => m.usableForCopilot);
+    const usable = getSelectableModelsList();
     const currentVal = selectedProvider && selectedModel ? `${selectedProvider}::${selectedModel}` : '';
     let html = includeAuto ? `<option value="">${esc(autoLabel)}</option>` : '';
     const gem = usable.filter((m) => m.provider === 'gemini');
     const groq = usable.filter((m) => m.provider === 'groq');
 
+    const renderOpt = (m) => {
+      const v = `${m.provider}::${m.id}`;
+      const statusText = formatModelAvailabilityLabel(m.status, m.cooldownRemainingSec);
+      return `<option value="${esc(v)}" ${v === currentVal ? 'selected' : ''}>${esc(m.id)} · ${esc(formatProviderLabel(m.provider))} · ${esc(formatCapsSummary(m.capabilities))} · ${esc(statusText)}</option>`;
+    };
+
     if (gem.length) {
-      html += '<optgroup label="Gemini">' + gem.map((m) => {
-        const v = `gemini::${m.id}`;
-        return `<option value="${esc(v)}" ${v === currentVal ? 'selected' : ''}>Gemini — ${esc(m.id)}</option>`;
-      }).join('') + '</optgroup>';
+      html += '<optgroup label="Gemini">' + gem.map(renderOpt).join('') + '</optgroup>';
     }
     if (groq.length) {
-      html += '<optgroup label="Groq">' + groq.map((m) => {
-        const v = `groq::${m.id}`;
-        return `<option value="${esc(v)}" ${v === currentVal ? 'selected' : ''}>Groq — ${esc(m.id)}</option>`;
-      }).join('') + '</optgroup>';
+      html += '<optgroup label="Groq">' + groq.map(renderOpt).join('') + '</optgroup>';
     }
-    if (currentVal && !usable.some((m) => `${m.provider}::${m.id}` === currentVal)) {
+    if (currentVal && !usable.some((m) => `${m.provider}::${m.id}` === currentVal) && !DEPRECATED_UI_MODEL_RE.test(selectedModel)) {
       html += `<option value="${esc(currentVal)}" selected>${esc(formatProviderLabel(selectedProvider))} — ${esc(selectedModel)} (custom)</option>`;
     }
     return html;
@@ -2033,9 +2119,17 @@
         if (res?.modelUsed) {
           lastActiveModelUsed = res.modelUsed;
         }
+        if (Array.isArray(res?.selectableModels)) {
+          aiState.selectableModels = res.selectableModels;
+          if (modelOverview) modelOverview.selectableModels = res.selectableModels;
+          syncQuickModelSelectorAndIndicator();
+        }
         const modeSel = document.getElementById('aiChatMode');
         if (res?.blocked) {
           window.Admin.showToast('Prompt blocked by security filter', 'error');
+        } else if (res?.fallbackInfo?.usedFallback && res?.fallbackInfo?.activeModel) {
+          const orig = res.fallbackInfo.originalModel || 'selected model';
+          window.Admin.showToast(`Switched automatically from ${orig} to ${res.fallbackInfo.activeModel}`, 'info');
         } else if (res?.proposals?.length) {
           activeProposalTab = 'pending';
           if (modeSel && modeSel.value === 'prompt') {
@@ -2047,14 +2141,20 @@
         }
         await loadAll();
       } catch (err) {
+        const summary = err.data?.modelStatusSummary || err.modelStatusSummary;
+        if (Array.isArray(summary)) {
+          aiState.selectableModels = summary;
+          if (modelOverview) modelOverview.selectableModels = summary;
+          syncQuickModelSelectorAndIndicator();
+        }
+        const safeErr = sanitizeSafeErrorText(err.message, err.data?.errorCategory || err.errorCategory);
         lastChatError = {
-          message: err.message || 'AI request failed. Please retry or switch models.',
-          errorCategory: err.data?.errorCategory || 'provider_error',
-          retryable: err.data?.retryable !== false,
-          attempts: Array.isArray(err.data?.attempts) ? err.data.attempts : []
+          message: safeErr,
+          errorCategory: err.data?.errorCategory || err.errorCategory || 'provider_error',
+          retryable: err.data?.retryable !== false && err.retryable !== false
         };
         renderMessages();
-        window.Admin.showToast(err.message || 'AI request failed', 'error');
+        window.Admin.showToast(safeErr, 'error');
       } finally {
         if (sendBtn) sendBtn.disabled = false;
       }
@@ -2081,6 +2181,21 @@
         window.Admin.setButtonBusy(this, false);
       }
     });
+    if (window.AdminShell && typeof window.AdminShell.subscribeRealtime === 'function') {
+      let _aiRtTimer = null;
+      window.AdminShell.subscribeRealtime((evName, payload) => {
+        if (evName !== 'cms:updated') return;
+        const dom = String(payload?.domain || '').toLowerCase();
+        if (dom && !['ai', 'proposals', 'projects', 'blogs', 'settings', 'knowledge'].includes(dom)) return;
+        clearTimeout(_aiRtTimer);
+        _aiRtTimer = setTimeout(() => {
+          const active = document.activeElement;
+          const typing = active && ['TEXTAREA', 'INPUT'].includes(active.tagName);
+          if (typing || document.querySelector('.modal-overlay.open, .modal-overlay.active')) return;
+          loadAll().catch(() => {});
+        }, 300);
+      });
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

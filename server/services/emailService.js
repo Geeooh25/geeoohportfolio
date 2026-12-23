@@ -15,7 +15,10 @@ function escapeHtml(str) {
 }
 
 function stripWrappingQuotes(value) {
-  let s = String(value || '').trim();
+  let s = String(value || '')
+    .replace(/[\u200B-\u200D\uFEFF]/g, '')
+    .replace(/[\r\n]+/g, '')
+    .trim();
   if (
     (s.startsWith('"') && s.endsWith('"') && s.length >= 2) ||
     (s.startsWith("'") && s.endsWith("'") && s.length >= 2)
@@ -25,19 +28,75 @@ function stripWrappingQuotes(value) {
   return s;
 }
 
+function maskEmail(email) {
+  const clean = stripWrappingQuotes(email || '');
+  if (!clean || !clean.includes('@')) return clean ? '[set]' : '';
+  const [local, domain] = clean.split('@');
+  if (!local) return `***@${domain}`;
+  const visible = local.length <= 2 ? local[0] : local.slice(0, 2);
+  return `${visible}***@${domain}`;
+}
+
+function analyzeSmtpPassword(rawPass, isGmail) {
+  const raw = String(rawPass || '');
+  const trimmed = stripWrappingQuotes(raw);
+  const compactAlnum = trimmed.replace(/[\s\u00A0-]+/g, '');
+  const isGroupedGmailPattern = /^[a-z0-9]{4}(?:[\s\u00A0-]+[a-z0-9]{4}){3}$/i.test(trimmed);
+  const isCompact16Pattern = /^[a-z0-9]{16}$/i.test(trimmed);
+  const isNormalized16 = /^[a-z0-9]{16}$/i.test(compactAlnum);
+
+  if (!trimmed) {
+    return {
+      pass: '',
+      compactPass: '',
+      present: false,
+      hadWrappingQuotesOrWhitespace: raw !== trimmed,
+      hadSeparators: false,
+      looksLikeGmailAppPassword: false,
+      format: 'missing'
+    };
+  }
+
+  let pass = trimmed;
+  let format = 'standard';
+  if (isGmail) {
+    if (isGroupedGmailPattern) {
+      pass = compactAlnum;
+      format = 'gmail_app_password_grouped_normalized';
+    } else if (isCompact16Pattern) {
+      format = 'gmail_app_password_16';
+    } else if (isNormalized16) {
+      pass = compactAlnum;
+      format = 'gmail_app_password_repaired_spacing';
+    } else {
+      format = 'non_standard_gmail_credential';
+    }
+  }
+
+  return {
+    pass,
+    compactPass: isNormalized16 ? compactAlnum : trimmed.replace(/\s+/g, ''),
+    present: true,
+    hadWrappingQuotesOrWhitespace: raw !== trimmed,
+    hadSeparators: trimmed !== compactAlnum,
+    looksLikeGmailAppPassword: isGroupedGmailPattern || isCompact16Pattern || isNormalized16,
+    format
+  };
+}
+
 function getSmtpConfig() {
-  const host = stripWrappingQuotes(process.env.SMTP_HOST || 'smtp.gmail.com') || 'smtp.gmail.com';
+  const rawHost = process.env.SMTP_HOST || '';
+  const host = stripWrappingQuotes(rawHost || 'smtp.gmail.com') || 'smtp.gmail.com';
   const rawPort = stripWrappingQuotes(process.env.SMTP_PORT || '');
   const parsedPort = Number(rawPort || 587);
   const port = Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535 ? parsedPort : 587;
-  const user = stripWrappingQuotes(process.env.SMTP_USER || '');
-  const rawPass = stripWrappingQuotes(process.env.SMTP_PASS || '');
+  const rawUser = process.env.SMTP_USER || '';
+  const user = stripWrappingQuotes(rawUser);
+  const rawPassEnv = process.env.SMTP_PASS || '';
   const isLocal = host === '127.0.0.1' || host === 'localhost';
   const isGmail = /gmail\.com$/i.test(host) || /googlemail\.com$/i.test(host) || /@gmail\.com$/i.test(user);
 
-  // Google displays App Passwords as "xxxx xxxx xxxx xxxx"; normalize 16-char grouped Gmail App Passwords
-  const compactPass = rawPass.replace(/\s+/g, '');
-  const pass = isGmail && /^[a-z0-9]{4}(?:\s+[a-z0-9]{4}){3}$/i.test(rawPass) ? compactPass : rawPass;
+  const passAnalysis = analyzeSmtpPassword(rawPassEnv, isGmail);
 
   let secure;
   if (port === 465) {
@@ -53,11 +112,15 @@ function getSmtpConfig() {
     port,
     secure,
     user,
-    pass,
-    rawPass,
-    compactPass,
+    userValidEmail: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(user),
+    pass: passAnalysis.pass,
+    rawPass: stripWrappingQuotes(rawPassEnv),
+    compactPass: passAnalysis.compactPass,
+    passAnalysis,
     isLocal,
     isGmail,
+    hasExplicitHost: Boolean(stripWrappingQuotes(rawHost)),
+    hasExplicitPort: Boolean(rawPort),
     allowUnauth: isLocal && stripWrappingQuotes(process.env.SMTP_ALLOW_UNAUTH || '').toLowerCase() === 'true'
   };
 }
@@ -124,8 +187,95 @@ function getFromAddress(displayName) {
   return { name: cleanName, address: emailAddr };
 }
 
+function getSmtpDiagnostic() {
+  const cfg = getSmtpConfig();
+  const fromAddr = getFromAddress('GEEOOH');
+  const rawFrom = stripWrappingQuotes(process.env.SMTP_FROM || '');
+  const ownerRecipient = getOwnerNotifyRecipient();
+  const fromMatchesUser = Boolean(cfg.user && fromAddr.address && fromAddr.address.toLowerCase() === cfg.user.toLowerCase());
+  const warnings = [];
+
+  if (!cfg.user) {
+    warnings.push('SMTP_USER is missing.');
+  } else if (!cfg.userValidEmail) {
+    warnings.push('SMTP_USER does not look like a valid email address.');
+  }
+
+  if (!cfg.passAnalysis.present && !cfg.allowUnauth) {
+    warnings.push('SMTP_PASS is missing.');
+  } else if (cfg.isGmail && !cfg.passAnalysis.looksLikeGmailAppPassword) {
+    warnings.push(
+      `SMTP_PASS is ${cfg.passAnalysis.pass.length} characters and does not match Google's 16-character App Password format. Regular Google account passwords are rejected with 535-5.7.8.`
+    );
+  }
+
+  if (cfg.isGmail && rawFrom && !fromMatchesUser) {
+    warnings.push('SMTP_FROM differs from SMTP_USER. With Gmail SMTP, mismatched From addresses may be rewritten or rejected unless configured as a verified Gmail Send Mail As alias.');
+  }
+
+  if (!ownerRecipient) {
+    warnings.push('OWNER_NOTIFY_EMAIL / OWNER_ALERT_EMAIL / SMTP_USER is empty; owner alert emails have no target address.');
+  }
+
+  return {
+    configured: isSmtpConfigured(),
+    nodemailerAvailable: Boolean(nodemailer),
+    host: cfg.host,
+    port: cfg.port,
+    secure: cfg.secure,
+    isGmail: cfg.isGmail,
+    isLocal: cfg.isLocal,
+    envVars: {
+      SMTP_HOST: { present: cfg.hasExplicitHost, value: cfg.host },
+      SMTP_PORT: { present: cfg.hasExplicitPort, value: cfg.port },
+      SMTP_SECURE: { present: Boolean(stripWrappingQuotes(process.env.SMTP_SECURE || '')), resolved: cfg.secure },
+      SMTP_USER: { present: Boolean(cfg.user), masked: maskEmail(cfg.user), validEmail: cfg.userValidEmail },
+      SMTP_PASS: {
+        present: cfg.passAnalysis.present,
+        format: cfg.passAnalysis.format,
+        normalizedLength: cfg.pass.length,
+        looksLikeGmailAppPassword: cfg.passAnalysis.looksLikeGmailAppPassword
+      },
+      SMTP_FROM: {
+        present: Boolean(rawFrom),
+        resolvedAddress: maskEmail(fromAddr.address),
+        matchesSmtpUser: fromMatchesUser
+      },
+      OWNER_NOTIFY_EMAIL: {
+        present: Boolean(stripWrappingQuotes(process.env.OWNER_NOTIFY_EMAIL || '')),
+        fallbackAlertEmailPresent: Boolean(stripWrappingQuotes(process.env.OWNER_ALERT_EMAIL || '')),
+        resolvedMasked: maskEmail(ownerRecipient)
+      }
+    },
+    warnings,
+    requiresManualCredentialReplacement: !isSmtpConfigured() || (cfg.isGmail && !cfg.passAnalysis.looksLikeGmailAppPassword)
+  };
+}
+
+function sanitizeSmtpErrorMessage(rawMessage, cfg = null) {
+  let msg = String(rawMessage || 'SMTP delivery failed').replace(/\s+/g, ' ').trim();
+  if (cfg?.pass && cfg.pass.length >= 4) {
+    msg = msg.split(cfg.pass).join('[REDACTED]');
+  }
+  if (cfg?.rawPass && cfg.rawPass.length >= 4) {
+    msg = msg.split(cfg.rawPass).join('[REDACTED]');
+  }
+  if (cfg?.compactPass && cfg.compactPass.length >= 4) {
+    msg = msg.split(cfg.compactPass).join('[REDACTED]');
+  }
+  msg = msg
+    .replace(/\bAUTH\s+(?:PLAIN|LOGIN)\s+[A-Za-z0-9+/=]{6,}/gi, 'AUTH [REDACTED]')
+    .replace(/(smpt?ps?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, '$1[user]:[REDACTED]@')
+    .replace(/\bFor more information,?\s*go to\s+(?:535\s+5\.7\.8\s+)?https?:\/\/support\.google\.com\/mail\/\?p=BadCredentials\S*/gi, '')
+    .replace(/\b[a-z0-9._-]{2,}\s*-\s*gsmtp\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .replace(/[.\s]+$/, '')
+    .trim();
+  return msg || 'SMTP delivery failed';
+}
+
 function classifySmtpFailure(err, cfg) {
-  const msg = String(err?.message || 'SMTP delivery failed').replace(/\s+/g, ' ').trim();
+  const msg = sanitizeSmtpErrorMessage(err?.message || 'SMTP delivery failed', cfg);
   const code = String(err?.code || '').trim();
   const responseCode = Number(err?.responseCode) || null;
   const lower = msg.toLowerCase();
@@ -138,12 +288,16 @@ function classifySmtpFailure(err, cfg) {
   ) {
     return {
       category: 'auth',
+      incidentKey: 'email:smtp_auth',
       code: code || 'EAUTH',
       responseCode: responseCode || 535,
-      error: msg.slice(0, 240),
-      hint: cfg.isGmail
-        ? 'Gmail rejected SMTP credentials. Enable 2-Step Verification on the Google account and set SMTP_PASS to a 16-character Google App Password (not your regular Gmail password).'
-        : 'SMTP authentication failed. Verify SMTP_USER and SMTP_PASS.'
+      error: (cfg?.isGmail
+        ? 'Gmail rejected SMTP credentials (535-5.7.8 Username and Password not accepted)'
+        : msg
+      ).slice(0, 220),
+      hint: cfg?.isGmail
+        ? 'Verify SMTP_USER matches your Gmail address, enable 2-Step Verification on Google, generate a fresh 16-character Google App Password for SMTP_PASS in Render, and redeploy.'
+        : 'SMTP authentication failed. Verify SMTP_USER and SMTP_PASS in server environment variables.'
     };
   }
 
@@ -158,9 +312,10 @@ function classifySmtpFailure(err, cfg) {
   ) {
     return {
       category: 'connection',
+      incidentKey: 'email:smtp_connection',
       code: code || 'ECONNECTION',
       responseCode,
-      error: msg.slice(0, 240),
+      error: msg.slice(0, 220),
       hint: `Could not reach ${cfg.host} on port ${cfg.port} (or fallback port). Check SMTP_HOST, SMTP_PORT (587 STARTTLS or 465 SSL), and outbound network access.`
     };
   }
@@ -168,9 +323,10 @@ function classifySmtpFailure(err, cfg) {
   if (/wrong version number|tls|ssl|certificate|self signed/i.test(lower)) {
     return {
       category: 'tls',
+      incidentKey: 'email:smtp_tls',
       code: code || 'ETLS',
       responseCode,
-      error: msg.slice(0, 240),
+      error: msg.slice(0, 220),
       hint: 'TLS/SSL negotiation failed. Use SMTP_PORT=587 with STARTTLS (SMTP_SECURE=false) or SMTP_PORT=465 with SSL (SMTP_SECURE=true).'
     };
   }
@@ -178,18 +334,20 @@ function classifySmtpFailure(err, cfg) {
   if (responseCode === 550 || responseCode === 553 || responseCode === 501 || /invalid address|sender/i.test(lower)) {
     return {
       category: 'rejected',
+      incidentKey: 'email:smtp_sender_rejected',
       code: code || 'ESENDER',
       responseCode,
-      error: msg.slice(0, 240),
+      error: msg.slice(0, 220),
       hint: 'SMTP server rejected the sender or recipient address. Ensure SMTP_FROM matches your authenticated SMTP_USER.'
     };
   }
 
   return {
     category: 'delivery',
+    incidentKey: 'email:smtp_delivery',
     code: code || 'ESMTP',
     responseCode,
-    error: msg.slice(0, 240),
+    error: msg.slice(0, 220),
     hint: 'Check SMTP configuration (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS) and try running the health probe.'
   };
 }
@@ -203,7 +361,95 @@ function isRetryableNetworkOrTlsError(err) {
   return /timeout|greeting never received|wrong version number|econnrefused|enetunreach|socket close/i.test(msg);
 }
 
-async function sendMailWithResilience(mailOptions) {
+function notifySmtpRecovered(cfg, latencyMs = null) {
+  try {
+    const monitoringService = require('./monitoringService');
+    let resolvedAny = false;
+    if (typeof monitoringService.resolveActiveIncidentsByPrefix === 'function') {
+      const res = monitoringService.resolveActiveIncidentsByPrefix('email:smtp_', {
+        reason: 'smtp_delivery_succeeded',
+        summary: `SMTP delivery recovered via ${cfg.host}:${cfg.port}.`,
+        latencyMs
+      });
+      resolvedAny = Boolean(res?.resolvedCount > 0);
+    }
+    if (typeof monitoringService.recordServiceHint === 'function') {
+      monitoringService.recordServiceHint(
+        'notifications',
+        {
+          name: 'Notification Channels (Email / Telegram / WhatsApp)',
+          status: 'healthy',
+          latencyMs
+        },
+        { suppressAlert: resolvedAny }
+      );
+    }
+  } catch (_) {}
+}
+
+function reportEmailDeliveryFailure(result, mailOptions = {}, meta = {}) {
+  if (!result || result.ok || result.skipped || meta?.skipFailureAlert) return;
+  const recipientMask = maskEmail(mailOptions.to || '');
+  const category = result.category || 'smtp_error';
+  const summary = `${result.error || 'Email delivery failed'}${result.hint ? ` (${result.hint})` : ''}`;
+  const incidentKey = result.incidentKey || `email:smtp_${category}`;
+  const dedupeKey = `email_fail:${category}:${result.host || 'smtp'}:${result.port || 0}`;
+  try {
+    const commsNotificationService = require('./commsNotificationService');
+    commsNotificationService.createNotification({
+      category: 'delivery_failure',
+      severity: 'error',
+      title: `Email Delivery Failure (${category})`,
+      message: `${summary}${recipientMask ? ` — target: ${recipientMask}` : ''}`,
+      sourceModule: 'email_service',
+      dedupeKey,
+      dedupeWindowMs: 15 * 60 * 1000,
+      metadata: {
+        category,
+        incidentKey,
+        host: result.host || '',
+        port: result.port || 0,
+        code: result.code || '',
+        triedPorts: Array.isArray(result.triedPorts) ? result.triedPorts.join(', ') : ''
+      }
+    });
+  } catch (_) {}
+  try {
+    const monitoringService = require('./monitoringService');
+    monitoringService.captureError({
+      source: 'backend',
+      category: 'email',
+      severity: 'error',
+      module: meta?.module || 'smtp_delivery',
+      route: meta?.route || '',
+      method: meta?.method || '',
+      requestId: meta?.requestId || '',
+      incidentKey,
+      errorType: result.code || 'SmtpDeliveryError',
+      message: summary,
+      context: {
+        category,
+        incidentKey,
+        host: result.host || '',
+        port: result.port || 0,
+        triedPorts: result.triedPorts || []
+      }
+    });
+    if (typeof monitoringService.recordServiceHint === 'function') {
+      monitoringService.recordServiceHint(
+        'notifications',
+        {
+          name: 'Notification Channels (Email / Telegram / WhatsApp)',
+          status: category === 'auth' ? 'down' : 'degraded',
+          error: result.error
+        },
+        { suppressAlert: true }
+      );
+    }
+  } catch (_) {}
+}
+
+async function sendMailWithResilience(mailOptions, meta = {}) {
   const cfg = getSmtpConfig();
   if (!isSmtpConfigured()) {
     return {
@@ -228,6 +474,7 @@ async function sendMailWithResilience(mailOptions) {
   const triedPorts = [];
   let lastErr = null;
   let lastPort = cfg.port;
+  const start = Date.now();
 
   for (let i = 0; i < attempts.length; i++) {
     const att = attempts[i];
@@ -236,6 +483,9 @@ async function sendMailWithResilience(mailOptions) {
     const transporter = createTransporter(att);
     try {
       const info = await transporter.sendMail(mailOptions);
+      if (!meta?.skipRecoveryNotify) {
+        notifySmtpRecovered({ ...cfg, port: att.port }, Date.now() - start);
+      }
       return {
         ok: true,
         providerMessageId: info.messageId,
@@ -252,6 +502,9 @@ async function sendMailWithResilience(mailOptions) {
           triedPorts.push(`${att.label}:compact-pass`);
           const retryTransporter = createTransporter({ ...att, pass: cfg.compactPass });
           const info = await retryTransporter.sendMail(mailOptions);
+          if (!meta?.skipRecoveryNotify) {
+            notifySmtpRecovered({ ...cfg, port: att.port }, Date.now() - start);
+          }
           return {
             ok: true,
             providerMessageId: info.messageId,
@@ -271,7 +524,7 @@ async function sendMailWithResilience(mailOptions) {
   }
 
   const classified = classifySmtpFailure(lastErr, { ...cfg, port: lastPort });
-  return {
+  const failureResult = {
     ok: false,
     recipient: mailOptions.to,
     host: cfg.host,
@@ -279,6 +532,8 @@ async function sendMailWithResilience(mailOptions) {
     triedPorts,
     ...classified
   };
+  reportEmailDeliveryFailure(failureResult, mailOptions, meta);
+  return failureResult;
 }
 
 
@@ -336,7 +591,7 @@ async function sendHandoverEmail({
   const baseOrigin = emailTemplateService.getCanonicalSiteOrigin(null, siteOrigin);
   const inboxLink =
     adminInboxUrl ||
-    `${baseOrigin}/admin/messages.html?cid=${encodeURIComponent(conversationId)}`;
+    `${baseOrigin}/pages/admin/messages?cid=${encodeURIComponent(conversationId)}`;
 
   const subject = `[IMPORTANT] [GEEOOH Chat #${shortRef}] ${visitorName || 'Website Visitor'} wants to connect live`;
   const transcriptItems = Array.isArray(shareableContext?.messages)
@@ -425,7 +680,7 @@ async function sendContactFormEmail({ name, email, subject = '', content, siteOr
     ],
     cta: {
       label: 'Open Messages Inbox',
-      url: `${baseOrigin}/admin/messages.html`
+      url: `${baseOrigin}/pages/admin/messages`
     },
     keyValues: [
       { label: 'Sender', value: name || 'Visitor' },
@@ -457,7 +712,7 @@ async function sendContactFormEmail({ name, email, subject = '', content, siteOr
   });
 }
 
-async function sendPasswordResetEmail({ to, name, resetUrl, expiresMinutes = 30, siteOrigin = '' }) {
+async function sendPasswordResetEmail({ to, name, resetUrl, expiresMinutes = 30, siteOrigin = '', skipFailureAlert = false }) {
   if (!isSmtpConfigured() || !to) {
     return {
       ok: false,
@@ -504,7 +759,7 @@ async function sendPasswordResetEmail({ to, name, resetUrl, expiresMinutes = 30,
     text: rendered.text,
     html: rendered.html,
     attachments: getEmailAttachments(rendered)
-  });
+  }, { skipFailureAlert, module: 'email-smtp', route: '/api/v1/auth/forgot-password' });
 }
 
 async function sendAdminInviteEmail({
@@ -659,7 +914,7 @@ async function sendSecurityAlertEmail({ to, name, eventTitle, summary, siteOrigi
     ],
     cta: {
       label: 'Review Account Activity',
-      url: `${baseOrigin}/admin/settings.html`
+      url: `${baseOrigin}/pages/admin/settings`
     },
     infoCard: {
       iconGlyph: '!',
@@ -713,13 +968,15 @@ async function verifySmtpConnection() {
         transporter.verify(),
         new Promise((_, rej) => setTimeout(() => rej(new Error('SMTP verify timeout')), 6500))
       ]);
+      const latencyMs = Date.now() - start;
+      notifySmtpRecovered({ ...cfg, port: att.port }, latencyMs);
       return {
         configured: true,
         ok: true,
         status: 'healthy',
         host: cfg.host,
         port: att.port,
-        latencyMs: Date.now() - start,
+        latencyMs,
         recipientConfigured: Boolean(getOwnerNotifyRecipient())
       };
     } catch (err) {
@@ -732,13 +989,15 @@ async function verifySmtpConnection() {
             retryTransporter.verify(),
             new Promise((_, rej) => setTimeout(() => rej(new Error('SMTP verify timeout')), 6500))
           ]);
+          const latencyMs = Date.now() - start;
+          notifySmtpRecovered({ ...cfg, port: att.port }, latencyMs);
           return {
             configured: true,
             ok: true,
             status: 'healthy',
             host: cfg.host,
             port: att.port,
-            latencyMs: Date.now() - start,
+            latencyMs,
             recipientConfigured: Boolean(getOwnerNotifyRecipient())
           };
         } catch (retryErr) {
@@ -760,7 +1019,8 @@ async function verifySmtpConnection() {
     port: lastPort,
     latencyMs: Date.now() - start,
     error: `${classified.error}${classified.hint ? ` — ${classified.hint}` : ''}`.slice(0, 320),
-    category: classified.category
+    category: classified.category,
+    incidentKey: classified.incidentKey
   };
 }
 
@@ -790,7 +1050,7 @@ async function sendMonitoringAlertEmail({
   const prefix = isTest ? '[TEST ALERT]' : `[${sevLabel}]`;
   const subject = `${prefix} GEEOOH Monitoring | ${String(title || 'System Alert').slice(0, 120)}`;
   const baseOrigin = emailTemplateService.getCanonicalSiteOrigin(null, siteOrigin);
-  const targetUrl = dashboardUrl || `${baseOrigin}/admin/monitoring.html`;
+  const targetUrl = dashboardUrl || `${baseOrigin}/pages/admin/monitoring`;
 
   const tone =
     severity === 'critical' || severity === 'security'
@@ -841,6 +1101,10 @@ async function sendMonitoringAlertEmail({
     text: rendered.text,
     html: rendered.html,
     attachments: getEmailAttachments(rendered)
+  }, {
+    // CRITICAL: Never allow a monitoring alert email failure to capture another error / trigger an alert storm.
+    skipFailureAlert: true,
+    module: 'monitoring_alert_email'
   });
 }
 
@@ -1028,6 +1292,8 @@ function renderEmailPreview({ scenario = 'reset', brandingOverride = null, siteO
 module.exports = {
   isSmtpConfigured,
   getOwnerNotifyRecipient,
+  getSmtpDiagnostic,
+  maskEmail,
   verifySmtpConnection,
   sendHandoverEmail,
   sendContactFormEmail,

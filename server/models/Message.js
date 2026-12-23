@@ -58,7 +58,7 @@ if (!mongoose) {
     replyContent: String,
     source: {
       type: String,
-      enum: ['website', 'contact', 'whatsapp', 'telegram', 'email', 'ai', 'instagram', 'twitter', 'linkedin', 'other'],
+      enum: ['website', 'contact', 'contact_form', 'dashboard', 'team', 'whatsapp', 'telegram', 'email', 'ai', 'instagram', 'twitter', 'linkedin', 'other'],
       default: 'website'
     },
     clientMessageId: {

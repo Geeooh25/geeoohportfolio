@@ -17,8 +17,23 @@ try {
 const DATA_DIR = path.resolve(__dirname, '../../data');
 const MODEL_CONFIG_FILE = path.join(DATA_DIR, 'ai-model-config.json');
 
-// Deprecated models that must never be used or defaulted
-const DEPRECATED_MODEL_RE = /^(?:gemini-1\.0|gemini-1\.5|gemini-pro$|gemini-2\.0|gemini-2\.5-flash-lite$|gemini-2\.5-flash$)/i;
+// Retired / deprecated models that must never be used or defaulted
+const DEPRECATED_MODEL_RE = /^(?:gemini-1\.0|gemini-1\.5|gemini-2\.0|gemini-2\.5|gemini-pro(?:-\d+)?$)/i;
+
+const MODEL_HEALTH_STATES = Object.freeze({
+  AVAILABLE: 'available',
+  DEGRADED: 'degraded',
+  TEMPORARILY_UNAVAILABLE: 'temporarily_unavailable',
+  PERMANENTLY_UNSUPPORTED: 'permanently_unsupported'
+});
+
+const USER_ERROR_MESSAGES = Object.freeze({
+  MODEL_TEMPORARILY_UNAVAILABLE: 'Model temporarily unavailable.',
+  PROVIDER_QUOTA_REACHED: 'Provider quota reached.',
+  MODEL_NO_LONGER_SUPPORTED: 'Model no longer supported.',
+  CONNECTION_PROBLEM: 'Connection problem.',
+  AI_SERVICE_TEMPORARILY_UNAVAILABLE: 'AI service temporarily unavailable.'
+});
 
 // Standard task definitions requested by Admin Model Control Centre
 const TASK_DEFINITIONS = [
@@ -237,6 +252,70 @@ function isGemini4TextModel(modelId) {
   return /^gemini-4-(?:hydrogen|neon|argon|carbon)/i.test(String(modelId || '').replace(/^models\//, ''));
 }
 
+function normalizeUserFacingAiError(input = {}) {
+  const cat = String(
+    typeof input === 'string'
+      ? input
+      : input?.errorCategory || input?.category || input?.code || ''
+  ).toLowerCase();
+  const status = Number(input?.httpStatus || input?.status || 0);
+  const attempts = Array.isArray(input?.attempts) ? input.attempts : [];
+
+  if (cat === 'no_compatible_model' || cat === 'all_unavailable') {
+    return USER_ERROR_MESSAGES.AI_SERVICE_TEMPORARILY_UNAVAILABLE;
+  }
+
+  // When a multi-attempt fallback chain exhausted all options, examine failure mix cleanly
+  if (attempts.length > 1) {
+    const cats = new Set(attempts.map((a) => String(a?.category || '').toLowerCase()).filter(Boolean));
+    if (cats.size === 1) {
+      if (cats.has('rate_limit')) return USER_ERROR_MESSAGES.PROVIDER_QUOTA_REACHED;
+      if (cats.has('timeout') || cats.has('network_error')) return USER_ERROR_MESSAGES.CONNECTION_PROBLEM;
+      if (cats.has('model_not_found') || cats.has('permanently_unsupported')) return USER_ERROR_MESSAGES.MODEL_NO_LONGER_SUPPORTED;
+    }
+    if (cats.has('rate_limit') && !cats.has('timeout') && !cats.has('network_error')) {
+      return USER_ERROR_MESSAGES.PROVIDER_QUOTA_REACHED;
+    }
+    return USER_ERROR_MESSAGES.AI_SERVICE_TEMPORARILY_UNAVAILABLE;
+  }
+
+  if (status === 404 || cat === 'model_not_found' || cat === 'permanently_unsupported') {
+    return USER_ERROR_MESSAGES.MODEL_NO_LONGER_SUPPORTED;
+  }
+  if (status === 429 || cat === 'rate_limit') {
+    return USER_ERROR_MESSAGES.PROVIDER_QUOTA_REACHED;
+  }
+  if (cat === 'timeout' || cat === 'network_error' || status === 504) {
+    return USER_ERROR_MESSAGES.CONNECTION_PROBLEM;
+  }
+  if (cat === 'temporarily_unavailable' || cat === 'degraded' || cat === 'provider_error' || cat === 'invalid_output' || cat === 'auth_error' || cat === 'permission_error' || cat === 'bad_request') {
+    return attempts.length === 1 && !cat.includes('auth')
+      ? USER_ERROR_MESSAGES.MODEL_TEMPORARILY_UNAVAILABLE
+      : USER_ERROR_MESSAGES.AI_SERVICE_TEMPORARILY_UNAVAILABLE;
+  }
+  return USER_ERROR_MESSAGES.AI_SERVICE_TEMPORARILY_UNAVAILABLE;
+}
+
+function parseRetryAfterMs(headers = null, err = null, consecutiveFailures = 1) {
+  const defaultBackoff = Math.min(300000, 60000 * Math.pow(2, Math.max(0, Math.min(3, (Number(consecutiveFailures) || 1) - 1))));
+  const fromErr = Number(err?.retryAfterMs || 0);
+  if (fromErr > 0) return Math.min(300000, Math.max(15000, fromErr));
+  const rawHeader =
+    (headers && typeof headers.get === 'function' ? headers.get('retry-after') : headers?.['retry-after']) ||
+    (headers && typeof headers.get === 'function' ? headers.get('x-ratelimit-reset-requests') : null);
+  if (rawHeader) {
+    const secs = Number(rawHeader);
+    if (Number.isFinite(secs) && secs > 0) {
+      return Math.min(300000, Math.max(15000, Math.round(secs * 1000)));
+    }
+    const asDate = Date.parse(String(rawHeader));
+    if (!Number.isNaN(asDate)) {
+      return Math.min(300000, Math.max(15000, asDate - Date.now()));
+    }
+  }
+  return defaultBackoff;
+}
+
 function classifyProviderError(err, httpStatus = null) {
   const rawMsg = String(err?.message || err || '');
   const status = Number(httpStatus || err?.status || err?.statusCode || 0);
@@ -246,80 +325,89 @@ function classifyProviderError(err, httpStatus = null) {
     return {
       category: 'auth_error',
       httpStatus: 401,
+      healthStatus: MODEL_HEALTH_STATES.TEMPORARILY_UNAVAILABLE,
       retryableSameProvider: false,
       retryableFallback: true,
-      userMessage: 'Provider authentication failed. Check that the server API key in Settings > Secrets is valid.'
+      userMessage: USER_ERROR_MESSAGES.AI_SERVICE_TEMPORARILY_UNAVAILABLE
     };
   }
   if (status === 403 || /permission[_\s-]?denied|forbidden|caller does not have permission/i.test(lower)) {
     return {
       category: 'permission_error',
       httpStatus: 403,
+      healthStatus: MODEL_HEALTH_STATES.TEMPORARILY_UNAVAILABLE,
       retryableSameProvider: false,
       retryableFallback: true,
-      userMessage: 'Provider denied permission for this API key or project.'
+      userMessage: USER_ERROR_MESSAGES.AI_SERVICE_TEMPORARILY_UNAVAILABLE
     };
   }
-  if (status === 404 || /not[_\s-]?found|is no longer available|not supported for generatecontent|does not exist|model_not_found/i.test(lower)) {
+  if (status === 404 || /not[_\s-]?found|is no longer available|not supported for generatecontent|does not exist|model_not_found|deprecated or unavailable|has been decommissioned|decommissioned/i.test(lower)) {
     return {
       category: 'model_not_found',
       httpStatus: 404,
+      healthStatus: MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED,
       retryableSameProvider: true,
       retryableFallback: true,
-      userMessage: 'Configured AI model is unavailable or retired on this provider.'
+      userMessage: USER_ERROR_MESSAGES.MODEL_NO_LONGER_SUPPORTED
     };
   }
   if (status === 429 || /resource[_\s-]?exhausted|rate[_\s-]?limit|quota|too many requests/i.test(lower)) {
     return {
       category: 'rate_limit',
       httpStatus: 429,
+      healthStatus: MODEL_HEALTH_STATES.TEMPORARILY_UNAVAILABLE,
       retryableSameProvider: true,
       retryableFallback: true,
-      userMessage: 'AI provider rate limit or quota exceeded right now.'
+      userMessage: USER_ERROR_MESSAGES.PROVIDER_QUOTA_REACHED
     };
   }
-  if (/abort|timeout|timed out|etimedout/i.test(lower)) {
+  if (/abort|timeout|timed out|etimedout/i.test(lower) || status === 504) {
     return {
       category: 'timeout',
       httpStatus: 504,
+      healthStatus: MODEL_HEALTH_STATES.DEGRADED,
       retryableSameProvider: true,
       retryableFallback: true,
-      userMessage: 'AI provider request timed out.'
+      userMessage: USER_ERROR_MESSAGES.CONNECTION_PROBLEM
     };
   }
   if (/econnrefused|enotfound|fetch failed|network|socket hang up/i.test(lower)) {
     return {
       category: 'network_error',
       httpStatus: 502,
+      healthStatus: MODEL_HEALTH_STATES.DEGRADED,
       retryableSameProvider: false,
       retryableFallback: true,
-      userMessage: 'Network error reaching the AI provider.'
+      userMessage: USER_ERROR_MESSAGES.CONNECTION_PROBLEM
     };
   }
   if (/empty.*response|invalid json|structured output/i.test(lower)) {
     return {
       category: 'invalid_output',
       httpStatus: 502,
+      healthStatus: MODEL_HEALTH_STATES.DEGRADED,
       retryableSameProvider: true,
       retryableFallback: true,
-      userMessage: 'AI provider returned an empty or invalid response.'
+      userMessage: USER_ERROR_MESSAGES.MODEL_TEMPORARILY_UNAVAILABLE
     };
   }
   if (status === 400 || /invalid_argument|unsupported/i.test(lower)) {
     return {
       category: 'bad_request',
       httpStatus: 400,
+      healthStatus: MODEL_HEALTH_STATES.DEGRADED,
       retryableSameProvider: true,
       retryableFallback: true,
-      userMessage: 'Model rejected request parameters or API format.'
+      userMessage: USER_ERROR_MESSAGES.MODEL_TEMPORARILY_UNAVAILABLE
     };
   }
   return {
     category: 'provider_error',
     httpStatus: status >= 400 ? status : 502,
+    healthStatus: MODEL_HEALTH_STATES.DEGRADED,
     retryableSameProvider: true,
     retryableFallback: true,
-    userMessage: 'AI provider failed to generate a response.'
+    userMessage: USER_ERROR_MESSAGES.MODEL_TEMPORARILY_UNAVAILABLE
   };
 }
 
@@ -630,6 +718,91 @@ async function discoverProviderModels(providerInput = 'all', actor = null) {
   return { config: cfg, results };
 }
 
+function getEffectiveModelHealth(cfg, provider, modelId) {
+  const cleanId = String(modelId || '').replace(/^models\//, '').trim();
+  if (!cleanId || DEPRECATED_MODEL_RE.test(cleanId)) {
+    return {
+      provider,
+      model: cleanId,
+      status: MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED,
+      selectable: false,
+      inCooldown: false,
+      cooldownRemainingSec: 0,
+      reason: 'Retired model'
+    };
+  }
+  const h = cfg?.modelHealth?.[modelHealthKey(provider, cleanId)] || null;
+  if (!h || !h.status || h.status === 'unknown' || h.status === MODEL_HEALTH_STATES.AVAILABLE) {
+    return {
+      ...(h || {}),
+      provider,
+      model: cleanId,
+      status: MODEL_HEALTH_STATES.AVAILABLE,
+      selectable: true,
+      inCooldown: false,
+      cooldownRemainingSec: 0
+    };
+  }
+
+  let effectiveStatus = h.status;
+  if (effectiveStatus === 'unavailable') {
+    if (h.lastErrorCategory === 'model_not_found') effectiveStatus = MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED;
+    else if (h.lastErrorCategory === 'rate_limit' || h.lastErrorCategory === 'auth_error' || h.lastErrorCategory === 'permission_error') {
+      effectiveStatus = MODEL_HEALTH_STATES.TEMPORARILY_UNAVAILABLE;
+    } else {
+      effectiveStatus = MODEL_HEALTH_STATES.DEGRADED;
+    }
+  }
+
+  if (effectiveStatus === MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED) {
+    return {
+      ...h,
+      provider,
+      model: cleanId,
+      status: MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED,
+      selectable: false,
+      inCooldown: false,
+      cooldownRemainingSec: 0
+    };
+  }
+
+  if (effectiveStatus === MODEL_HEALTH_STATES.TEMPORARILY_UNAVAILABLE) {
+    const untilMs = h.cooldownUntil ? Date.parse(h.cooldownUntil) : 0;
+    const now = Date.now();
+    if (untilMs > now) {
+      return {
+        ...h,
+        provider,
+        model: cleanId,
+        status: MODEL_HEALTH_STATES.TEMPORARILY_UNAVAILABLE,
+        selectable: true,
+        inCooldown: true,
+        cooldownRemainingSec: Math.max(1, Math.ceil((untilMs - now) / 1000))
+      };
+    }
+    return {
+      ...h,
+      provider,
+      model: cleanId,
+      status: MODEL_HEALTH_STATES.AVAILABLE,
+      selectable: true,
+      inCooldown: false,
+      cooldownRemainingSec: 0,
+      recoveredFromCooldown: true
+    };
+  }
+
+  return {
+    ...h,
+    provider,
+    model: cleanId,
+    status: effectiveStatus === MODEL_HEALTH_STATES.DEGRADED ? MODEL_HEALTH_STATES.DEGRADED : MODEL_HEALTH_STATES.AVAILABLE,
+    selectable: true,
+    inCooldown: false,
+    cooldownRemainingSec: 0
+  };
+}
+
 function getDiscoveredModelRecord(cfg, provider, modelId) {
   const cleanId = String(modelId || '').replace(/^models\//, '').trim();
   const list = cfg.discovery?.[provider]?.models || [];
@@ -637,8 +810,12 @@ function getDiscoveredModelRecord(cfg, provider, modelId) {
 }
 
 function ensureValidModelDefaults(cfg) {
-  const gemUsable = (cfg.discovery?.gemini?.models || []).filter((m) => m.usableForCopilot);
-  const groqUsable = (cfg.discovery?.groq?.models || []).filter((m) => m.usableForCopilot);
+  const isHealthySelectable = (prov, id) => {
+    const eff = getEffectiveModelHealth(cfg, prov, id);
+    return eff.status !== MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED;
+  };
+  const gemUsable = (cfg.discovery?.gemini?.models || []).filter((m) => m.usableForCopilot && isHealthySelectable('gemini', m.id));
+  const groqUsable = (cfg.discovery?.groq?.models || []).filter((m) => m.usableForCopilot && isHealthySelectable('groq', m.id));
 
   const pickBestGemini = (exclude = '') => {
     const prefs = [
@@ -663,11 +840,16 @@ function ensureValidModelDefaults(cfg) {
     return groqUsable.find((m) => m.id !== exclude)?.id || '';
   };
 
-  if (!cfg.defaultModel || DEPRECATED_MODEL_RE.test(cfg.defaultModel) || (gemUsable.length && cfg.defaultProvider === 'gemini' && !gemUsable.some((m) => m.id === cfg.defaultModel))) {
+  if (
+    !cfg.defaultModel ||
+    DEPRECATED_MODEL_RE.test(cfg.defaultModel) ||
+    !isHealthySelectable(cfg.defaultProvider, cfg.defaultModel) ||
+    (gemUsable.length && cfg.defaultProvider === 'gemini' && !gemUsable.some((m) => m.id === cfg.defaultModel))
+  ) {
     if (gemUsable.length) {
       cfg.defaultProvider = 'gemini';
       cfg.defaultModel = pickBestGemini();
-    } else if (groqUsable.length && !process.env.GEMINI_API_KEY) {
+    } else if (groqUsable.length) {
       cfg.defaultProvider = 'groq';
       cfg.defaultModel = pickBestGroq();
     } else if (!cfg.defaultModel) {
@@ -676,7 +858,12 @@ function ensureValidModelDefaults(cfg) {
     }
   }
 
-  if (!cfg.fallbackModel || DEPRECATED_MODEL_RE.test(cfg.fallbackModel) || cfg.fallbackModel === cfg.defaultModel) {
+  if (
+    !cfg.fallbackModel ||
+    DEPRECATED_MODEL_RE.test(cfg.fallbackModel) ||
+    !isHealthySelectable(cfg.fallbackProvider || cfg.defaultProvider, cfg.fallbackModel) ||
+    cfg.fallbackModel === cfg.defaultModel
+  ) {
     if (cfg.fallbackProvider === 'gemini' && gemUsable.length) {
       cfg.fallbackModel = pickBestGemini(cfg.defaultModel);
     } else if (groqUsable.length) {
@@ -685,9 +872,13 @@ function ensureValidModelDefaults(cfg) {
     }
   }
 
-  if (!cfg.crossProviderFallbackModel && groqUsable.length) {
-    cfg.crossProviderFallbackProvider = 'groq';
-    cfg.crossProviderFallbackModel = pickBestGroq();
+  if (!cfg.crossProviderFallbackModel || DEPRECATED_MODEL_RE.test(cfg.crossProviderFallbackModel) || !isHealthySelectable(cfg.crossProviderFallbackProvider || 'groq', cfg.crossProviderFallbackModel)) {
+    if (groqUsable.length) {
+      cfg.crossProviderFallbackProvider = 'groq';
+      cfg.crossProviderFallbackModel = pickBestGroq();
+    } else {
+      cfg.crossProviderFallbackModel = '';
+    }
   }
 }
 
@@ -708,7 +899,9 @@ function updateModelTelemetry(provider, modelId, telemetryPatch = {}) {
   const existing = cfg.modelHealth[key] || {
     provider,
     model: modelId,
-    status: 'unknown',
+    status: MODEL_HEALTH_STATES.AVAILABLE,
+    consecutiveFailures: 0,
+    cooldownUntil: null,
     lastSuccessAt: null,
     lastFailureAt: null,
     lastErrorCategory: null,
@@ -718,8 +911,26 @@ function updateModelTelemetry(provider, modelId, telemetryPatch = {}) {
     testedCapabilities: null
   };
   const next = { ...existing, ...telemetryPatch };
+  if (telemetryPatch.status === MODEL_HEALTH_STATES.AVAILABLE) {
+    next.consecutiveFailures = 0;
+    next.cooldownUntil = null;
+    next.lastErrorCategory = null;
+    next.lastErrorMessage = null;
+  }
   cfg.modelHealth[key] = next;
-  if (telemetryPatch.status === 'available' && telemetryPatch.recordAsLastUsed) {
+  if (next.status === MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED) {
+    if (cfg.defaultProvider === provider && cfg.defaultModel === modelId) {
+      cfg.defaultModel = '';
+    }
+    if ((cfg.fallbackProvider || cfg.defaultProvider) === provider && cfg.fallbackModel === modelId) {
+      cfg.fallbackModel = '';
+    }
+    if ((cfg.crossProviderFallbackProvider || 'groq') === provider && cfg.crossProviderFallbackModel === modelId) {
+      cfg.crossProviderFallbackModel = '';
+    }
+    ensureValidModelDefaults(cfg);
+  }
+  if (telemetryPatch.status === MODEL_HEALTH_STATES.AVAILABLE && telemetryPatch.recordAsLastUsed) {
     cfg.lastUsed = {
       provider,
       model: modelId,
@@ -730,6 +941,69 @@ function updateModelTelemetry(provider, modelId, telemetryPatch = {}) {
   }
   saveModelConfig(cfg);
   return next;
+}
+
+function classifyAndRecordModelHealth(provider, modelId, err, httpStatus = null, headers = null, extra = {}) {
+  const cls = classifyProviderError(err, httpStatus);
+  const cfg = loadModelConfig();
+  const key = modelHealthKey(provider, modelId);
+  const existing = cfg.modelHealth[key] || {};
+  const consecutiveFailures = Number(existing.consecutiveFailures || 0) + 1;
+  const nowIso = new Date().toISOString();
+  const safeErrMsg = redactSecretText(err?.message || cls.userMessage).slice(0, 200);
+
+  let cooldownUntil = null;
+  if (cls.healthStatus === MODEL_HEALTH_STATES.TEMPORARILY_UNAVAILABLE) {
+    const cooldownMs = parseRetryAfterMs(headers, err, consecutiveFailures);
+    cooldownUntil = new Date(Date.now() + cooldownMs).toISOString();
+  }
+
+  const telemetry = updateModelTelemetry(provider, modelId, {
+    status: cls.healthStatus,
+    consecutiveFailures,
+    cooldownUntil,
+    lastFailureAt: nowIso,
+    lastErrorCategory: cls.category,
+    lastErrorMessage: safeErrMsg,
+    lastApiMethod: extra.apiMethod || existing.lastApiMethod || null
+  });
+
+  if (typeof recordError === 'function') {
+    recordError(`${provider}:${modelId}`, `${cls.category}: ${safeErrMsg}`);
+  }
+  if (typeof recordModelMetrics === 'function') {
+    recordModelMetrics({
+      provider,
+      model: modelId,
+      taskKey: extra.taskKey || 'general',
+      apiMethod: extra.apiMethod || 'auto',
+      ok: false,
+      errorCategory: cls.category
+    });
+  }
+  try {
+    require('./monitoringService').captureError({
+      source: 'backend',
+      category: 'ai',
+      severity: cls.category === 'auth_error' || cls.category === 'permission_error' ? 'critical' : 'error',
+      module: `ai-${provider}`,
+      errorType: `Ai_${cls.category}`,
+      message: `${provider}/${modelId} (${extra.taskKey || 'general'}) failed: ${safeErrMsg}`,
+      stack: err?.stack || '',
+      statusCode: cls.httpStatus || 502,
+      context: {
+        provider,
+        model: modelId,
+        taskKey: extra.taskKey || 'general',
+        apiMethod: extra.apiMethod || 'auto',
+        errorCategory: cls.category,
+        healthStatus: cls.healthStatus,
+        cooldownUntil
+      }
+    });
+  } catch (_) {}
+
+  return { classified: cls, telemetry, safeErrMsg, cooldownUntil };
 }
 
 // Extract rate limit info from HTTP response headers (when exposed by Groq or Google REST)
@@ -1042,42 +1316,49 @@ async function callSingleAdapter({ provider, model, apiMethod = 'auto', systemIn
   return out;
 }
 
-function isModelCompatibleWithTask(cfg, provider, modelId, taskKey) {
+function isModelCompatibleWithTask(cfg, provider, modelId, taskKey, requiredCapabilities = []) {
   const def = TASK_DEFINITIONS.find((t) => t.key === taskKey);
-  if (!def) return { ok: true };
+  const reqCaps = Array.from(new Set([...(def?.requires || ['text']), ...(Array.isArray(requiredCapabilities) ? requiredCapabilities : [])]));
   const cleanId = String(modelId || '').replace(/^models\//, '').trim();
   if (!cleanId) return { ok: false, reason: 'Model ID cannot be empty.' };
   if (DEPRECATED_MODEL_RE.test(cleanId)) {
     return { ok: false, reason: `Model "${cleanId}" is deprecated and unsupported.` };
   }
+  const health = getEffectiveModelHealth(cfg, provider, cleanId);
+  if (health.status === MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED) {
+    return { ok: false, reason: `Model "${cleanId}" is marked permanently unsupported on ${provider}.` };
+  }
   const rec = getDiscoveredModelRecord(cfg, provider, cleanId);
   if (!rec) {
-    // Allow if discovery hasn't run yet for non-deprecated known ID, but check modality regex
     if (/embedding|whisper|guard|tts|transcribe|imagen|lyria|veo|genie|decision/i.test(cleanId)) {
-      return { ok: false, reason: `Model "${cleanId}" is a specialized modality model and incompatible with ${def.label}.` };
+      return { ok: false, reason: `Model "${cleanId}" is a specialized modality model and incompatible with ${def?.label || taskKey}.` };
+    }
+    if (reqCaps.includes('multimodal') && provider === 'groq' && !/vision|llama-4/i.test(cleanId)) {
+      return { ok: false, reason: `Model "${cleanId}" does not support multimodal image input.` };
     }
     return { ok: true, warning: 'Not yet confirmed via discovery.' };
   }
   if (!rec.usableForCopilot) {
     return { ok: false, reason: `Model "${cleanId}" (${rec.modalityCategory}) cannot handle text Copilot tasks.` };
   }
-  for (const reqCap of def.requires || []) {
+  for (const reqCap of reqCaps) {
     if (rec.capabilities && rec.capabilities[reqCap] === false) {
-      return { ok: false, reason: `Model "${cleanId}" lacks required capability "${reqCap}" for ${def.label}.` };
+      return { ok: false, reason: `Model "${cleanId}" lacks required capability "${reqCap}" for ${def?.label || taskKey}.` };
     }
   }
   return { ok: true, record: rec };
 }
 
-function resolveCandidateChain(cfg, taskKey = 'casual_chat', overrideModelSpec = null) {
+function resolveCandidateChain(cfg, taskKey = 'casual_chat', overrideModelSpec = null, requiredCapabilities = []) {
   const taskCfg = cfg.tasks?.[taskKey] || { useDefault: true };
   const hasExplicitOverride = Boolean(overrideModelSpec && overrideModelSpec.model);
   if (hasExplicitOverride) {
     const ovProv = overrideModelSpec.provider || cfg.defaultProvider || 'gemini';
-    const compat = isModelCompatibleWithTask(cfg, ovProv, overrideModelSpec.model, taskKey);
+    const compat = isModelCompatibleWithTask(cfg, ovProv, overrideModelSpec.model, taskKey, requiredCapabilities);
     if (!compat.ok) {
-      const err = new Error(`Selected model rejected: ${compat.reason}`);
+      const err = new Error(USER_ERROR_MESSAGES.MODEL_NO_LONGER_SUPPORTED);
       err.status = 400;
+      err.errorCategory = 'model_not_found';
       throw err;
     }
   }
@@ -1086,60 +1367,77 @@ function resolveCandidateChain(cfg, taskKey = 'casual_chat', overrideModelSpec =
   const primaryModel = overrideModelSpec?.model || (!taskCfg.useDefault && taskCfg.model ? taskCfg.model : cfg.defaultModel);
   const primaryApiMethod = overrideModelSpec?.apiMethod || (!taskCfg.useDefault && taskCfg.apiMethod ? taskCfg.apiMethod : cfg.defaultApiMethod || 'auto');
 
-  const candidates = [];
+  const rawCandidates = [];
   const seen = new Set();
   const pushCandidate = (provider, model, apiMethod = 'auto', role = 'primary') => {
     const clean = String(model || '').replace(/^models\//, '').trim();
     if (!provider || !clean) return;
     if (DEPRECATED_MODEL_RE.test(clean)) return;
-    const compat = isModelCompatibleWithTask(cfg, provider, clean, taskKey);
+    const compat = isModelCompatibleWithTask(cfg, provider, clean, taskKey, requiredCapabilities);
     if (!compat.ok) return;
+    const health = getEffectiveModelHealth(cfg, provider, clean);
+    if (health.status === MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED) return;
+    if (health.status === MODEL_HEALTH_STATES.TEMPORARILY_UNAVAILABLE && health.inCooldown) return;
     const k = `${provider}:${clean}`;
     if (seen.has(k)) return;
     seen.add(k);
-    candidates.push({ provider, model: clean, apiMethod, role });
+    rawCandidates.push({
+      provider,
+      model: clean,
+      apiMethod,
+      role,
+      healthStatus: health.status
+    });
   };
 
   pushCandidate(primaryProvider, primaryModel, primaryApiMethod, 'primary');
 
-  if (overrideModelSpec?.disableFallback) {
-    return candidates;
-  }
-
-  // Task-level fallback
-  if (!taskCfg.useDefault && taskCfg.fallbackModel) {
-    pushCandidate(taskCfg.fallbackProvider || primaryProvider, taskCfg.fallbackModel, 'auto', 'task_fallback');
-  }
-
-  // Global same-provider fallback
-  if (cfg.fallbackModel) {
-    pushCandidate(cfg.fallbackProvider || cfg.defaultProvider, cfg.fallbackModel, 'auto', 'global_fallback');
-  }
-
-  // Cross-provider compatible fallback if enabled
-  if (cfg.enableCrossProviderFallback !== false) {
-    if (cfg.crossProviderFallbackModel) {
-      pushCandidate(cfg.crossProviderFallbackProvider || 'groq', cfg.crossProviderFallbackModel, 'auto', 'cross_provider_fallback');
+  if (!overrideModelSpec?.disableFallback) {
+    if (!taskCfg.useDefault && taskCfg.fallbackModel) {
+      pushCandidate(taskCfg.fallbackProvider || primaryProvider, taskCfg.fallbackModel, 'auto', 'task_fallback');
     }
-    const otherProv = primaryProvider === 'gemini' ? 'groq' : 'gemini';
-    const otherDiscovered = (cfg.discovery?.[otherProv]?.models || []).filter((m) => m.usableForCopilot);
-    for (const m of otherDiscovered.slice(0, 3)) {
-      pushCandidate(otherProv, m.id, 'auto', 'discovered_cross_fallback');
+
+    if (cfg.fallbackModel) {
+      pushCandidate(cfg.fallbackProvider || cfg.defaultProvider, cfg.fallbackModel, 'auto', 'global_fallback');
+    }
+
+    const sameDiscovered = (cfg.discovery?.[primaryProvider]?.models || []).filter((m) => m.usableForCopilot);
+    for (const m of sameDiscovered.slice(0, 5)) {
+      pushCandidate(primaryProvider, m.id, 'auto', 'discovered_fallback');
+    }
+
+    if (cfg.enableCrossProviderFallback !== false) {
+      if (cfg.crossProviderFallbackModel) {
+        pushCandidate(cfg.crossProviderFallbackProvider || 'groq', cfg.crossProviderFallbackModel, 'auto', 'cross_provider_fallback');
+      }
+      const otherProv = primaryProvider === 'gemini' ? 'groq' : 'gemini';
+      const otherDiscovered = (cfg.discovery?.[otherProv]?.models || []).filter((m) => m.usableForCopilot);
+      for (const m of otherDiscovered.slice(0, 4)) {
+        pushCandidate(otherProv, m.id, 'auto', 'discovered_cross_fallback');
+      }
     }
   }
 
-  // Remaining discovered usable models on primary provider
-  const sameDiscovered = (cfg.discovery?.[primaryProvider]?.models || []).filter((m) => m.usableForCopilot);
-  for (const m of sameDiscovered.slice(0, 4)) {
-    pushCandidate(primaryProvider, m.id, 'auto', 'discovered_fallback');
-  }
-
-  return candidates;
+  // Rank healthy 'available' models ahead of 'degraded' fallbacks while preserving primary priority when available
+  const roleOrder = {
+    primary: 0,
+    task_fallback: 1,
+    global_fallback: 2,
+    discovered_fallback: 3,
+    cross_provider_fallback: 4,
+    discovered_cross_fallback: 5
+  };
+  return rawCandidates.sort((a, b) => {
+    const degA = a.healthStatus === MODEL_HEALTH_STATES.DEGRADED ? 1 : 0;
+    const degB = b.healthStatus === MODEL_HEALTH_STATES.DEGRADED ? 1 : 0;
+    if (degA !== degB) return degA - degB;
+    return (roleOrder[a.role] ?? 9) - (roleOrder[b.role] ?? 9);
+  });
 }
 
-async function getPublicAiCandidateChain() {
+async function getPublicAiCandidateChain(requiredCapabilities = []) {
   const cfg = await ensureDiscoveredIfEmpty();
-  const chain = resolveCandidateChain(cfg, 'public_ai');
+  const chain = resolveCandidateChain(cfg, 'public_ai', null, requiredCapabilities);
   return { config: cfg, candidates: chain };
 }
 
@@ -1153,6 +1451,7 @@ class AiProviderFailureError extends Error {
     this.httpStatus = details.httpStatus || 502;
     this.retryable = details.retryable !== false;
     this.attempts = details.attempts || [];
+    this.modelStatusSummary = details.modelStatusSummary || [];
   }
 }
 
@@ -1164,20 +1463,32 @@ async function executeTaskGeneration({
   maxTokens = 1800,
   timeoutMs = 15000,
   overrideModelSpec = null,
-  jsonObjectMode = false
+  jsonObjectMode = false,
+  requiredCapabilities = []
 }) {
   const cfg = await ensureDiscoveredIfEmpty();
-  const candidates = resolveCandidateChain(cfg, taskKey, overrideModelSpec);
+  const taskCfg = cfg.tasks?.[taskKey] || { useDefault: true };
+  const intendedProvider = overrideModelSpec?.provider || (!taskCfg.useDefault && taskCfg.provider ? taskCfg.provider : cfg.defaultProvider);
+  const intendedModel = overrideModelSpec?.model || (!taskCfg.useDefault && taskCfg.model ? taskCfg.model : cfg.defaultModel);
+  const candidates = resolveCandidateChain(cfg, taskKey, overrideModelSpec, requiredCapabilities);
 
   if (!candidates.length) {
+    const primaryHealth = intendedModel ? getEffectiveModelHealth(cfg, intendedProvider, intendedModel) : null;
+    const cat =
+      primaryHealth?.status === MODEL_HEALTH_STATES.TEMPORARILY_UNAVAILABLE
+        ? 'rate_limit'
+        : primaryHealth?.status === MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED
+          ? 'model_not_found'
+          : 'no_compatible_model';
     throw new AiProviderFailureError(
-      'No compatible AI model is currently configured or available for this task. Open Model Control Centre to discover and test available models.',
+      normalizeUserFacingAiError({ errorCategory: cat, httpStatus: cat === 'rate_limit' ? 429 : 503 }),
       {
         code: 'NO_COMPATIBLE_MODEL',
-        errorCategory: 'model_not_found',
-        httpStatus: 503,
+        errorCategory: cat,
+        httpStatus: cat === 'rate_limit' ? 429 : 503,
         retryable: true,
-        attempts: []
+        attempts: [],
+        modelStatusSummary: getSelectableModelsOverview(cfg)
       }
     );
   }
@@ -1186,19 +1497,15 @@ async function executeTaskGeneration({
   const brokenAuthProviders = new Set();
 
   for (const cand of candidates) {
-    // Do NOT waste calls retrying more models on a provider whose key just returned auth/permission failure
     if (brokenAuthProviders.has(cand.provider)) {
       continue;
     }
 
-    // Skip a model that returned 404 model_not_found very recently (< 10 mins ago) if another primary/discovered candidate exists
-    const health = cfg.modelHealth[modelHealthKey(cand.provider, cand.model)];
-    if (
-      cand.role !== 'primary' &&
-      health?.lastErrorCategory === 'model_not_found' &&
-      health?.lastFailureAt &&
-      Date.now() - new Date(health.lastFailureAt).getTime() < 10 * 60 * 1000
-    ) {
+    const liveHealth = getEffectiveModelHealth(loadModelConfig(), cand.provider, cand.model);
+    if (liveHealth.status === MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED) {
+      continue;
+    }
+    if (liveHealth.status === MODEL_HEALTH_STATES.TEMPORARILY_UNAVAILABLE && liveHealth.inCooldown) {
       continue;
     }
 
@@ -1216,16 +1523,41 @@ async function executeTaskGeneration({
         taskKey,
         jsonObjectMode
       });
+      const switchedFromOriginal = Boolean(
+        cand.role !== 'primary' ||
+        (intendedModel && (cand.provider !== intendedProvider || cand.model !== intendedModel))
+      );
+      const skippedPrimaryReason = switchedFromOriginal && attempts[0]?.category
+        ? attempts[0].category
+        : switchedFromOriginal
+          ? 'cooldown_or_health'
+          : null;
       return {
         ...result,
         taskKey,
-        usedFallback: cand.role !== 'primary',
+        usedFallback: switchedFromOriginal,
+        fallbackInfo: switchedFromOriginal
+          ? {
+              usedFallback: true,
+              originalProvider: intendedProvider || null,
+              originalModel: intendedModel || null,
+              activeProvider: result.provider,
+              activeModel: result.model,
+              reason: skippedPrimaryReason
+            }
+          : { usedFallback: false },
         candidateRole: cand.role,
         attempts: [...attempts, { provider: cand.provider, model: cand.model, apiMethod: result.apiMethod, ok: true, latencyMs: result.latencyMs }]
       };
     } catch (err) {
-      const classified = classifyProviderError(err, err?.status);
-      const safeErrMsg = redactSecretText(err?.message || classified.userMessage).slice(0, 220);
+      const { classified, safeErrMsg } = classifyAndRecordModelHealth(
+        cand.provider,
+        cand.model,
+        err,
+        err?.status,
+        err?.rateLimits || err?.headers,
+        { apiMethod: cand.apiMethod, taskKey }
+      );
       attempts.push({
         provider: cand.provider,
         model: cand.model,
@@ -1239,55 +1571,27 @@ async function executeTaskGeneration({
       if (classified.category === 'auth_error' || classified.category === 'permission_error') {
         brokenAuthProviders.add(cand.provider);
       }
-
-      updateModelTelemetry(cand.provider, cand.model, {
-        status: 'unavailable',
-        lastFailureAt: new Date().toISOString(),
-        lastErrorCategory: classified.category,
-        lastErrorMessage: safeErrMsg,
-        lastApiMethod: cand.apiMethod
-      });
-      recordError(`${cand.provider}:${cand.model}`, `${classified.category}: ${safeErrMsg}`);
-      if (typeof recordModelMetrics === 'function') {
-        recordModelMetrics({
-          provider: cand.provider,
-          model: cand.model,
-          taskKey,
-          apiMethod: cand.apiMethod,
-          ok: false,
-          errorCategory: classified.category
-        });
-      }
       console.warn(`[aiModelService] ${cand.provider}/${cand.model} (${taskKey}) failed [${classified.category}]: ${safeErrMsg}`);
-      try {
-        require('./monitoringService').captureError({
-          source: 'backend',
-          category: 'ai',
-          severity: classified.category === 'auth_error' || classified.category === 'permission_error' ? 'critical' : 'error',
-          module: `ai-${cand.provider}`,
-          errorType: `Ai_${classified.category}`,
-          message: `${cand.provider}/${cand.model} (${taskKey}) failed: ${safeErrMsg}`,
-          stack: err?.stack || '',
-          statusCode: classified.httpStatus || 502,
-          context: { provider: cand.provider, model: cand.model, taskKey, apiMethod: cand.apiMethod, errorCategory: classified.category }
-        });
-      } catch (_) {}
     }
   }
 
   const last = attempts[attempts.length - 1] || {};
-  const finalStatus = last.httpStatus || 502;
-  const finalCat = last.category || 'provider_error';
+  const finalStatus = last.httpStatus || 503;
+  const finalCat = last.category || 'no_compatible_model';
+  const safeUserMessage = normalizeUserFacingAiError({
+    errorCategory: finalCat,
+    httpStatus: finalStatus,
+    attempts
+  });
   throw new AiProviderFailureError(
-    attempts.length
-      ? `All compatible AI models failed (${attempts.map((a) => `${a.provider}/${a.model}: ${a.category}`).join('; ')}).`
-      : 'AI providers are unavailable right now.',
+    safeUserMessage,
     {
       code: 'AI_PROVIDER_FAILED',
       errorCategory: finalCat,
-      httpStatus: finalStatus,
+      httpStatus: finalStatus >= 400 ? finalStatus : 503,
       retryable: finalCat !== 'auth_error' && finalCat !== 'permission_error',
-      attempts
+      attempts,
+      modelStatusSummary: getSelectableModelsOverview(loadModelConfig())
     }
   );
 }
@@ -1341,25 +1645,26 @@ async function testSingleModel({ provider = 'gemini', model, apiMethod = 'auto',
       throw new Error(`Unsupported provider: ${provider}`);
     }
   } catch (err) {
-    const cls = classifyProviderError(err, err?.status);
+    const { classified } = classifyAndRecordModelHealth(
+      provider,
+      cleanModel,
+      err,
+      err?.status,
+      err?.rateLimits || err?.headers,
+      { taskKey: 'model_test' }
+    );
     checks.connectivityAndAuth = {
       ok: false,
-      detail: `${cls.category}: ${redactSecretText(err.message)}`,
+      detail: classified.userMessage,
       latencyMs: Date.now() - startConn,
-      errorCategory: cls.category
+      errorCategory: classified.category
     };
-    updateModelTelemetry(provider, cleanModel, {
-      status: 'unavailable',
-      lastFailureAt: new Date().toISOString(),
-      lastErrorCategory: cls.category,
-      lastErrorMessage: redactSecretText(err.message).slice(0, 200)
-    });
     return {
       ok: false,
       provider,
       model: cleanModel,
-      overallStatus: 'unavailable',
-      errorCategory: cls.category,
+      overallStatus: classified.healthStatus,
+      errorCategory: classified.category,
       checks
     };
   }
@@ -1481,8 +1786,19 @@ async function testSingleModel({ provider = 'gemini', model, apiMethod = 'auto',
   }
 
   const allOk = checks.connectivityAndAuth.ok && checks.basicTextGeneration.ok;
+  let derivedStatus = MODEL_HEALTH_STATES.AVAILABLE;
+  let derivedCooldownUntil = null;
+  if (!allOk) {
+    const errCat = checks.basicTextGeneration.errorCategory || 'provider_error';
+    if (errCat === 'model_not_found') derivedStatus = MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED;
+    else if (errCat === 'rate_limit') {
+      derivedStatus = MODEL_HEALTH_STATES.TEMPORARILY_UNAVAILABLE;
+      derivedCooldownUntil = new Date(Date.now() + 60000).toISOString();
+    } else derivedStatus = MODEL_HEALTH_STATES.DEGRADED;
+  }
   updateModelTelemetry(provider, cleanModel, {
-    status: allOk ? 'available' : 'unavailable',
+    status: derivedStatus,
+    cooldownUntil: derivedCooldownUntil,
     ...(allOk
       ? {
           lastSuccessAt: new Date().toISOString(),
@@ -1511,7 +1827,7 @@ async function testSingleModel({ provider = 'gemini', model, apiMethod = 'auto',
       actor,
       action: 'test_model',
       resourceType: 'ai_model_control',
-      summary: `Tested AI model ${provider}/${cleanModel}: ${allOk ? 'Available' : 'Failed'} (text=${checks.basicTextGeneration.ok}, json=${checks.structuredJsonOutput.ok}, interactions=${checks.interactionsApiCheck.ok})`
+      summary: `Tested AI model ${provider}/${cleanModel}: ${allOk ? 'Available' : derivedStatus} (text=${checks.basicTextGeneration.ok}, json=${checks.structuredJsonOutput.ok}, interactions=${checks.interactionsApiCheck.ok})`
     });
   }
 
@@ -1519,7 +1835,7 @@ async function testSingleModel({ provider = 'gemini', model, apiMethod = 'auto',
     ok: allOk,
     provider,
     model: cleanModel,
-    overallStatus: allOk ? 'available' : 'unavailable',
+    overallStatus: derivedStatus,
     checks
   };
 }
@@ -1694,6 +2010,50 @@ function validateAndSaveModelConfig(patch = {}, actor = null) {
   return saved;
 }
 
+function getSelectableModelsOverview(cfgInput = null) {
+  const cfg = cfgInput || loadModelConfig();
+  const out = [];
+  const seen = new Set();
+  for (const prov of ['gemini', 'groq']) {
+    const models = (cfg.discovery?.[prov]?.models || []).filter((m) => m.usableForCopilot && !m.isDeprecated && !DEPRECATED_MODEL_RE.test(m.id));
+    for (const m of models) {
+      const eff = getEffectiveModelHealth(cfg, prov, m.id);
+      if (eff.status === MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED) continue;
+      const k = `${prov}:${m.id}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      out.push({
+        provider: prov,
+        id: m.id,
+        displayName: m.displayName || m.id,
+        capabilities: m.capabilities || { text: true },
+        apiMethodsSupported: m.apiMethodsSupported || [],
+        status: eff.status,
+        inCooldown: Boolean(eff.inCooldown),
+        cooldownRemainingSec: eff.cooldownRemainingSec || 0,
+        lastLatencyMs: eff.lastLatencyMs || null
+      });
+    }
+  }
+  if (!out.length && cfg.defaultModel && !DEPRECATED_MODEL_RE.test(cfg.defaultModel)) {
+    const eff = getEffectiveModelHealth(cfg, cfg.defaultProvider, cfg.defaultModel);
+    if (eff.status !== MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED) {
+      out.push({
+        provider: cfg.defaultProvider,
+        id: cfg.defaultModel,
+        displayName: cfg.defaultModel,
+        capabilities: { text: true, reasoning: true, structuredOutput: true },
+        apiMethodsSupported: [],
+        status: eff.status,
+        inCooldown: Boolean(eff.inCooldown),
+        cooldownRemainingSec: eff.cooldownRemainingSec || 0,
+        lastLatencyMs: eff.lastLatencyMs || null
+      });
+    }
+  }
+  return out;
+}
+
 async function getControlCentreOverview() {
   const cfg = await ensureDiscoveredIfEmpty();
   const usage = typeof loadUsage === 'function' ? loadUsage() : {};
@@ -1718,6 +2078,7 @@ async function getControlCentreOverview() {
     tasks: TASK_DEFINITIONS,
     supportedApiMethods: SUPPORTED_API_METHODS,
     config: cfg,
+    selectableModels: getSelectableModelsOverview(cfg),
     usage: {
       ...usage,
       costDisclosure:
@@ -1730,6 +2091,8 @@ async function getControlCentreOverview() {
 module.exports = {
   TASK_DEFINITIONS,
   SUPPORTED_API_METHODS,
+  MODEL_HEALTH_STATES,
+  USER_ERROR_MESSAGES,
   DEPRECATIONS_BLOCKED_RE: DEPRECATED_MODEL_RE,
   isGemini4TextModel,
   loadModelConfig,
@@ -1741,7 +2104,12 @@ module.exports = {
   executeTaskGeneration,
   callSingleAdapter,
   getPublicAiCandidateChain,
+  resolveCandidateChain,
   updateModelTelemetry,
+  classifyAndRecordModelHealth,
+  getEffectiveModelHealth,
+  getSelectableModelsOverview,
+  normalizeUserFacingAiError,
   getControlCentreOverview,
   getProviderCredentialsStatus,
   classifyProviderError,

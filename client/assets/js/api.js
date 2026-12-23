@@ -115,6 +115,10 @@ class PortfolioAPI {
         const err = new Error(data.message || `Request failed (HTTP ${response.status})`);
         err.status = response.status;
         err.data = data;
+        err.aiFailed = Boolean(data.aiFailed);
+        err.errorCategory = data.errorCategory || null;
+        err.retryable = data.retryable !== undefined ? data.retryable : true;
+        err.modelStatusSummary = Array.isArray(data.modelStatusSummary) ? data.modelStatusSummary : null;
         const backendCaptured = response.headers.get('x-monitoring-captured') === '1';
         if (response.status >= 500 && !backendCaptured && typeof window !== 'undefined' && window.GeeoohClientMonitor && !String(endpoint || '').includes('/public/monitoring/')) {
           window.GeeoohClientMonitor.reportError({
@@ -430,7 +434,7 @@ class PortfolioAPI {
 
   // Admin API endpoints
   async getAdminStats() {
-    return this.fetchAPI('/admin/stats');
+    return this.fetchAPI('/admin/stats', { cache: 'no-store' });
   }
 
   async getAdminActivity(limit = 30) {
@@ -566,7 +570,7 @@ class PortfolioAPI {
   // Newsletter Admin
   async getNewsletterSubscribers(params = {}) {
     const qs = new URLSearchParams(params).toString();
-    return this.fetchAPI(`/admin/newsletter${qs ? '?' + qs : ''}`);
+    return this.fetchAPI(`/admin/newsletter${qs ? '?' + qs : ''}`, { cache: 'no-store' });
   }
   async updateNewsletterSubscriber(id, data) {
     return this.fetchAPI(`/admin/newsletter/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(data) });
@@ -611,12 +615,13 @@ class PortfolioAPI {
   async inviteAdminUser(id) { return this.fetchAPI(`/admin/users/${encodeURIComponent(id)}/invite`, { method: 'POST', timeoutMs: 25000, noRetry: true }); }
   async revokeAdminUserInvite(id) { return this.fetchAPI(`/admin/users/${encodeURIComponent(id)}/invite`, { method: 'DELETE', noRetry: true }); }
   async updateAdminUser(id, data) { return this.fetchAPI(`/admin/users/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(data) }); }
+  async resetUserTwoFactor(id) { return this.fetchAPI(`/admin/users/${encodeURIComponent(id)}/reset-2fa`, { method: 'POST', noRetry: true }); }
   async extendAdminUser(id, data = {}) { return this.fetchAPI(`/admin/users/${encodeURIComponent(id)}/extend`, { method: 'POST', body: JSON.stringify(data), noRetry: true }); }
   async revokeAdminUser(id, reason = '') { return this.fetchAPI(`/admin/users/${encodeURIComponent(id)}/revoke`, { method: 'POST', body: JSON.stringify({ reason }), noRetry: true }); }
   async deleteAdminUser(id) { return this.fetchAPI(`/admin/users/${encodeURIComponent(id)}`, { method: 'DELETE' }); }
 
   // Private Admin AI Copilot
-  async getAdminAiState() { return this.fetchAPI('/admin/ai/state'); }
+  async getAdminAiState() { return this.fetchAPI('/admin/ai/state', { cache: 'no-store' }); }
   async sendAdminAiMessage(payload) { return this.fetchAPI('/admin/ai/chat', { method: 'POST', body: JSON.stringify(payload), timeoutMs: 30000, noRetry: true }); }
   async clearAdminAiHistory() { return this.fetchAPI('/admin/ai/history', { method: 'DELETE' }); }
   async createAdminAiInstruction(payload) { return this.fetchAPI('/admin/ai/instructions', { method: 'POST', body: JSON.stringify(payload) }); }
@@ -630,14 +635,14 @@ class PortfolioAPI {
   async rejectAdminAiBatch(batchId, reason = '') { return this.fetchAPI(`/admin/ai/proposals/batch/${encodeURIComponent(batchId)}/reject`, { method: 'POST', body: JSON.stringify({ reason }) }); }
 
   // AI Model Control Centre
-  async getAdminAiModelsOverview() { return this.fetchAPI('/admin/ai/models/overview', { timeoutMs: 20000 }); }
+  async getAdminAiModelsOverview() { return this.fetchAPI('/admin/ai/models/overview', { cache: 'no-store', timeoutMs: 20000 }); }
   async discoverAdminAiModels(provider = 'all') { return this.fetchAPI('/admin/ai/models/discover', { method: 'POST', body: JSON.stringify({ provider }), timeoutMs: 25000, noRetry: true }); }
   async testAdminAiModel(payload) { return this.fetchAPI('/admin/ai/models/test', { method: 'POST', body: JSON.stringify(payload || {}), timeoutMs: 35000, noRetry: true }); }
   async updateAdminAiModelsConfig(payload) { return this.fetchAPI('/admin/ai/models/config', { method: 'PUT', body: JSON.stringify(payload || {}), noRetry: true }); }
   async verifyAdminAiCredentials() { return this.fetchAPI('/admin/ai/models/verify-credentials', { method: 'POST', timeoutMs: 20000, noRetry: true }); }
 
   // Media Library & Uploads
-  async getAdminMedia() { return this.fetchAPI('/admin/media'); }
+  async getAdminMedia() { return this.fetchAPI('/admin/media', { cache: 'no-store' }); }
   async deleteAdminMedia(id, force = false) {
     const qs = force ? '?force=1' : '';
     return this.fetchAPI(`/admin/media/${encodeURIComponent(id)}${qs}`, { method: 'DELETE' });
@@ -646,10 +651,120 @@ class PortfolioAPI {
     return this.fetchAPI('/admin/resume', { method: 'DELETE' });
   }
 
-  // Messages
+  // Messages & Communications Centre
   async getMessages(params = {}) {
     const queryString = new URLSearchParams(params).toString();
-    return this.fetchAPI(`/messages${queryString ? '?' + queryString : ''}`);
+    return this.fetchAPI(`/messages${queryString ? '?' + queryString : ''}`, { cache: 'no-store' });
+  }
+
+  async assignConversation(conversationId, assigneeEmail) {
+    return this.fetchAPI(`/messages/conversations/${encodeURIComponent(conversationId)}/assign`, {
+      method: 'PATCH',
+      body: JSON.stringify({ assigneeEmail: assigneeEmail || '' }),
+      noRetry: true
+    });
+  }
+
+  async updateConversationStatus(conversationId, action) {
+    return this.fetchAPI(`/messages/conversations/${encodeURIComponent(conversationId)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ action }),
+      noRetry: true
+    });
+  }
+
+  async getCommsConfig() {
+    return this.fetchAPI('/comms/config', { cache: 'no-store' });
+  }
+
+  async getCommsMembers() {
+    return this.fetchAPI('/comms/members', { cache: 'no-store' });
+  }
+
+  async getTeamConversations() {
+    return this.fetchAPI('/comms/team/conversations', { cache: 'no-store' });
+  }
+
+  async createTeamConversation(payload = {}) {
+    return this.fetchAPI('/comms/team/conversations', {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+      noRetry: true
+    });
+  }
+
+  async updateTeamConversation(id, payload = {}) {
+    return this.fetchAPI(`/comms/team/conversations/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload || {}),
+      noRetry: true
+    });
+  }
+
+  async getTeamMessages(conversationId) {
+    return this.fetchAPI(`/comms/team/conversations/${encodeURIComponent(conversationId)}/messages`, { cache: 'no-store' });
+  }
+
+  async sendTeamMessage(conversationId, payload = {}) {
+    return this.fetchAPI(`/comms/team/conversations/${encodeURIComponent(conversationId)}/messages`, {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+      noRetry: true
+    });
+  }
+
+  async markTeamReceipt(conversationId, payload = {}) {
+    return this.fetchAPI(`/comms/team/conversations/${encodeURIComponent(conversationId)}/receipt`, {
+      method: 'PUT',
+      body: JSON.stringify(payload || {}),
+      noRetry: true
+    });
+  }
+
+  async uploadTeamAttachment(file) {
+    const formData = new FormData();
+    formData.append('file', file);
+    const response = await fetch(`${API_CONFIG.BASE_URL}/comms/team/upload`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      body: formData
+    });
+    const data = await this.parseResponseJson(response);
+    if (!response.ok) {
+      const err = new Error(data.message || `Upload failed (HTTP ${response.status})`);
+      err.status = response.status;
+      err.data = data;
+      throw err;
+    }
+    return data;
+  }
+
+  async getCommsNotifications(params = {}) {
+    const clean = {};
+    Object.keys(params || {}).forEach((k) => {
+      if (params[k] !== undefined && params[k] !== null && params[k] !== '') {
+        clean[k] = String(params[k]);
+      }
+    });
+    const qs = new URLSearchParams(clean).toString();
+    return this.fetchAPI(`/comms/notifications${qs ? '?' + qs : ''}`, { cache: 'no-store' });
+  }
+
+  async updateCommsNotificationStatus(id, status) {
+    return this.fetchAPI(`/comms/notifications/${encodeURIComponent(id)}/status`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+      noRetry: true
+    });
+  }
+
+  async bulkUpdateCommsNotifications(payload = {}) {
+    return this.fetchAPI('/comms/notifications/bulk-status', {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
+      noRetry: true
+    });
   }
 
   async replyToMessage(id, replyContent) {

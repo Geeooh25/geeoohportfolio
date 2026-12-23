@@ -613,8 +613,35 @@
       setVal('setEmailFooterText', eb.footerText ?? 'Built by Ganiyu Usman (GEEOOH) · Lagos, Nigeria');
       syncEmailLogoAssetPreviewUI();
       renderEmailBrandingPreview();
+
+      const sharedCommsOn = Boolean(s.teamCommunication?.sharedTeamCommunicationEnabled);
+      syncTeamCommsVisibilityUI(sharedCommsOn);
     } catch (err) {
       window.Admin.showToast(err.message || 'Unable to load settings', 'error');
+    }
+  }
+
+  function syncTeamCommsVisibilityUI(enabled) {
+    const chk = document.getElementById('setSharedTeamCommsEnabled');
+    const badge = document.getElementById('teamCommsVisibilityBadge');
+    const saveBtn = document.getElementById('saveTeamCommsVisibilityBtn');
+    const hintEl = document.getElementById('teamCommsOwnerOnlyHint');
+    const isOwner = Boolean(canManageTemporaryAccounts || window.Admin?.currentUser?.isOwner);
+    const val = Boolean(enabled);
+    if (chk) {
+      chk.checked = val;
+      chk.disabled = !isOwner;
+    }
+    if (badge) {
+      badge.textContent = val ? 'Shared Spaces Enabled' : 'Private DMs & Groups Only';
+      badge.className = val ? 'admin-badge-ok' : 'admin-badge-neutral';
+    }
+    if (saveBtn) {
+      saveBtn.disabled = !isOwner;
+      saveBtn.classList.toggle('is-hidden', !isOwner);
+    }
+    if (hintEl) {
+      hintEl.classList.toggle('is-hidden', isOwner);
     }
   }
 
@@ -679,6 +706,9 @@
         enabled: document.getElementById('setRingEnabled')?.checked ?? true,
         title: document.getElementById('setRingTitle')?.value.trim(),
         hintText: document.getElementById('setRingHint')?.value.trim()
+      },
+      teamCommunication: {
+        sharedTeamCommunicationEnabled: Boolean(document.getElementById('setSharedTeamCommsEnabled')?.checked)
       },
       emailBranding: getEmailBrandingFormPayload(),
       maintenance: getMaintenanceFormPayload()
@@ -1063,6 +1093,9 @@
                 ? `<button type="button" class="js-extend-user" data-id="${esc(uid)}" title="Extend Temporary Access"><span class="material-symbols-outlined">more_time</span></button>
                    ${String(u.accessStatus || '') !== 'revoked' ? `<button type="button" class="danger js-revoke-temp-user" data-id="${esc(uid)}" title="Revoke Temporary Access Immediately"><span class="material-symbols-outlined">block</span></button>` : ''}`
                 : ''}
+              ${u.twoFactorEnabled && canManageTemporaryAccounts
+                ? `<button type="button" class="danger js-reset-user-2fa" data-id="${esc(uid)}" title="Reset 2FA (Clears corrupted/lost Authenticator so member can re-enroll)"><span class="material-symbols-outlined">lock_reset</span></button>`
+                : ''}
               <button type="button" class="js-invite-user" data-id="${esc(uid)}" title="${inviteTitle}"><span class="material-symbols-outlined">mail</span></button>
               ${isPending ? `<button type="button" class="danger js-revoke-invite" data-id="${esc(uid)}" title="Revoke Pending Invitation"><span class="material-symbols-outlined">cancel_schedule_send</span></button>` : ''}
               <button type="button" class="js-edit-user" data-id="${esc(uid)}" title="Edit account"><span class="material-symbols-outlined">edit</span></button>
@@ -1196,6 +1229,35 @@
         });
       });
 
+      body.querySelectorAll('.js-reset-user-2fa').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = btn.getAttribute('data-id');
+          if (!id || !canManageTemporaryAccounts) return;
+          const u = teamUsers.find((x) => (x._id || x.id) === id);
+          const ok = await window.Admin.confirm({
+            title: 'Reset Google Authenticator 2FA',
+            message: `Reset 2FA for ${u?.email || 'this account'}? This clears their current Authenticator secret, revokes active trusted browsers/sessions, and lets them re-enroll a fresh QR code at next sign-in.`,
+            confirmLabel: 'Reset 2FA',
+            dangerous: true
+          });
+          if (!ok) return;
+          window.Admin.setButtonBusy(btn, true);
+          try {
+            const r = await window.api.resetUserTwoFactor(id);
+            if (r?.success) {
+              window.Admin.showToast(r.message || `2FA reset for ${u?.email || 'account'}`, 'success');
+              await Promise.all([loadTeam(), loadAuditLog(), loadSecurityPanel()]);
+            } else {
+              window.Admin.showToast(r?.message || 'Unable to reset 2FA', 'error');
+            }
+          } catch (err) {
+            window.Admin.showToast(err?.message || 'Unable to reset 2FA', 'error');
+          } finally {
+            window.Admin.setButtonBusy(btn, false);
+          }
+        });
+      });
+
       body.querySelectorAll('.js-del-user').forEach((btn) => {
         btn.addEventListener('click', async () => {
           const id = btn.getAttribute('data-id');
@@ -1224,6 +1286,7 @@
           }
         });
       });
+      syncTeamCommsVisibilityUI(Boolean(loadedSettings?.teamCommunication?.sharedTeamCommunicationEnabled));
     } catch (err) {
       const body = document.getElementById('teamTableBody');
       if (body) body.innerHTML = `<tr><td colspan="8" class="activity-empty">${esc(err.message || 'Unable to load team users.')}</td></tr>`;
@@ -1662,7 +1725,19 @@
         manageWrap.classList.toggle('is-hidden', !enabled);
       }
       if (envNotice) {
-        envNotice.classList.toggle('is-hidden', policyRes?.encryptionKeyConfigured !== false);
+        const diag = policyRes?.securityDiagnostics || {};
+        const showWarning = policyRes?.encryptionKeyConfigured === false || Boolean(diag.usingLocalFallbackKey) || !diag.hasTotpKeyEnv;
+        envNotice.classList.toggle('is-hidden', !showWarning);
+        const contentEl = document.getElementById('secEnvKeyNoticeContent');
+        if (contentEl && showWarning) {
+          if (diag.usingLocalFallbackKey || (!diag.hasTotpKeyEnv && !diag.hasJwtSecretEnv)) {
+            contentEl.innerHTML =
+              `<strong>Critical Key Persistence Warning:</strong> Neither <code>TOTP_ENCRYPTION_KEY</code> nor <code>JWT_SECRET</code> is set in server environment variables${diag.isRender ? ' on Render' : ''}. When the service sleeps/wakes or deploys, ephemeral keys change and Google Authenticator 2FA codes will fail to decrypt. Set a static 64-hex <code>TOTP_ENCRYPTION_KEY</code> and <code>JWT_SECRET</code> in your host environment variables immediately.`;
+          } else if (!diag.hasTotpKeyEnv && diag.hasJwtSecretEnv) {
+            contentEl.innerHTML =
+              `<strong>Recommended Security Hardening:</strong> 2FA secrets are currently derived from <code>JWT_SECRET</code> because <code>TOTP_ENCRYPTION_KEY</code> is not set separately. Add a dedicated persistent 64-hex <code>TOTP_ENCRYPTION_KEY</code> environment variable (if rotating later, keep the old key in <code>TOTP_ENCRYPTION_KEY_PREVIOUS</code> for one cycle so existing 2FA records re-encrypt seamlessly).`;
+          }
+        }
       }
 
       if (policyRes?.policy) {
@@ -1901,8 +1976,70 @@
     }
     applySettingsRbac(currentRole);
     bindSecurityPanel();
+    syncTeamCommsVisibilityUI(Boolean(loadedSettings?.teamCommunication?.sharedTeamCommunicationEnabled));
 
-    const initialTab = new URLSearchParams(window.location.search).get('tab');
+    document.getElementById('saveTeamCommsVisibilityBtn')?.addEventListener('click', async function () {
+      const isOwner = Boolean(canManageTemporaryAccounts || window.Admin?.currentUser?.isOwner);
+      if (!isOwner) return;
+      const enabled = Boolean(document.getElementById('setSharedTeamCommsEnabled')?.checked);
+      window.Admin.setButtonBusy(this, true, 'Saving...');
+      try {
+        const res = await window.api.updateSettings({
+          teamCommunication: { sharedTeamCommunicationEnabled: enabled }
+        });
+        if (res?.success) {
+          if (res.settings) loadedSettings = res.settings;
+          syncTeamCommsVisibilityUI(Boolean(res.settings?.teamCommunication?.sharedTeamCommunicationEnabled ?? enabled));
+          window.Admin.showToast(
+            enabled
+              ? 'Shared Team Spaces & Announcements enabled across team workspace.'
+              : 'Team Messages restricted to Private 1-to-1 DMs & Private Groups only.',
+            'success'
+          );
+          await loadAuditLog();
+        } else {
+          window.Admin.showToast(res?.message || 'Unable to save Team Communication visibility', 'error');
+        }
+      } catch (err) {
+        window.Admin.showToast(err?.message || 'Unable to save Team Communication visibility', 'error');
+      } finally {
+        window.Admin.setButtonBusy(this, false);
+      }
+    });
+
+    if (window.AdminShell && typeof window.AdminShell.subscribeRealtime === 'function') {
+      let rtSettingsTimer = null;
+      window.AdminShell.subscribeRealtime((evName, payload) => {
+        if (evName === 'comms:config-updated') {
+          const nextShared = Boolean(payload?.sharedTeamCommunicationEnabled);
+          if (!loadedSettings.teamCommunication) loadedSettings.teamCommunication = {};
+          loadedSettings.teamCommunication.sharedTeamCommunicationEnabled = nextShared;
+          syncTeamCommsVisibilityUI(nextShared);
+          return;
+        }
+        if (evName === 'cms:updated') {
+          const domain = payload?.domain;
+          if (!['settings', 'users', 'themes', 'media', 'auth'].includes(domain)) return;
+          clearTimeout(rtSettingsTimer);
+          rtSettingsTimer = setTimeout(() => {
+            if (domain === 'users') loadTeam().catch(() => {});
+            else if (domain === 'media') loadMedia().catch(() => {});
+            else if (domain === 'settings' || domain === 'themes') {
+              const userModalOpen = document.getElementById('userModal')?.classList.contains('open');
+              const activeTag = (document.activeElement?.tagName || '').toLowerCase();
+              const isTypingInForm = document.getElementById('settingsForm')?.contains(document.activeElement) && ['input', 'textarea', 'select'].includes(activeTag);
+              if (!userModalOpen && !isTypingInForm) {
+                loadSettings().catch(() => {});
+              }
+            }
+            loadAuditLog().catch(() => {});
+          }, 260);
+        }
+      });
+    }
+
+    const isWebsiteContentPath = /\/website-content\/?$/i.test(window.location.pathname || '');
+    const initialTab = new URLSearchParams(window.location.search).get('tab') || (isWebsiteContentPath ? 'hero' : '');
     if (initialTab) activateSettingsTab(initialTab, false);
 
     document.getElementById('jumpBrandExportBtn')?.addEventListener('click', () => {

@@ -44,7 +44,11 @@
       nav.classList.toggle('open', state);
       burger.classList.toggle('active', state);
       burger.setAttribute('aria-expanded', String(state));
+      document.body.classList.toggle('menu-open', Boolean(state));
       if (overlay) overlay.classList.toggle('active', state);
+      if (state && window.chatWidget && window.chatWidget.isOpen && typeof window.chatWidget.closeChat === 'function') {
+        window.chatWidget.closeChat();
+      }
     };
     burger.addEventListener('click', () => toggle());
     if (overlay) overlay.addEventListener('click', () => toggle(false));
@@ -80,7 +84,7 @@
       (blog.socialImage && String(blog.socialImage).trim()) ||
       (blog.coverImage && !String(blog.coverImage).includes('/og-image/')
         ? blog.coverImage
-        : `${window.location.origin}/assets/images/og-preview.jpg`);
+        : `${window.location.origin}/assets/images/og-preview.jpg?v=202612`);
     const absImg = /^https?:\/\//i.test(rawCover)
       ? rawCover
       : `${window.location.origin}${rawCover.startsWith('/') ? rawCover : '/' + rawCover}`;

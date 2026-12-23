@@ -599,6 +599,20 @@
         window.Admin.setButtonBusy(this, false);
       }
     });
+    if (window.AdminShell && typeof window.AdminShell.subscribeRealtime === 'function') {
+      let _nlRtTimer = null;
+      window.AdminShell.subscribeRealtime((evName, payload) => {
+        if (evName !== 'cms:updated') return;
+        const dom = String(payload?.domain || '').toLowerCase();
+        if (dom && dom !== 'newsletter') return;
+        clearTimeout(_nlRtTimer);
+        _nlRtTimer = setTimeout(() => {
+          loadSubscribers().catch(() => {});
+          loadCampaigns().catch(() => {});
+          loadMySubscriptionStatus().catch(() => {});
+        }, 250);
+      });
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

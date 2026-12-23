@@ -198,6 +198,7 @@
       this.consentMode = 'none';
       this.quickActions = DEFAULT_QUICK_ACTIONS.slice();
       this._typingTimer = null;
+      this._lastTypingEmitAt = 0;
       this._sessionReadyPromise = null;
       this._backendReachable = false;
 
@@ -349,13 +350,26 @@
       this.input.addEventListener('input', () => {
         autoResizeTextarea(this.input, 40, 110);
         if (this.isOpen && this.socket && this.socket.connected && this.conversationId) {
+          var hasText = Boolean(this.input.value && this.input.value.trim());
           clearTimeout(this._typingTimer);
-          this.socket.emit('typing', {
-            conversationId: this.conversationId,
-            name: this.userName || 'Website Visitor'
-          });
-          this._typingTimer = setTimeout(() => {}, 1500);
+          if (!hasText) {
+            this.emitVisitorTyping(false);
+            return;
+          }
+          var now = Date.now();
+          if (now - this._lastTypingEmitAt > 1100) {
+            this._lastTypingEmitAt = now;
+            this.emitVisitorTyping(true);
+          }
+          this._typingTimer = setTimeout(() => {
+            this.emitVisitorTyping(false);
+          }, 1800);
         }
+      });
+
+      this.input.addEventListener('blur', () => {
+        clearTimeout(this._typingTimer);
+        this.emitVisitorTyping(false);
       });
 
       this.input.addEventListener('keydown', (e) => {
@@ -413,16 +427,48 @@
     setupViewportSizing() {
       var self = this;
       function updateViewportHeight() {
-        if (!self.window) return;
+        if (!self.window || !self.widget) return;
         var vv = window.visualViewport;
-        var h = vv ? vv.height : window.innerHeight;
-        self.window.style.setProperty('--chat-vvh', Math.round(h) + 'px');
+        var vvH = Math.round(vv ? vv.height : window.innerHeight);
+        var vvTop = Math.max(0, Math.round(vv ? vv.offsetTop : 0));
+        var layoutH = Math.round(window.innerHeight || document.documentElement.clientHeight || vvH);
+        var vvBottom = Math.max(0, Math.round(layoutH - (vvTop + vvH)));
+        var isMobile = window.innerWidth <= 768;
+        var focusedInChat = Boolean(
+          document.activeElement &&
+          self.window.contains(document.activeElement) &&
+          /^(INPUT|TEXTAREA|SELECT)$/i.test(document.activeElement.tagName || '')
+        );
+        var kbOpen = Boolean(self.isOpen && isMobile && ((layoutH - vvH > 120) || (focusedInChat && vvH < layoutH - 80)));
+        var wasKb = self.window.classList.contains('chat-keyboard-open');
+
+        self.window.style.setProperty('--chat-vvh', vvH + 'px');
+        self.window.style.setProperty('--chat-vv-top', vvTop + 'px');
+        self.window.style.setProperty('--chat-vv-bottom', vvBottom + 'px');
+        self.widget.style.setProperty('--chat-vvh', vvH + 'px');
+        self.widget.style.setProperty('--chat-vv-top', vvTop + 'px');
+        self.widget.style.setProperty('--chat-vv-bottom', vvBottom + 'px');
+
+        self.window.classList.toggle('chat-keyboard-open', kbOpen);
+        self.widget.classList.toggle('has-chat-open', Boolean(self.isOpen));
+        self.widget.classList.toggle('has-chat-keyboard', kbOpen);
+        self.widget.classList.toggle('has-chat-maximized', Boolean(self.isOpen && self.isMaximized));
+
+        if (kbOpen && !wasKb) {
+          self.scrollToBottom();
+        }
       }
+      this._updateViewportSizing = updateViewportHeight;
       updateViewportHeight();
       if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', updateViewportHeight);
+        window.visualViewport.addEventListener('scroll', updateViewportHeight);
       }
       window.addEventListener('resize', updateViewportHeight);
+      if (this.window) {
+        this.window.addEventListener('focusin', () => setTimeout(updateViewportHeight, 60));
+        this.window.addEventListener('focusout', () => setTimeout(updateViewportHeight, 120));
+      }
     }
 
     setConnectionState(state) {
@@ -828,7 +874,7 @@
 
       this.socket.on('typing', (data) => {
         if (!data || data.conversationId !== this.conversationId) return;
-        if (data.senderType === 'visitor') return;
+        if (data.senderType !== 'admin' && data.senderType !== 'ai') return;
         if (data.isTyping === false) {
           this.hideTyping();
         } else {
@@ -949,15 +995,30 @@
     }
 
     openChat(prefillText) {
+      if (window.innerWidth <= 768) {
+        var nav = document.getElementById('navbar');
+        var burger = document.getElementById('hamburgerBtn');
+        var overlay = document.getElementById('overlay');
+        if (nav && nav.classList.contains('open')) nav.classList.remove('open');
+        if (burger && burger.classList.contains('active')) {
+          burger.classList.remove('active');
+          burger.setAttribute('aria-expanded', 'false');
+        }
+        if (overlay && overlay.classList.contains('active')) overlay.classList.remove('active');
+        document.body.classList.remove('menu-open');
+      }
       this.window.classList.add('open');
       this.isOpen = true;
       this.unreadCount = 0;
       this.updateBadge();
+      if (typeof this._updateViewportSizing === 'function') this._updateViewportSizing();
       if (typeof prefillText === 'string' && prefillText.trim()) {
         this.input.value = prefillText;
         autoResizeTextarea(this.input, 40, 110);
       }
-      setTimeout(() => this.input.focus(), 250);
+      if (window.innerWidth > 768) {
+        setTimeout(() => this.input && this.input.focus(), 250);
+      }
       this.scrollToBottom();
       if (this.socket && this.socket.connected && this.conversationId) {
         this.socket.emit('mark-read', { conversationId: this.conversationId });
@@ -965,14 +1026,16 @@
     }
 
     closeChat() {
-      this.window.classList.remove('open');
+      this.window.classList.remove('open', 'chat-keyboard-open');
       this.isOpen = false;
       if (this.isMaximized) this.toggleMaximize();
+      if (typeof this._updateViewportSizing === 'function') this._updateViewportSizing();
     }
 
     toggleMaximize() {
       this.isMaximized = !this.isMaximized;
       this.window.classList.toggle('maximized', this.isMaximized);
+      if (typeof this._updateViewportSizing === 'function') this._updateViewportSizing();
       var maxBtn = document.getElementById('maximizeBtn');
       if (maxBtn) {
         var icon = maxBtn.querySelector('.material-symbols-outlined');
@@ -996,12 +1059,16 @@
         this.quickRepliesEl.style.display = 'none';
       }
 
+      clearTimeout(this._typingTimer);
+      this.emitVisitorTyping(false);
+
       var payloads = [];
       if (this.uploadedFiles.length > 0 && typeof forcedContent !== 'string') {
-        this.uploadedFiles.forEach((f) => payloads.push({
+        this.uploadedFiles.forEach((f, idx) => payloads.push({
           fileUrl: f.url,
           fileName: f.name,
-          content: content || '📎 ' + f.name
+          mimeType: f.type || f.mimeType || '',
+          content: idx === 0 ? content : ''
         }));
       } else {
         payloads.push({ content: content });
@@ -1025,6 +1092,7 @@
           content: item.content,
           fileUrl: item.fileUrl,
           fileName: item.fileName,
+          mimeType: item.mimeType || '',
           preferredLanguage: this.preferredLanguage || 'auto',
           type: 'visitor',
           createdAt: new Date().toISOString(),
@@ -1102,6 +1170,7 @@
           content: msg.content,
           fileUrl: msg.fileUrl,
           fileName: msg.fileName,
+          mimeType: msg.mimeType || undefined,
           preferredLanguage: msg.preferredLanguage || this.preferredLanguage || 'auto'
         })
       });
@@ -1619,9 +1688,13 @@
           this.showError('File "' + files[i].name + '" exceeds the 10MB limit.');
           continue;
         }
-        var url = await this.uploadFile(files[i]);
-        if (url) {
-          this.uploadedFiles.push({ url: url, name: files[i].name, type: files[i].type });
+        var uploaded = await this.uploadFile(files[i]);
+        if (uploaded && uploaded.url) {
+          this.uploadedFiles.push({
+            url: uploaded.url,
+            name: files[i].name,
+            type: uploaded.mimeType || files[i].type || ''
+          });
         } else {
           this.showError('Failed to upload "' + files[i].name + '".');
         }
@@ -1635,7 +1708,14 @@
       try {
         var r = await fetch(this.apiBase + '/upload/public', { method: 'POST', body: fd });
         var d = await r.json();
-        return d.success ? d.url : null;
+        if (r.ok && d && d.success && d.url) {
+          return {
+            url: d.url,
+            mimeType: d.mimeType || file.type || '',
+            name: d.filename || file.name
+          };
+        }
+        return null;
       } catch (e) {
         return null;
       }
@@ -2008,15 +2088,19 @@
 
       var filename = 'voice-note.' + (this.voicePreview.ext || 'webm');
       var file = new File([this.voicePreview.blob], filename, { type: this.voicePreview.mimeType });
-      var url = await this.uploadFile(file);
-      if (!url) {
+      var uploaded = await this.uploadFile(file);
+      if (!uploaded || !uploaded.url) {
         this.voicePreview.sending = false;
         if (sendBtn) sendBtn.disabled = false;
         this.showError('Voice upload failed — recording preserved so you can retry.');
         return;
       }
       var dur = Math.max(1, Math.round(this.voicePreview.durationSec || 1));
-      this.uploadedFiles.push({ url: url, name: 'Voice Note (' + dur + 's)', type: this.voicePreview.mimeType });
+      this.uploadedFiles.push({
+        url: uploaded.url,
+        name: 'Voice Note (' + dur + 's)',
+        type: uploaded.mimeType || this.voicePreview.mimeType
+      });
       this.clearVoicePreview();
       await this.sendMessage();
     }
@@ -2241,12 +2325,21 @@
       var hasSafeFile = msg.fileUrl && /^(https?:\/\/|\/|\.?\/|blob:)/i.test(String(msg.fileUrl).trim());
       if (hasSafeFile) {
         var ext = (msg.fileUrl || '').split('?')[0].split('.').pop().toLowerCase();
-        if (['jpg', 'jpeg', 'png', 'gif', 'webp'].indexOf(ext) !== -1) {
-          content = '<img src="' + escapeHTML(msg.fileUrl) + '" alt="Attachment" loading="lazy" />';
-        } else if (['mp3', 'wav', 'ogg', 'webm', 'mp4', 'm4a'].indexOf(ext) !== -1 || (msg.fileName && msg.fileName.indexOf('Voice Note') !== -1)) {
+        var mime = String(msg.mimeType || '').toLowerCase();
+        var isImageFile = /^image\//.test(mime) || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg'].indexOf(ext) !== -1;
+        var isAudioFile = /^audio\//.test(mime) || ['mp3', 'wav', 'ogg', 'webm', 'mp4', 'm4a'].indexOf(ext) !== -1 || (msg.fileName && msg.fileName.indexOf('Voice Note') !== -1);
+        var rawCaption = String(msg.content || '').trim();
+        var syntheticLabel = msg.fileName ? ('📎 ' + String(msg.fileName).trim()) : '';
+        var hasCaption = Boolean(rawCaption && rawCaption !== syntheticLabel);
+        if (isImageFile) {
+          content = '<img class="chat-bubble-image" src="' + escapeHTML(msg.fileUrl) + '" alt="' + escapeHTML(msg.fileName || 'Image attachment') + '" loading="lazy" />';
+        } else if (isAudioFile) {
           content = buildVoiceNoteHTML(msg.fileUrl, type === 'user');
         } else {
           content = '<a href="' + escapeHTML(msg.fileUrl) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;">📎 ' + escapeHTML(msg.fileName || 'Download') + '</a>';
+        }
+        if (hasCaption) {
+          content += '<div class="chat-bubble-caption">' + this.formatMsg(rawCaption) + '</div>';
         }
       } else {
         content = this.formatMsg(msg.content || '');
@@ -2278,6 +2371,11 @@
         '<div class="message-bubble"><div class="message-content">' + content + '</div></div>' +
         '<div class="message-time"><span>' + escapeHTML(time) + '</span>' + statusHTML + '</div>';
 
+      var previewImg = el.querySelector('.chat-bubble-image');
+      if (previewImg) {
+        previewImg.addEventListener('click', () => this.openImageLightbox(msg.fileUrl, msg.fileName || 'Image attachment'));
+      }
+
       if (msg.failed) {
         this.markNodeFailed(el, msg);
       }
@@ -2289,6 +2387,31 @@
       wireVoiceNotes(this.messagesContainer);
       this.scrollToBottom();
       return el;
+    }
+
+    emitVisitorTyping(isTyping) {
+      if (!this.socket || !this.socket.connected || !this.conversationId) return;
+      this.socket.emit('typing', {
+        conversationId: this.conversationId,
+        name: this.userName || 'Website Visitor',
+        isTyping: isTyping !== false
+      });
+    }
+
+    openImageLightbox(url, altText) {
+      if (!url) return;
+      var existing = document.querySelector('.chat-lightbox');
+      if (existing) existing.remove();
+      var box = document.createElement('div');
+      box.className = 'chat-lightbox';
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-label', altText || 'Image preview');
+      var img = document.createElement('img');
+      img.src = url;
+      img.alt = altText || 'Image preview';
+      box.appendChild(img);
+      box.addEventListener('click', () => box.remove());
+      document.body.appendChild(box);
     }
 
     updateBadge() {

@@ -26,7 +26,7 @@ if (!mongoose) {
     },
     channel: {
       type: String,
-      enum: ['website', 'whatsapp', 'telegram', 'email'],
+      enum: ['website', 'whatsapp', 'telegram', 'email', 'dashboard', 'contact', 'contact_form', 'other'],
       default: 'website'
     },
     status: {
@@ -71,6 +71,20 @@ if (!mongoose) {
     assignedOwner: {
       type: Boolean,
       default: false
+    },
+    workflowStatus: {
+      type: String,
+      enum: ['active', 'waiting_visitor', 'waiting_team', 'resolved'],
+      default: 'active'
+    },
+    hasHumanHandover: {
+      type: Boolean,
+      default: false
+    },
+    assignedTo: {
+      id: { type: String },
+      name: { type: String },
+      email: { type: String, lowercase: true, trim: true }
     },
     visitorName: {
       type: String,

@@ -707,6 +707,33 @@
         </div>
       </section>
 
+      <section class="settings-section" id="teamCommsVisibilitySection">
+        <div class="settings-section-header has-action">
+          <div class="settings-section-header-title">
+            <span class="material-symbols-outlined settings-section-icon">forum</span>
+            <div>
+              <h2>Team Communication &amp; Visibility <span class="admin-badge-neutral" id="teamCommsVisibilityBadge">Private Only</span></h2>
+              <p>Control whether authenticated team members see Shared Spaces &amp; Announcements in Team Messages, or only Private 1-to-1 DMs and Private Groups.</p>
+            </div>
+          </div>
+          <button type="button" class="btn-admin-primary" id="saveTeamCommsVisibilityBtn" data-requires-role="admin">
+            <span class="material-symbols-outlined">save</span><span>Save Visibility</span>
+          </button>
+        </div>
+        <div class="modal-stack">
+          <label class="checkbox-label" style="align-items:flex-start;gap:10px;">
+            <input type="checkbox" id="setSharedTeamCommsEnabled" />
+            <span>
+              <strong>Enable Shared Team Spaces &amp; Announcements</strong>
+              <span class="form-help" style="display:block;margin-top:4px;">
+                Default is <strong>OFF</strong>: all members are isolated to their own Private Direct Messages (1-to-1) and explicit Private Groups. When turned ON, shared team spaces and announcement channels become visible across authenticated team accounts. Enforced strictly on the server.
+              </span>
+            </span>
+          </label>
+          <p class="form-help is-hidden" id="teamCommsOwnerOnlyHint">Only the Portfolio Owner can change Shared Team Communication visibility.</p>
+        </div>
+      </section>
+
       <section class="settings-section is-hidden" id="deletedUsersHistorySection">
         <div class="settings-section-header">
           <div class="settings-section-header-title">
@@ -799,8 +826,8 @@
         </div>
 
         <div class="admin-banner-alert is-hidden" id="secEnvKeyNotice">
-          <div class="banner-content">
-            <strong>Production Key Notice:</strong> Neither <code>TOTP_ENCRYPTION_KEY</code> nor <code>JWT_SECRET</code> is set in server environment variables. Configure persistent keys in production so sessions and encrypted 2FA secrets survive server restarts.
+          <div class="banner-content" id="secEnvKeyNoticeContent">
+            <strong>Production Key Notice:</strong> Neither <code>TOTP_ENCRYPTION_KEY</code> nor <code>JWT_SECRET</code> is set in server environment variables. On hosts like Render that reset local filesystem storage on sleep/restart, any encrypted 2FA secret created under a generated fallback key will fail to decrypt after wake until persistent <code>TOTP_ENCRYPTION_KEY</code> and <code>JWT_SECRET</code> environment variables are configured.
           </div>
         </div>
 

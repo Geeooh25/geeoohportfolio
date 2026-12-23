@@ -969,6 +969,34 @@
     } catch (_) {}
   }
 
+  let _monRtTimer = null;
+  function setupRealtimeMonitoring() {
+    if (!window.AdminShell || typeof window.AdminShell.subscribeRealtime !== 'function') {
+      setupRealtimeSocket();
+      return;
+    }
+    window.AdminShell.subscribeRealtime((evName, alert) => {
+      if (evName === 'monitoring:alert') {
+        toast(`[Alert] ${alert?.title || 'System alert triggered'}`, alert?.severity === 'critical' ? 'error' : 'warning');
+        if (state.activeTab === 'notifications') loadNotifications().catch(() => {});
+      }
+      if (evName === 'monitoring:error' || evName === 'monitoring:error-updated') {
+        clearTimeout(_monRtTimer);
+        _monRtTimer = setTimeout(() => {
+          loadOverview().catch(() => {});
+          if (state.activeTab === 'errors') loadErrors().catch(() => {});
+          if (state.selectedErrorId) openErrorDrawer(state.selectedErrorId).catch(() => {});
+        }, 200);
+      } else if (evName === 'monitoring:event') {
+        clearTimeout(_monRtTimer);
+        _monRtTimer = setTimeout(() => {
+          if (state.activeTab === 'events') loadEvents().catch(() => {});
+          else if (state.activeTab === 'overview') loadOverview().catch(() => {});
+        }, 250);
+      }
+    });
+  }
+
   async function init() {
     const user = await window.AdminShell.ready();
     if (!user || String(user.role || '').toLowerCase() !== 'admin') {
@@ -978,7 +1006,7 @@
     }
 
     bindUiEvents();
-    setupRealtimeSocket();
+    setupRealtimeMonitoring();
 
     const urlTab = new URLSearchParams(window.location.search).get('tab') || 'overview';
     setTab(urlTab, false);

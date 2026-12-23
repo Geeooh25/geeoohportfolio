@@ -10,6 +10,7 @@ const {
   cleanupUploadedFiles,
   unlinkSilently
 } = require('../services/uploadValidationService');
+const { persistUploadedFileToMongo } = require('../services/uploadedFileService');
 
 const router = express.Router();
 
@@ -128,7 +129,7 @@ const publicUpload = makeUploader(UPLOAD_PUBLIC_DIR, { allowVideo: false, maxFil
 const mediaUpload = makeUploader(UPLOAD_MEDIA_DIR, { allowVideo: true, maxFileSize: 50 * 1024 * 1024 });
 
 router.post('/public', (req, res) => {
-  publicUpload.single('file')(req, res, (err) => {
+  publicUpload.single('file')(req, res, async (err) => {
     if (err) {
       return res.status(400).json({ success: false, message: err.message || 'Upload failed' });
     }
@@ -139,6 +140,14 @@ router.post('/public', (req, res) => {
     if (!check.ok) {
       return res.status(400).json({ success: false, message: check.message });
     }
+    await persistUploadedFileToMongo({
+      filePath: req.file.path,
+      filename: req.file.filename,
+      scope: 'public',
+      mimeType: check.mimeType || req.file.mimetype,
+      originalName: req.file.originalname,
+      size: check.size
+    });
     return res.status(200).json({
       success: true,
       url: `/uploads/public/${req.file.filename}`,
@@ -180,7 +189,7 @@ router.post('/resume', requireRole('admin', 'editor'), (req, res) => {
 });
 
 router.post('/:category', requireRole('admin', 'editor'), (req, res) => {
-  mediaUpload.any()(req, res, (err) => {
+  mediaUpload.any()(req, res, async (err) => {
     if (err) return res.status(400).json({ success: false, message: err.message || 'Upload failed' });
     const files = Array.isArray(req.files) ? req.files : req.file ? [req.file] : [];
     if (!files.length) return res.status(400).json({ success: false, message: 'No file provided' });
@@ -196,19 +205,31 @@ router.post('/:category', requireRole('admin', 'editor'), (req, res) => {
     }
 
     const cat = String(req.params.category || 'general').replace(/[^a-z0-9_-]/gi, '').slice(0, 30) || 'general';
-    const assets = validated.map(({ file: f, size, mimeType }) =>
-      cmsStore.recordMediaAsset(
-        {
-          filename: f.filename,
-          originalName: f.originalname,
-          url: `/uploads/media/${f.filename}`,
-          mimeType,
-          size,
-          category: cat
-        },
-        req.user
-      )
-    );
+    const assets = [];
+    for (const { file: f, size, mimeType } of validated) {
+      await persistUploadedFileToMongo({
+        filePath: f.path,
+        filename: f.filename,
+        scope: 'media',
+        mimeType,
+        originalName: f.originalname,
+        size,
+        uploaderEmail: req.user?.sub || ''
+      });
+      assets.push(
+        cmsStore.recordMediaAsset(
+          {
+            filename: f.filename,
+            originalName: f.originalname,
+            url: `/uploads/media/${f.filename}`,
+            mimeType,
+            size,
+            category: cat
+          },
+          req.user
+        )
+      );
+    }
     return res.status(200).json({
       success: true,
       url: assets[0].url,
@@ -220,13 +241,22 @@ router.post('/:category', requireRole('admin', 'editor'), (req, res) => {
 });
 
 router.post('/', requireRole('admin', 'editor'), (req, res) => {
-  mediaUpload.single('file')(req, res, (err) => {
+  mediaUpload.single('file')(req, res, async (err) => {
     if (err) return res.status(400).json({ success: false, message: err.message || 'Upload failed' });
     if (!req.file) return res.status(400).json({ success: false, message: 'No file provided' });
     const check = validateUploadedFile(req.file, { allowVideo: true });
     if (!check.ok) {
       return res.status(400).json({ success: false, message: check.message });
     }
+    await persistUploadedFileToMongo({
+      filePath: req.file.path,
+      filename: req.file.filename,
+      scope: 'media',
+      mimeType: check.mimeType || req.file.mimetype,
+      originalName: req.file.originalname,
+      size: check.size,
+      uploaderEmail: req.user?.email || ''
+    });
     const asset = cmsStore.recordMediaAsset(
       {
         filename: req.file.filename,

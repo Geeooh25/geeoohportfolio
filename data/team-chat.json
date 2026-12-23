@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "conversations": [
+    {
+      "_id": "team_dm_1798024088500_bd7758",
+      "type": "direct",
+      "name": "",
+      "description": "",
+      "isPrivate": true,
+      "participantEmails": [
+        "beedahttreats@gmail.com",
+        "ganiyuusman43@gmail.com"
+      ],
+      "createdByEmail": "ganiyuusman43@gmail.com",
+      "createdByName": "Ganiyu Usman",
+      "lastMessageText": "hi",
+      "lastMessageSenderName": "Ganiyu Usman",
+      "lastMessageSenderEmail": "ganiyuusman43@gmail.com",
+      "lastMessageAt": "2026-12-23T11:08:12.761Z",
+      "createdAt": "2026-12-23T11:08:08.433Z",
+      "updatedAt": "2026-12-23T11:08:12.761Z"
+    }
+  ],
+  "messages": [
+    {
+      "_id": "tmsg_1798024092761_c8ba95",
+      "conversationId": "team_dm_1798024088500_bd7758",
+      "sender": {
+        "id": "owner",
+        "email": "ganiyuusman43@gmail.com",
+        "name": "Ganiyu Usman",
+        "role": "admin"
+      },
+      "content": "hi",
+      "attachments": [],
+      "clientMessageId": "team_1798024092712_v51c0",
+      "deliveredTo": [
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-23T11:08:12.761Z"
+        }
+      ],
+      "readBy": [
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-23T11:08:12.761Z"
+        }
+      ],
+      "deliveryStatus": "sent",
+      "createdAt": "2026-12-23T11:08:12.761Z"
+    }
+  ],
+  "attachmentOwners": {},
+  "updatedAt": "2026-12-23T11:08:12.761Z"
+}

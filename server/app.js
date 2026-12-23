@@ -3,7 +3,7 @@ const cors = require('cors');
 const helmet = require('helmet');
 const compression = require('compression');
 const morgan = require('morgan');
-const rateLimit = require('express-rate-limit');
+const { rateLimit } = require('express-rate-limit');
 const path = require('path');
 const fs = require('fs');
 const cookieParser = require('cookie-parser');
@@ -14,6 +14,8 @@ const blogSyncService = require('./services/blogSyncService');
 const shareCardService = require('./services/shareCardService');
 const adminAuthService = require('./services/adminAuthService');
 const monitoringService = require('./services/monitoringService');
+const commsNotificationService = require('./services/commsNotificationService');
+const { getStoredFileBuffer } = require('./services/uploadedFileService');
 const { maintenanceMiddleware } = require('./middleware/maintenance');
 const {
   requestCorrelationMiddleware,
@@ -27,14 +29,48 @@ const {
 const app = express();
 app.set('trust proxy', 1);
 app.use((req, _res, next) => {
-  if (!monitoringService.getIo()) {
-    const attachedIo = req.app?.get?.('io');
-    if (attachedIo && attachedIo.engine) {
-      monitoringService.setIo(attachedIo);
-    }
+  const attachedIo = req.app?.get?.('io');
+  if (attachedIo && attachedIo.engine) {
+    if (!monitoringService.getIo()) monitoringService.setIo(attachedIo);
+    commsNotificationService.setIo(attachedIo);
   }
   next();
 });
+
+// ===== UPTIMEROBOT KEEP-ALIVE PING (unauthenticated, rate-limit & maintenance exempt, zero DB queries) =====
+function getUptimeHealthPayload() {
+  let dbReadyState = 0;
+  try {
+    const mongoose = require('mongoose');
+    dbReadyState = Number(mongoose?.connection?.readyState ?? 0);
+  } catch (_) {}
+  const dbStatusMap = { 0: 'disconnected', 1: 'connected', 2: 'connecting', 3: 'disconnecting' };
+  const mongoConfigured = Boolean(String(process.env.MONGODB_URI || '').trim());
+  return {
+    ok: true,
+    status: 'alive',
+    service: 'geeooh-portfolio',
+    uptimeSec: Math.round(process.uptime()),
+    timestamp: new Date().toISOString(),
+    db: {
+      configured: mongoConfigured,
+      readyState: dbReadyState,
+      status: mongoConfigured ? (dbStatusMap[dbReadyState] || 'unknown') : 'json_fallback'
+    }
+  };
+}
+
+function handleUptimePing(req, res) {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('Expires', '0');
+  if (req.method === 'HEAD') {
+    return res.status(200).end();
+  }
+  return res.status(200).json(getUptimeHealthPayload());
+}
+
+app.route('/api/health/uptime').get(handleUptimePing).head(handleUptimePing);
 
 // ===== SECURITY MIDDLEWARE =====
 app.use(helmet({
@@ -59,6 +95,7 @@ app.use(cors((req, callback) => {
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   max: 300,
+  skip: (req) => req.path === '/health/uptime' || req.originalUrl?.split('?')[0] === '/api/health/uptime',
   message: {
     success: false,
     message: 'Too many requests, please try again later.'
@@ -181,11 +218,26 @@ uploadStaticRoots.forEach((dir) => {
   }));
 });
 
+app.get('/uploads/:scope(public|media)/:filename', async (req, res, next) => {
+  try {
+    const stored = await getStoredFileBuffer({ scope: req.params.scope, filename: req.params.filename });
+    if (!stored || !stored.buffer) return next();
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Content-Type', stored.mimeType || 'application/octet-stream');
+    return res.send(stored.buffer);
+  } catch (_) {
+    return next();
+  }
+});
+
 // ===== API ROUTES =====
 app.use('/api/v1/auth', require('./routes/auth'));
 app.use('/api/v1/projects', require('./routes/projects'));
 app.use('/api/v1/blogs', require('./routes/blogs'));
 app.use('/api/v1/messages', require('./routes/messages'));
+app.use('/api/v1/comms', require('./routes/comms'));
 app.use('/api/v1/upload', require('./routes/upload'));
 app.use('/api/v1/public/monitoring', publicMonitoringRouter);
 app.use('/api/v1/public', require('./routes/public'));
@@ -316,7 +368,7 @@ function servePublicHtml(req, res, candidates, meta) {
   return res.send(html);
 }
 
-// Canonical Admin Login & Dashboard routes
+// Canonical Admin Login & Section routes (/pages/admin/<slug>)
 app.get(['/admin', '/admin/', '/admin/login', '/admin/login/', '/admin/login.html'], (req, res) => {
   const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
   return res.redirect(302, `/pages/admin/login${qs}`);
@@ -326,43 +378,35 @@ app.get(['/pages/admin/login', '/pages/admin/login/', '/pages/admin/login.html']
   sendHtmlCandidates(res, ['pages/admin/login.html', 'admin/login.html'], 200, true);
 });
 
-app.get(['/messages.html', '/pages/admin/messages.html'], (req, res) => {
+app.get('/messages.html', (req, res) => {
   const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-  return res.redirect(301, `/admin/messages.html${qs}`);
+  return res.redirect(301, `/pages/admin/messages${qs}`);
 });
 
-app.get(['/admin/dashboard', '/admin/dashboard/', '/admin/dashboard.html', '/pages/admin/dashboard.html'], (req, res) => {
-  const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-  return res.redirect(302, `/pages/admin/dashboard${qs}`);
-});
+const ADMIN_PAGE_MAP = {
+  dashboard: 'dashboard.html',
+  projects: 'projects.html',
+  blog: 'blog.html',
+  skills: 'skills.html',
+  experience: 'experience.html',
+  testimonials: 'testimonials.html',
+  messages: 'messages.html',
+  assistant: 'assistant.html',
+  newsletter: 'newsletter.html',
+  themes: 'themes.html',
+  settings: 'settings.html',
+  monitoring: 'monitoring.html',
+  'website-content': 'settings.html'
+};
 
-app.get(['/pages/admin/dashboard', '/pages/admin/dashboard/'], (req, res) => {
-  if (!requireAdminPageAuth(req, res)) return;
-  return sendHtmlCandidates(res, ['admin/dashboard.html', 'pages/admin/dashboard.html'], 200, true);
-});
-
-const ADMIN_PAGES = [
-  'projects',
-  'blog',
-  'skills',
-  'experience',
-  'testimonials',
-  'newsletter',
-  'assistant',
-  'themes',
-  'settings',
-  'messages',
-  'monitoring'
-];
-
-ADMIN_PAGES.forEach((slug) => {
-  app.get([`/admin/${slug}`, `/admin/${slug}/`], (req, res) => {
+Object.entries(ADMIN_PAGE_MAP).forEach(([slug, htmlFile]) => {
+  app.get([`/admin/${slug}`, `/admin/${slug}/`, `/admin/${slug}.html`, `/pages/admin/${slug}.html`], (req, res) => {
     const qs = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
-    return res.redirect(`/admin/${slug}.html${qs}`);
+    return res.redirect(301, `/pages/admin/${slug}${qs}`);
   });
-  app.get(`/admin/${slug}.html`, (req, res) => {
+  app.get([`/pages/admin/${slug}`, `/pages/admin/${slug}/`], (req, res) => {
     if (!requireAdminPageAuth(req, res)) return;
-    return sendHtmlCandidates(res, [`admin/${slug}.html`, `pages/admin/${slug}.html`], 200, true);
+    return sendHtmlCandidates(res, [`admin/${htmlFile}`, `pages/admin/${htmlFile}`], 200, true);
   });
 });
 

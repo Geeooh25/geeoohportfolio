@@ -41,7 +41,7 @@
       "stats": {
         "stars": 0,
         "forks": 0,
-        "views": 4
+        "views": 5
       },
       "status": "published",
       "order": 0,
@@ -1504,14 +1504,14 @@
     {
       "_id": "sub_1796725572197_6769b1",
       "email": "ganiyuusman43@gmail.com",
-      "name": "",
+      "name": "Ganiyu Usman",
       "status": "active",
-      "source": "homepage",
-      "confirmTokenHash": "4ecde0ad0a2d88c9bc724a9ae22cd7990c65c470b766022428aa53993a2bc75c",
-      "unsubTokenHash": "24e5ac4a24fe8f1ea59239200d0ba6b359f93603461c5287ab2561824e29454e",
+      "source": "admin_opt_in",
+      "confirmTokenHash": "383332e578933f7e2b817b2d669f8f84dd5139cd3ea7f3fe11d1ca54a75c86c2",
+      "unsubTokenHash": "d442eb988d46d6dccbd8aea0fdaf4cc69ae07b3cf41ab78a4f92fdd6fefc55f7",
       "createdAt": "2026-12-08T10:26:12.197Z",
-      "confirmedAt": "2026-12-08T10:26:12.197Z",
-      "unsubscribedAt": "2026-12-09T15:24:58.102Z"
+      "confirmedAt": "2026-12-21T17:49:40.271Z",
+      "unsubscribedAt": null
     },
     {
       "_id": "sub_1795876845713_fc357f",
@@ -1529,30 +1529,6 @@
   "newsletterCampaigns": [],
   "skills": [
     {
-      "_id": "sk1",
-      "name": "React / Next.js",
-      "level": 30,
-      "category": "frontend",
-      "icon": "code",
-      "order": 0,
-      "visible": true,
-      "published": true,
-      "active": true,
-      "status": "active"
-    },
-    {
-      "_id": "sk2",
-      "name": "TypeScript",
-      "level": 30,
-      "category": "frontend",
-      "icon": "terminal",
-      "order": 1,
-      "visible": true,
-      "published": true,
-      "active": true,
-      "status": "active"
-    },
-    {
       "_id": "sk3",
       "name": "Tailwind CSS",
       "level": 96,
@@ -1565,36 +1541,12 @@
       "status": "hidden"
     },
     {
-      "_id": "sk4",
-      "name": "Node.js & Express",
-      "level": 90,
-      "category": "backend",
-      "icon": "dns",
-      "order": 3,
-      "visible": true,
-      "published": true,
-      "active": true,
-      "status": "active"
-    },
-    {
       "_id": "sk5",
       "name": "Socket.IO / WebSockets",
       "level": 94,
       "category": "backend",
       "icon": "hub",
       "order": 4,
-      "visible": true,
-      "published": true,
-      "active": true,
-      "status": "active"
-    },
-    {
-      "_id": "sk6",
-      "name": "PostgreSQL / SQL",
-      "level": 85,
-      "category": "database",
-      "icon": "database",
-      "order": 5,
       "visible": true,
       "published": true,
       "active": true,
@@ -1619,18 +1571,6 @@
       "category": "tools",
       "icon": "schema",
       "order": 7,
-      "visible": true,
-      "published": true,
-      "active": true,
-      "status": "active"
-    },
-    {
-      "_id": "sk9",
-      "name": "Docker & CI/CD",
-      "level": 80,
-      "category": "tools",
-      "icon": "deployed_code",
-      "order": 8,
       "visible": true,
       "published": true,
       "active": true,
@@ -1861,34 +1801,6 @@
   ],
   "experiences": [
     {
-      "_id": "exp1",
-      "type": "work",
-      "title": "Lead Full-Stack Engineer",
-      "organization": "Apex Digital Labs",
-      "location": "Lagos, Nigeria",
-      "startDate": "2023-01-15",
-      "endDate": "",
-      "current": true,
-      "description": "Architecting high-scale web platforms, real-time messaging subsystems, and design systems for enterprise clients.",
-      "skills": [
-        "React",
-        "Node.js",
-        "Socket.IO",
-        "TypeScript",
-        "System Architecture"
-      ],
-      "achievements": [
-        "Engineered real-time notification engine processing 50k+ events/sec with zero packet loss.",
-        "Reduced web app interaction latency by 45% through predictive state updates."
-      ],
-      "color": "",
-      "order": 0,
-      "visible": true,
-      "published": true,
-      "active": true,
-      "status": "active"
-    },
-    {
       "_id": "exp2",
       "type": "work",
       "title": "Senior Frontend Developer",
@@ -1909,10 +1821,10 @@
       ],
       "color": "",
       "order": 1,
-      "visible": true,
-      "published": true,
-      "active": true,
-      "status": "active"
+      "visible": false,
+      "published": false,
+      "active": false,
+      "status": "hidden"
     },
     {
       "_id": "exp3",
@@ -1943,8 +1855,8 @@
       "title": "Diploma in Computer Science",
       "organization": "Owu Polytechnic",
       "location": "Nigeria",
-      "startDate": "Sat Sep 01 2018 01:00:00 GMT+0",
-      "endDate": "Tue Jun 01 2021 01:00:00 GMT+0",
+      "startDate": "Oct 01 2021",
+      "endDate": "Jul 05 2023",
       "description": "Built first web applications and graduated with Second Class Upper.",
       "achievements": [
         "Graduated with Second Class Upper",
@@ -2001,39 +1913,6 @@
       },
       "color": "#7C3AED",
       "order": 2,
-      "current": false,
-      "visible": true,
-      "published": true,
-      "active": true,
-      "status": "active"
-    },
-    {
-      "_id": "6a2f83d2c69106153b3e1a5c",
-      "type": "work",
-      "title": "Junior Developer",
-      "organization": "Owu Tech",
-      "location": "Nigeria",
-      "startDate": "Mon Mar 01 2021 01:00:00 GMT+0",
-      "endDate": "Sun May 01 2022 01:00:00 GMT+0",
-      "description": "Started career developing responsive landing pages and learning full-stack fundamentals.",
-      "responsibilities": [
-        "Built responsive landing pages with HTML, CSS, and Bootstrap",
-        "Learned JavaScript fundamentals and DOM manipulation",
-        "Assisted in website maintenance and updates"
-      ],
-      "achievements": [
-        "Completed first paid client project",
-        "Learned version control with Git and GitHub"
-      ],
-      "skills": [
-        "HTML",
-        "CSS",
-        "Bootstrap",
-        "Git",
-        "JavaScript Basics"
-      ],
-      "color": "#06B6D4",
-      "order": 3,
       "current": false,
       "visible": true,
       "published": true,
@@ -2109,35 +1988,6 @@
       "status": "active"
     },
     {
-      "_id": "6a2f83d2c69106153b3e1a5d",
-      "type": "education",
-      "title": "BSc Physics",
-      "organization": "University of Ilorin",
-      "location": "Nigeria",
-      "startDate": "Tue Oct 24 2023 01:00:00 GMT+0",
-      "endDate": "Tue Oct 31 2028 01:00:00 GMT+0",
-      "description": "Focused on problem solving.",
-      "achievements": [
-        "Thesis: Cloud Computing Applications in Modern Web Development",
-        "Built multiple academic projects using various technologies",
-        "Participated in coding competitions and hackathons"
-      ],
-      "skills": [
-        "Computer Science",
-        "Cloud Computing",
-        "Software Engineering",
-        "Database Design"
-      ],
-      "color": "#7C3AED",
-      "order": 4,
-      "updatedAt": "2026-08-30T22:40:59.309Z",
-      "current": false,
-      "visible": true,
-      "published": true,
-      "active": true,
-      "status": "active"
-    },
-    {
       "_id": "6a2f83d2c69106153b3e1a5f",
       "type": "certification",
       "title": "Full-Stack Web Development",
@@ -2156,71 +2006,6 @@
       "endDate": "",
       "current": false,
       "achievements": [],
-      "visible": true,
-      "published": true,
-      "active": true,
-      "status": "active"
-    },
-    {
-      "_id": "6a97345c13091ef96a40717b",
-      "type": "certification",
-      "title": "React",
-      "organization": "Udemy",
-      "location": "REMOTE",
-      "startDate": "Tue Jun 17 2025 01:00:00 GMT+0",
-      "endDate": "",
-      "current": false,
-      "description": "enhance my skills and learn proper react native",
-      "responsibilities": [],
-      "achievements": [
-        "built scalable apis",
-        "fast apps"
-      ],
-      "skills": [],
-      "impact": {
-        "metrics": []
-      },
-      "color": "#FF6B00",
-      "order": 0,
-      "featured": false,
-      "notableProjects": [],
-      "awards": [],
-      "createdAt": "2026-09-01T20:23:56.541Z",
-      "updatedAt": "2026-09-01T20:23:56.541Z",
-      "__v": 0,
-      "visible": true,
-      "published": true,
-      "active": true,
-      "status": "active"
-    },
-    {
-      "_id": "6a988971266b23a069787ffc",
-      "type": "work",
-      "title": "miami",
-      "organization": "Unilorin",
-      "location": "Nigeria",
-      "startDate": "Wed Sep 02 2026 01:00:00 GMT+0",
-      "endDate": "",
-      "current": false,
-      "description": "manager in computer science degree",
-      "responsibilities": [],
-      "achievements": [
-        "standard area",
-        "cool work",
-        "flexible time"
-      ],
-      "skills": [],
-      "impact": {
-        "metrics": []
-      },
-      "color": "#FF6B00",
-      "order": 0,
-      "featured": false,
-      "notableProjects": [],
-      "awards": [],
-      "createdAt": "2026-09-02T20:39:13.204Z",
-      "updatedAt": "2026-09-02T20:39:13.204Z",
-      "__v": 0,
       "visible": true,
       "published": true,
       "active": true,
@@ -2303,7 +2088,7 @@
     "siteName": "GEEOOH",
     "siteTagline": "Full-Stack Developer & Real-Time Systems Architect",
     "siteDescription": "Full-stack developer crafting fast, scalable web apps with premium digital experiences.",
-    "accentColor": "slate-teal",
+    "accentColor": "rose",
     "defaultTheme": "light",
     "logoUrl": "",
     "faviconUrl": "",
@@ -2360,7 +2145,7 @@
       "canonicalBase": "https://geeoohdev.netlify.app"
     },
     "discoveryRing": {
-      "enabled": true,
+      "enabled": false,
       "title": "GEEOOH — THE UNKNOWm",
       "hintText": "Tap portrait · Enter The Unknown"
     },
@@ -2411,7 +2196,7 @@
       "illustrationAlt": "",
       "teamSignInLabel": "Team Sign In"
     },
-    "updatedAt": "2026-12-20T17:43:43.851Z"
+    "updatedAt": "2026-12-21T18:05:07.649Z"
   },
   "themes": [
     {
@@ -2509,7 +2294,7 @@
       "description": "Warm coral-rose editorial accent",
       "isBuiltIn": true,
       "isActive": true,
-      "isDefault": false,
+      "isDefault": true,
       "tokens": {
         "primary": "#F43F5E",
         "secondary": "#FB7185",
@@ -2522,7 +2307,7 @@
         "lightSurface": ""
       },
       "createdAt": "2026-11-28T13:29:39.223Z",
-      "updatedAt": "2026-11-28T13:29:39.223Z"
+      "updatedAt": "2026-12-21T18:03:12.524Z"
     },
     {
       "_id": "thm_cyan",
@@ -2552,8 +2337,8 @@
       "name": "Slate Teal",
       "description": "muted blue-grey",
       "isBuiltIn": false,
-      "isActive": true,
-      "isDefault": true,
+      "isActive": false,
+      "isDefault": false,
       "tokens": {
         "primary": "#475569",
         "secondary": "#94A3B8",
@@ -2566,7 +2351,7 @@
         "lightSurface": ""
       },
       "createdAt": "2026-12-09T18:05:01.824Z",
-      "updatedAt": "2026-12-20T17:43:43.851Z"
+      "updatedAt": "2026-12-21T18:03:25.215Z"
     }
   ],
   "users": [
@@ -2582,17 +2367,6 @@
       "updatedAt": "2026-12-15T11:00:37.237Z"
     },
     {
-      "_id": "usr_1796746428870_9d3f04",
-      "email": "geeooh202@gmail.com",
-      "name": "Miles",
-      "role": "viewer",
-      "passwordHash": "e4537fbe8ce3524a1338ad13e16daf6b:a83201e54865ceca6480bb883cff4400f8a7d6d5726218f5b8f756419575f90506884745f9d8f57c5e313282e6ec72f2fddc614ef2f9b000b45c2d263fc6c618",
-      "active": true,
-      "createdAt": "2026-12-08T16:13:48.870Z",
-      "lastLoginAt": "2026-12-17T20:23:45.685Z",
-      "updatedAt": "2026-12-15T11:00:52.228Z"
-    },
-    {
       "_id": "usr_1797538863554_bc17e1",
       "email": "beedahttreats@gmail.com",
       "name": "abidat",
@@ -2604,12 +2378,488 @@
       "updatedAt": "2026-12-17T20:23:34.365Z"
     }
   ],
-  "deletedUsersHistory": [],
+  "deletedUsersHistory": [
+    {
+      "_id": "usr_1796746428870_9d3f04",
+      "email": "geeooh202@gmail.com",
+      "name": "olayemi",
+      "role": "editor",
+      "accountType": "temporary",
+      "isTemporary": true,
+      "durationPreset": "custom",
+      "expiresAt": "2026-12-21T19:15:00.000Z",
+      "revokedAt": null,
+      "expiredAt": null,
+      "createdAt": "2026-12-08T16:13:48.870Z",
+      "createdBy": null,
+      "lastLoginAt": "2026-12-17T20:23:45.685Z",
+      "deletedAt": "2026-12-21T18:09:18.674Z",
+      "deletedBy": "ganiyuusman43@gmail.com",
+      "status": "deleted",
+      "accessHistory": [
+        {
+          "at": "2026-12-21T18:07:53.943Z",
+          "action": "updated",
+          "by": "ganiyuusman43@gmail.com",
+          "note": "Expiry set to 2026-12-21T19:15:00.000Z (custom) · Role changed from viewer to editor",
+          "expiresAt": "2026-12-21T19:15:00.000Z"
+        }
+      ]
+    }
+  ],
   "deletedTestimonialMarkers": {
     "ids": [],
     "keys": []
   },
   "activityLogs": [
+    {
+      "_id": "act_1798028427282_b93d92",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "clear",
+      "resourceType": "admin_ai_history",
+      "resourceId": "",
+      "summary": "Cleared personal AI Copilot chat history",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-23T12:20:27.282Z"
+    },
+    {
+      "_id": "act_1797878232364_40bc4c",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "test_model",
+      "resourceType": "ai_model_control",
+      "resourceId": "",
+      "summary": "Tested AI model gemini/gemini-4-neon: Failed (text=false, json=false, interactions=false)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T18:37:12.364Z"
+    },
+    {
+      "_id": "act_1797877269748_d0227c",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "discover_models",
+      "resourceType": "ai_model_control",
+      "resourceId": "",
+      "summary": "Discovered AI models (gemini: 24 usable, groq: 4 usable)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T18:21:09.748Z"
+    },
+    {
+      "_id": "act_1797877257115_78e149",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "discover_models",
+      "resourceType": "ai_model_control",
+      "resourceId": "",
+      "summary": "Discovered AI models (gemini: 24 usable, groq: 4 usable)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T18:20:57.115Z"
+    },
+    {
+      "_id": "act_1797876558704_db3004",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "user",
+      "resourceId": "usr_1796746428870_9d3f04",
+      "summary": "Permanently deleted temporary editor account geeooh202@gmail.com (CMS records preserved)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T18:09:18.704Z"
+    },
+    {
+      "_id": "act_1797876477505_d1cffd",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "invite",
+      "resourceType": "user",
+      "resourceId": "usr_1796746428870_9d3f04",
+      "summary": "Sent 24h team invitation email to geeooh202@gmail.com (temporary editor)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T18:07:57.505Z"
+    },
+    {
+      "_id": "act_1797876473964_a652eb",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "user",
+      "resourceId": "usr_1796746428870_9d3f04",
+      "summary": "Updated temporary editor account geeooh202@gmail.com",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T18:07:53.964Z"
+    },
+    {
+      "_id": "act_1797876307695_0488c5",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "settings",
+      "resourceId": "",
+      "summary": "Updated portfolio site settings",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T18:05:07.695Z"
+    },
+    {
+      "_id": "act_1797876205291_fef7c6",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "theme",
+      "resourceId": "thm_1796839501824_21c8ce",
+      "summary": "Updated theme \"Slate Teal\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T18:03:25.291Z"
+    },
+    {
+      "_id": "act_1797876192542_09a67c",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "activate",
+      "resourceType": "theme",
+      "resourceId": "thm_rose",
+      "summary": "Activated site theme \"Crimson Pulse\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T18:03:12.542Z"
+    },
+    {
+      "_id": "act_1797876169424_d480fd",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "theme",
+      "resourceId": "thm_1797876107077_d9318f",
+      "summary": "Deleted custom theme \"miami things\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T18:02:49.424Z"
+    },
+    {
+      "_id": "act_1797876120942_ebec20",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "theme",
+      "resourceId": "thm_1797876107077_d9318f",
+      "summary": "Updated theme \"miami things\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T18:02:00.942Z"
+    },
+    {
+      "_id": "act_1797876107105_dca000",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "create",
+      "resourceType": "theme",
+      "resourceId": "thm_1797876107077_d9318f",
+      "summary": "Created theme \"miami things\" (#223DC3)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T18:01:47.106Z"
+    },
+    {
+      "_id": "act_1797875417731_531730",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "theme",
+      "resourceId": "thm_1796839501824_21c8ce",
+      "summary": "Updated theme \"Slate Teal\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:50:17.731Z"
+    },
+    {
+      "_id": "act_1797875176976_123360",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "experience",
+      "resourceId": "6a2f83d2c69106153b3e1a5e",
+      "summary": "Updated experience \"Diploma in Computer Science\" (public)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:46:16.976Z"
+    },
+    {
+      "_id": "act_1797875082881_15442f",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "experience",
+      "resourceId": "6a2f83d2c69106153b3e1a5e",
+      "summary": "Updated experience \"Diploma in Computer Science\" (public)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:44:42.881Z"
+    },
+    {
+      "_id": "act_1797875064095_e958ea",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "experience",
+      "resourceId": "6a2f83d2c69106153b3e1a5c",
+      "summary": "Deleted experience \"Junior Developer\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:44:24.095Z"
+    },
+    {
+      "_id": "act_1797875055593_38b226",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "experience",
+      "resourceId": "6a2f83d2c69106153b3e1a5d",
+      "summary": "Deleted experience \"BSc Physics\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:44:15.593Z"
+    },
+    {
+      "_id": "act_1797874994478_2f90a8",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "experience",
+      "resourceId": "exp2",
+      "summary": "Updated experience \"Senior Frontend Developer\" (hidden)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:43:14.478Z"
+    },
+    {
+      "_id": "act_1797874975677_718c88",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "experience",
+      "resourceId": "exp1",
+      "summary": "Deleted experience \"Lead Full-Stack Engineer\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:42:55.677Z"
+    },
+    {
+      "_id": "act_1797874967049_1963ae",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "experience",
+      "resourceId": "6a97345c13091ef96a40717b",
+      "summary": "Deleted experience \"React\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:42:47.049Z"
+    },
+    {
+      "_id": "act_1797874959656_abc1fa",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "experience",
+      "resourceId": "6a988971266b23a069787ffc",
+      "summary": "Deleted experience \"miami\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:42:39.656Z"
+    },
+    {
+      "_id": "act_1797874913039_f95569",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "skill",
+      "resourceId": "6b13b650d420f92ff81e0f09",
+      "summary": "Updated skill \"SQL\" (public)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:41:53.040Z"
+    },
+    {
+      "_id": "act_1797874904257_84a912",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "skill",
+      "resourceId": "sk6",
+      "summary": "Deleted skill \"PostgreSQL / SQL\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:41:44.257Z"
+    },
+    {
+      "_id": "act_1797874881150_48ab3c",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "skill",
+      "resourceId": "sk1",
+      "summary": "Deleted skill \"React / Next.js\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:41:21.150Z"
+    },
+    {
+      "_id": "act_1797874858089_c65476",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "skill",
+      "resourceId": "sk2",
+      "summary": "Deleted skill \"TypeScript\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:40:58.089Z"
+    },
+    {
+      "_id": "act_1797874848841_492e48",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "skill",
+      "resourceId": "sk9",
+      "summary": "Deleted skill \"Docker & CI/CD\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:40:48.841Z"
+    },
+    {
+      "_id": "act_1797874835471_3f4db8",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "delete",
+      "resourceType": "skill",
+      "resourceId": "sk4",
+      "summary": "Deleted skill \"Node.js & Express\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:40:35.471Z"
+    },
+    {
+      "_id": "act_1797874800709_88b5a8",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "skill",
+      "resourceId": "6b13b650d420f92ff81e0f09",
+      "summary": "Updated skill \"SQL\" (hidden)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:40:00.709Z"
+    },
+    {
+      "_id": "act_1797874792223_340ec7",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "skill",
+      "resourceId": "sk1",
+      "summary": "Updated skill \"React / Next.js\" (hidden)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:39:52.223Z"
+    },
+    {
+      "_id": "act_1797874790569_d207b6",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "skill",
+      "resourceId": "sk2",
+      "summary": "Updated skill \"TypeScript\" (hidden)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:39:50.569Z"
+    },
+    {
+      "_id": "act_1797874778265_e55ce7",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "skill",
+      "resourceId": "sk9",
+      "summary": "Updated skill \"Docker & CI/CD\" (hidden)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-21T17:39:38.265Z"
+    },
     {
       "_id": "act_1797788623872_522429",
       "actorId": "owner",

@@ -10,48 +10,51 @@
 
   var rawPath = (window.location.pathname || '').replace(/\/+$/, '');
   var rawPage = (rawPath.split('/').pop() || 'dashboard.html').toLowerCase();
-  var currentPage = rawPage.endsWith('.html') ? rawPage : rawPage + '.html';
-  var currentTab = (new URLSearchParams(window.location.search).get('tab') || '').toLowerCase();
+  var isWebsiteContentRoute = rawPage === 'website-content' || rawPage === 'website-content.html';
+  var currentPage = isWebsiteContentRoute
+    ? 'settings.html'
+    : (rawPage.endsWith('.html') ? rawPage : rawPage + '.html');
+  var currentTab = (new URLSearchParams(window.location.search).get('tab') || (isWebsiteContentRoute ? 'hero' : '')).toLowerCase();
 
   var NAV_SECTIONS = [
     {
       title: 'Overview',
       items: [
         { href: '/pages/admin/dashboard', page: 'dashboard.html', icon: 'dashboard', label: 'Dashboard' },
-        { href: '/admin/assistant.html', page: 'assistant.html', icon: 'neurology', label: 'AI Copilot' }
+        { href: '/pages/admin/assistant', page: 'assistant.html', icon: 'neurology', label: 'AI Copilot' }
       ]
     },
     {
       title: 'Content',
       items: [
-        { href: '/admin/settings.html?tab=hero', page: 'settings.html', tab: 'hero', icon: 'web', label: 'Website Content' },
-        { href: '/admin/projects.html', page: 'projects.html', icon: 'deployed_code', label: 'Projects' },
-        { href: '/admin/blog.html', page: 'blog.html', icon: 'edit_note', label: 'Blog' },
-        { href: '/admin/skills.html', page: 'skills.html', icon: 'trophy', label: 'Skills' },
-        { href: '/admin/experience.html', page: 'experience.html', icon: 'work_history', label: 'Experience' },
-        { href: '/admin/settings.html?tab=media', page: 'settings.html', tab: 'media', icon: 'perm_media', label: 'Media & Résumé' }
+        { href: '/pages/admin/website-content', page: 'settings.html', tab: 'hero', icon: 'web', label: 'Website Content' },
+        { href: '/pages/admin/projects', page: 'projects.html', icon: 'deployed_code', label: 'Projects' },
+        { href: '/pages/admin/blog', page: 'blog.html', icon: 'edit_note', label: 'Blog' },
+        { href: '/pages/admin/skills', page: 'skills.html', icon: 'trophy', label: 'Skills' },
+        { href: '/pages/admin/experience', page: 'experience.html', icon: 'work_history', label: 'Experience' },
+        { href: '/pages/admin/settings?tab=media', page: 'settings.html', tab: 'media', icon: 'perm_media', label: 'Media & Résumé' }
       ]
     },
     {
       title: 'Engagement',
       items: [
-        { href: '/admin/messages.html', page: 'messages.html', icon: 'chat', label: 'Messages', badgeId: 'messageBadge' },
-        { href: '/admin/testimonials.html', page: 'testimonials.html', icon: 'reviews', label: 'Testimonials' },
-        { href: '/admin/newsletter.html', page: 'newsletter.html', icon: 'mark_email_unread', label: 'Newsletter' }
+        { href: '/pages/admin/messages', page: 'messages.html', icon: 'chat', label: 'Communications', badgeId: 'messageBadge' },
+        { href: '/pages/admin/testimonials', page: 'testimonials.html', icon: 'reviews', label: 'Testimonials' },
+        { href: '/pages/admin/newsletter', page: 'newsletter.html', icon: 'mark_email_unread', label: 'Newsletter' }
       ]
     },
     {
       title: 'System & Access',
       items: [
-        { href: '/admin/themes.html', page: 'themes.html', icon: 'palette', label: 'Themes' },
-        { href: '/admin/settings.html?tab=brand', page: 'settings.html', tab: 'brand', icon: 'verified', label: 'Brand Assets' },
-        { href: '/admin/settings.html?tab=email', page: 'settings.html', tab: 'email', icon: 'mail', label: 'Email Branding' },
-        { href: '/admin/settings.html?tab=general', page: 'settings.html', tab: 'general', icon: 'tune', label: 'Site & Settings' },
-        { href: '/admin/settings.html?tab=contact', page: 'settings.html', tab: 'contact', icon: 'hub', label: 'Contact & Socials' },
-        { href: '/admin/settings.html?tab=team', page: 'settings.html', tab: 'team', icon: 'admin_panel_settings', label: 'Users & RBAC' },
-        { href: '/admin/settings.html?tab=security', page: 'settings.html', tab: 'security', icon: 'verified_user', label: 'Security & 2FA' },
-        { href: '/admin/monitoring.html', page: 'monitoring.html', icon: 'monitor_heart', label: 'System & Monitoring', badgeId: 'monitoringBadge' },
-        { href: '/admin/settings.html?tab=audit', page: 'settings.html', tab: 'audit', icon: 'history', label: 'Activity Logs' },
+        { href: '/pages/admin/themes', page: 'themes.html', icon: 'palette', label: 'Themes' },
+        { href: '/pages/admin/settings?tab=brand', page: 'settings.html', tab: 'brand', icon: 'verified', label: 'Brand Assets' },
+        { href: '/pages/admin/settings?tab=email', page: 'settings.html', tab: 'email', icon: 'mail', label: 'Email Branding' },
+        { href: '/pages/admin/settings?tab=general', page: 'settings.html', tab: 'general', icon: 'tune', label: 'Site & Settings' },
+        { href: '/pages/admin/settings?tab=contact', page: 'settings.html', tab: 'contact', icon: 'hub', label: 'Contact & Socials' },
+        { href: '/pages/admin/settings?tab=team', page: 'settings.html', tab: 'team', icon: 'admin_panel_settings', label: 'Users & RBAC' },
+        { href: '/pages/admin/settings?tab=security', page: 'settings.html', tab: 'security', icon: 'verified_user', label: 'Security & 2FA' },
+        { href: '/pages/admin/monitoring', page: 'monitoring.html', icon: 'monitor_heart', label: 'System & Monitoring', badgeId: 'monitoringBadge' },
+        { href: '/pages/admin/settings?tab=audit', page: 'settings.html', tab: 'audit', icon: 'history', label: 'Activity Logs' },
         { href: '/index.html', page: '__live__', icon: 'open_in_new', label: 'View Live Site', external: true }
       ]
     }
@@ -361,7 +364,7 @@
     // Unread messages pill link in header actions
     if (!actions.querySelector('#topbarUnreadLink') && currentPage !== 'messages.html') {
       var pill = document.createElement('a');
-      pill.href = '/admin/messages.html';
+      pill.href = '/pages/admin/messages';
       pill.id = 'topbarUnreadLink';
       pill.className = 'topbar-unread-pill is-hidden';
       pill.title = 'Unread visitor messages';
@@ -374,7 +377,7 @@
     // System health / open monitoring alert pill in header actions
     if (!actions.querySelector('#topbarHealthLink')) {
       var healthPill = document.createElement('a');
-      healthPill.href = '/admin/monitoring.html';
+      healthPill.href = '/pages/admin/monitoring';
       healthPill.id = 'topbarHealthLink';
       healthPill.className = 'topbar-health-pill is-hidden';
       healthPill.title = 'System Health & Open Errors';
@@ -585,11 +588,190 @@
         } else {
           label.textContent = 'System ' + overall.toUpperCase();
         }
-        pill.href = '/admin/monitoring.html?tab=' + targetTab;
+        pill.href = '/pages/admin/monitoring?tab=' + targetTab;
         pill.classList.remove('is-hidden');
         pill.classList.toggle('is-danger', isDanger);
       }
     }
+  }
+
+  var _adminSocket = null;
+  var _socketInitPromise = null;
+
+  function resolveSocketUrl() {
+    if (window.API_CONFIG && window.API_CONFIG.SOCKET_URL) {
+      return String(window.API_CONFIG.SOCKET_URL).replace(/\/$/, '');
+    }
+    if ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') && window.location.port === '5500') {
+      return 'http://localhost:5000';
+    }
+    return window.location.origin;
+  }
+
+  function ensureSocketIoClient() {
+    if (typeof window.io === 'function') return Promise.resolve(window.io);
+    if (_socketInitPromise) return _socketInitPromise;
+    _socketInitPromise = new Promise(function (resolve) {
+      var script = document.createElement('script');
+      script.src = resolveSocketUrl() + '/socket.io/socket.io.js';
+      script.async = true;
+      script.onload = function () {
+        resolve(typeof window.io === 'function' ? window.io : null);
+      };
+      script.onerror = function () {
+        var fallback = document.createElement('script');
+        fallback.src = '/socket.io/socket.io.js';
+        fallback.async = true;
+        fallback.onload = function () {
+          resolve(typeof window.io === 'function' ? window.io : null);
+        };
+        fallback.onerror = function () { resolve(null); };
+        document.head.appendChild(fallback);
+      };
+      document.head.appendChild(script);
+    });
+    return _socketInitPromise;
+  }
+
+  function dispatchRealtime(eventName, payload) {
+    try {
+      window.dispatchEvent(new CustomEvent('geeooh:realtime', {
+        detail: { event: eventName, payload: payload }
+      }));
+    } catch (_) {}
+  }
+
+  var _statsRefreshTimer = null;
+  function scheduleStatsRefresh() {
+    if (_statsRefreshTimer) return;
+    _statsRefreshTimer = setTimeout(async function () {
+      _statsRefreshTimer = null;
+      try {
+        if (window.api && typeof window.api.getAdminStats === 'function') {
+          var statsRes = await window.api.getAdminStats();
+          var totalUnread = statsRes?.stats?.totalCommsUnread ?? statsRes?.stats?.unreadMessages ?? 0;
+          syncUnreadIndicators(totalUnread);
+        }
+      } catch (_) {}
+    }, 220);
+  }
+
+  async function initAdminRealtimeSocket(user) {
+    var ioFn = await ensureSocketIoClient();
+    if (!ioFn) return null;
+    if (_adminSocket) return _adminSocket;
+
+    var socketUrl = resolveSocketUrl();
+    var isNetlifyProxy = false;
+    try {
+      var parsed = new URL(socketUrl, window.location.origin);
+      isNetlifyProxy = parsed.origin === window.location.origin && /(?:^|\.)netlify\.app$/i.test(parsed.hostname);
+    } catch (_) {}
+
+    var sock = ioFn(socketUrl, {
+      withCredentials: true,
+      transports: isNetlifyProxy ? ['polling'] : ['polling', 'websocket'],
+      upgrade: !isNetlifyProxy,
+      reconnection: true,
+      reconnectionAttempts: 12,
+      reconnectionDelay: 1500,
+      reconnectionDelayMax: 10000
+    });
+    _adminSocket = sock;
+
+    sock.on('connect_error', function (err) {
+      if (err && /websocket/i.test(String(err.message || err.description || ''))) {
+        try {
+          sock.io.opts.transports = ['polling'];
+          sock.io.opts.upgrade = false;
+        } catch (_) {}
+      }
+      dispatchRealtime('socket:error', { message: err && err.message ? err.message : 'connect_error' });
+    });
+
+    sock.on('disconnect', function (reason) {
+      dispatchRealtime('socket:disconnect', { reason: reason || 'disconnect' });
+    });
+
+    sock.on('connect', function () {
+      sock.emit('user-join', { role: 'admin', email: user?.email || '' });
+      sock.emit('comms:join-team', {});
+      dispatchRealtime('socket:connect', { connected: true });
+    });
+
+    sock.on('admin-session-expired', function (payload) {
+      try {
+        if (sock.io && sock.io.opts) sock.io.opts.reconnection = false;
+      } catch (_) {}
+      var reason = (payload && payload.reason) ? String(payload.reason) : 'expired';
+      if (window.Admin && typeof window.Admin.showToast === 'function' && payload?.message) {
+        window.Admin.showToast(String(payload.message), 'error');
+      }
+      setTimeout(function () {
+        window.location.replace('/pages/admin/login?reason=' + encodeURIComponent(reason));
+      }, 850);
+    });
+
+    sock.on('admin:stats-updated', function (payload) {
+      scheduleStatsRefresh();
+      dispatchRealtime('admin:stats-updated', payload || {});
+    });
+
+    [
+      'cms:updated',
+      'admin-notification',
+      'new-message',
+      'admin-reply',
+      'conversation-updated',
+      'conversation-deleted',
+      'typing',
+      'messages-delivered',
+      'messages-read',
+      'user-online',
+      'user-offline',
+      'comms:team-message',
+      'comms:team-conversation-updated',
+      'comms:team-receipt',
+      'comms:team-typing',
+      'comms:notification',
+      'comms:notification-updated',
+      'comms:notifications-bulk-updated',
+      'comms:config-updated',
+      'monitoring:error',
+      'monitoring:error-updated',
+      'monitoring:event',
+      'monitoring:alert'
+    ].forEach(function (evName) {
+      sock.on(evName, function (payload) {
+        if (
+          evName === 'admin-notification' ||
+          evName === 'conversation-updated' ||
+          evName === 'conversation-deleted' ||
+          evName === 'comms:team-message' ||
+          evName === 'comms:team-receipt' ||
+          evName === 'comms:notification' ||
+          evName === 'comms:notification-updated' ||
+          evName === 'comms:notifications-bulk-updated'
+        ) {
+          scheduleStatsRefresh();
+        }
+        if (
+          (evName === 'monitoring:error' || evName === 'monitoring:error-updated' || evName === 'monitoring:alert') &&
+          String(user?.role || '').toLowerCase() === 'admin' &&
+          window.api &&
+          typeof window.api.getMonitoringOverview === 'function'
+        ) {
+          window.api.getMonitoringOverview()
+            .then(function (monRes) {
+              if (monRes && monRes.overview) syncMonitoringIndicators(monRes.overview);
+            })
+            .catch(function () {});
+        }
+        dispatchRealtime(evName, payload);
+      });
+    });
+
+    return sock;
   }
 
   var resolveReady;
@@ -623,7 +805,7 @@
 
     try {
       var statsRes = await window.api.getAdminStats();
-      syncUnreadIndicators(statsRes?.stats?.unreadMessages || 0);
+      syncUnreadIndicators(statsRes?.stats?.totalCommsUnread ?? statsRes?.stats?.unreadMessages ?? 0);
     } catch (_) {}
 
     if (String(auth.user?.role || '').toLowerCase() === 'admin' && window.api && typeof window.api.getMonitoringOverview === 'function') {
@@ -633,6 +815,8 @@
         })
         .catch(function () {});
     }
+
+    initAdminRealtimeSocket(auth.user).catch(function () {});
 
     resolveReady(auth.user);
   }
@@ -644,7 +828,23 @@
     applyRbacHints: applyRbacHints,
     syncUnreadIndicators: syncUnreadIndicators,
     syncMonitoringIndicators: syncMonitoringIndicators,
-    syncActiveNavTab: syncActiveNavTab
+    syncActiveNavTab: syncActiveNavTab,
+    getSocket: function () {
+      return _adminSocket;
+    },
+    ensureSocket: function () {
+      return _adminSocket ? Promise.resolve(_adminSocket) : initAdminRealtimeSocket(window.Admin?.currentUser || null);
+    },
+    subscribeRealtime: function (callback) {
+      if (typeof callback !== 'function') return function () {};
+      var handler = function (e) {
+        callback(e.detail?.event, e.detail?.payload);
+      };
+      window.addEventListener('geeooh:realtime', handler);
+      return function () {
+        window.removeEventListener('geeooh:realtime', handler);
+      };
+    }
   };
 
   if (document.readyState === 'loading') {

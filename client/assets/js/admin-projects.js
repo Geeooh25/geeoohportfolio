@@ -774,6 +774,17 @@
         window.Admin.setButtonBusy(this, false);
       }
     });
+    if (window.AdminShell && typeof window.AdminShell.subscribeRealtime === 'function') {
+      let _projRtTimer = null;
+      window.AdminShell.subscribeRealtime((evName, payload) => {
+        if (evName !== 'cms:updated') return;
+        const dom = String(payload?.domain || '').toLowerCase();
+        if (dom && dom !== 'projects' && dom !== 'github') return;
+        if (document.querySelector('.modal-overlay.open, .modal-overlay.active')) return;
+        clearTimeout(_projRtTimer);
+        _projRtTimer = setTimeout(() => { loadProjects().catch(() => {}); }, 250);
+      });
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

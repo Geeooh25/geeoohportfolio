@@ -661,13 +661,17 @@ blockquote::before {
 }
 
 /* ── Admin Chat Theme Accents (Public widget uses chat.css tokens directly) ── */
-.chat-bubble.admin .chat-bubble-content,
-.chat-bubble.admin > div:last-child {
+.chat-bubble.admin:not(.ai-msg) .message-bubble {
   background: linear-gradient(135deg, var(--admin-accent, var(--accent-primary)), var(--admin-accent-hover, var(--accent-secondary))) !important;
   color: #ffffff !important;
   border-color: transparent !important;
 }
-.chat-bubble.admin > div:last-child * {
+.chat-bubble.admin:not(.ai-msg) .message-bubble .chat-bubble-content,
+.chat-bubble.admin:not(.ai-msg) .message-bubble .chat-md-p,
+.chat-bubble.admin:not(.ai-msg) .message-bubble .chat-md-heading,
+.chat-bubble.admin:not(.ai-msg) .message-bubble .chat-md-list,
+.chat-bubble.admin:not(.ai-msg) .message-bubble .chat-md-list li,
+.chat-bubble.admin:not(.ai-msg) .message-bubble .chat-bubble-caption {
   color: #ffffff !important;
 }
 .chat-icon-wrapper {
@@ -676,7 +680,7 @@ blockquote::before {
 }
 .chat-contact.active {
   background: var(--accent-soft) !important;
-  border-left: 3px solid var(--accent-primary) !important;
+  box-shadow: inset 2px 0 0 var(--accent-primary);
 }
 .chat-contact-badge {
   background: var(--accent-primary) !important;

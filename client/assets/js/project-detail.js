@@ -117,7 +117,11 @@
     hb.classList.toggle('active', isOpen);
     nb.classList.toggle('open', isOpen);
     hb.setAttribute('aria-expanded', String(isOpen));
+    document.body.classList.toggle('menu-open', Boolean(isOpen));
     if (ol) ol.classList.toggle('active', isOpen);
+    if (isOpen && window.chatWidget && window.chatWidget.isOpen && typeof window.chatWidget.closeChat === 'function') {
+      window.chatWidget.closeChat();
+    }
   }
 
   if (hb) {

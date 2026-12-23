@@ -428,6 +428,17 @@
         window.Admin.setButtonBusy(this, false);
       }
     });
+    if (window.AdminShell && typeof window.AdminShell.subscribeRealtime === 'function') {
+      let _testRtTimer = null;
+      window.AdminShell.subscribeRealtime((evName, payload) => {
+        if (evName !== 'cms:updated') return;
+        const dom = String(payload?.domain || '').toLowerCase();
+        if (dom && dom !== 'testimonials') return;
+        if (document.getElementById('testModal')?.classList.contains('open')) return;
+        clearTimeout(_testRtTimer);
+        _testRtTimer = setTimeout(() => { loadTestimonials().catch(() => {}); }, 250);
+      });
+    }
   }
 
   document.addEventListener('DOMContentLoaded', init);

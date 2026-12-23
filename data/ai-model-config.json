@@ -89,7 +89,7 @@
   },
   "discovery": {
     "gemini": {
-      "lastDiscoveredAt": "2026-12-12T13:31:13.666Z",
+      "lastDiscoveredAt": "2026-12-21T18:21:08.888Z",
       "lastError": null,
       "models": [
         {
@@ -399,6 +399,36 @@
           "modalityCategory": "text"
         },
         {
+          "id": "gemini-4-helium",
+          "fullName": "models/gemini-4-helium",
+          "provider": "gemini",
+          "displayName": "Gemini 4 Helium",
+          "description": "Gemini 4 Helium",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent",
+            "interactions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": true
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
           "id": "antigravity-preview-05-2026",
           "fullName": "models/antigravity-preview-05-2026",
           "provider": "gemini",
@@ -570,6 +600,35 @@
           "modalityCategory": "text"
         },
         {
+          "id": "gemini-helium",
+          "fullName": "models/gemini-helium",
+          "provider": "gemini",
+          "displayName": "Gemini Helium",
+          "description": "Gemini Helium",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "text"
+        },
+        {
           "id": "gemini-nano-banana-2.1",
           "fullName": "models/gemini-nano-banana-2.1",
           "provider": "gemini",
@@ -626,6 +685,35 @@
           "isDeprecated": false,
           "usableForCopilot": true,
           "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-omni-1.2-flash",
+          "fullName": "models/gemini-omni-1.2-flash",
+          "provider": "gemini",
+          "displayName": "Gemini Omni 1.2 Flash",
+          "description": "Gemini Omni 1.2 Flash",
+          "inputTokenLimit": 131072,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens"
+          ],
+          "apiMethodsSupported": [
+            "generateContent",
+            "interactions"
+          ],
+          "capabilities": {
+            "text": true,
+            "streaming": true,
+            "structuredOutput": true,
+            "toolCalling": true,
+            "multimodal": true,
+            "reasoning": true,
+            "interactionsApi": true
+          },
+          "isDeprecated": false,
+          "usableForCopilot": true,
+          "modalityCategory": "video"
         },
         {
           "id": "gemini-omni-flash-preview",
@@ -943,11 +1031,67 @@
           "isDeprecated": false,
           "usableForCopilot": false,
           "modalityCategory": "embedding"
+        },
+        {
+          "id": "lyria-3.5",
+          "fullName": "models/lyria-3.5",
+          "provider": "gemini",
+          "displayName": "Lyria 3.5",
+          "description": "Music Generation model",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": false,
+          "modalityCategory": "music"
+        },
+        {
+          "id": "lyria-4",
+          "fullName": "models/lyria-4",
+          "provider": "gemini",
+          "displayName": "Lyria 4",
+          "description": "Music Generation model",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": false,
+          "usableForCopilot": false,
+          "modalityCategory": "music"
         }
       ]
     },
     "groq": {
-      "lastDiscoveredAt": "2026-12-12T13:31:14.554Z",
+      "lastDiscoveredAt": "2026-12-21T18:21:09.736Z",
       "lastError": null,
       "models": [
         {
@@ -1445,9 +1589,9 @@
       "model": "gemini-4-neon",
       "status": "unavailable",
       "lastSuccessAt": null,
-      "lastFailureAt": "2026-12-17T20:12:54.883Z",
+      "lastFailureAt": "2026-12-21T18:37:12.339Z",
       "lastErrorCategory": "rate_limit",
-      "lastErrorMessage": "rate_limit: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://aistudio.google.com/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-4-neon, description: Generate content input tokens per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-4-neon, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-4-neon, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-4-neon, description: Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 11h47m11.259147924s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content input tokens per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_input_token_count\",\"quotaId\":\"GenerateContentInputTokensPerModelPerDay-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-4-neon\"}},{\"description\":\"Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerDayPerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-4-neon\"}},{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-4-neon\"}},{\"description\":\"Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_input_token_count\",\"quotaId\":\"GenerateContentInputTokensPerModelPerMinute-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-4-neon\"}}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"42431s\"}]}}",
+      "lastErrorMessage": "rate_limit: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://aistudio.google.com/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-4-neon, description: Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-4-neon, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-4-neon, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-4-neon, description: Generate content input tokens per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 13h22m55.532232047s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_input_token_count\",\"quotaId\":\"GenerateContentInputTokensPerModelPerMinute-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-4-neon\",\"location\":\"global\"}},{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-4-neon\"}},{\"description\":\"Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerDayPerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-4-neon\"}},{\"description\":\"Generate content input tokens per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_input_token_count\",\"quotaId\":\"GenerateContentInputTokensPerModelPerDay-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-4-neon\"}}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"48175s\"}]}}",
       "lastLatencyMs": null,
       "lastApiMethod": null,
       "testedCapabilities": {
@@ -1455,7 +1599,7 @@
         "text": false,
         "structuredOutput": false,
         "interactionsApi": false,
-        "testedAt": "2026-12-17T20:12:54.883Z"
+        "testedAt": "2026-12-21T18:37:12.339Z"
       },
       "interactionsCompatible": false
     }

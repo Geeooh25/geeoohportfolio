@@ -14,8 +14,28 @@ router.get('/', (_req, res) => {
 router.put('/', requireRole('admin'), (req, res) => {
   setNoStoreHeaders(res);
   try {
+    const prevShared = Boolean(cmsStore.getSettings({ isAdmin: true })?.teamCommunication?.sharedTeamCommunicationEnabled);
     const settings = cmsStore.updateSettings(req.body || {}, req.user);
+    const nextShared = Boolean(settings?.teamCommunication?.sharedTeamCommunicationEnabled);
     maintenanceSchedulerService.rescheduleMaintenanceAutoReopen({ source: 'settings_put' });
+
+    if (prevShared !== nextShared) {
+      const io = req.app?.get?.('io');
+      if (io) {
+        io.to('admin-room').emit('comms:config-updated', { sharedTeamCommunicationEnabled: nextShared });
+      }
+      try {
+        require('../services/commsNotificationService').createNotification({
+          category: 'admin_event',
+          severity: 'info',
+          title: `Shared Team Communication ${nextShared ? 'Enabled' : 'Disabled'}`,
+          message: `${req.user?.name || req.user?.email || 'Workspace Owner'} ${nextShared ? 'enabled' : 'disabled'} Shared Team Channels and Team Announcements.`,
+          sourceModule: 'settings',
+          actorEmail: req.user?.email || ''
+        });
+      } catch (_) {}
+    }
+
     const outcome = settings.__maintenanceOutcome || {};
     res.json({
       success: true,

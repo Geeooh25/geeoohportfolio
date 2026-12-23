@@ -6,6 +6,7 @@ const emailService = require('./emailService');
 const telegramService = require('./telegramService');
 const whatsappUtils = require('../utils/whatsapp');
 const runtimeConfigService = require('./runtimeConfigService');
+const commsNotificationService = require('./commsNotificationService');
 
 let GoogleGenAIClass = null;
 let GenAIType = null;
@@ -33,6 +34,7 @@ const VALID_CATEGORIES = [
   'database',
   'auth',
   'security',
+  'email',
   'cms',
   'ai',
   'chat',
@@ -57,6 +59,14 @@ let ioRef = null;
 let storeCache = null;
 let mongoHydrated = false;
 let savingInProgress = false;
+
+// Per-incident concurrency queues so simultaneous errors cannot race past deduplication
+const incidentLockMap = new Map();
+const telegramRateTimestamps = [];
+const TELEGRAM_RATE_WINDOW_5MIN_MS = 5 * 60 * 1000;
+const TELEGRAM_MAX_PER_5MIN = 10;
+const TELEGRAM_RATE_WINDOW_HOUR_MS = 60 * 60 * 1000;
+const TELEGRAM_MAX_PER_HOUR = 24;
 
 // In-memory rolling performance windows (bounded, lightweight)
 const apiMetricsBuffer = [];
@@ -114,6 +124,7 @@ function getDefaultNotificationPrefs() {
     },
     repeatedThreshold: 3,
     cooldownMinutes: 15,
+    summaryIntervalMinutes: 60,
     updatedAt: new Date().toISOString(),
     updatedBy: 'system'
   };
@@ -121,11 +132,12 @@ function getDefaultNotificationPrefs() {
 
 function getDefaultStore() {
   return {
-    version: 1,
+    version: 2,
     errors: [],
     events: [],
     notificationHistory: [],
     cooldownMap: {},
+    incidents: {},
     serviceHistory: {},
     retention: {
       errorDays: 30,
@@ -142,7 +154,8 @@ function redactString(input, maxLen = 2000) {
   let text = String(input ?? '');
   if (!text) return '';
   text = text
-    .replace(/\b(GEMINI_API_KEY|GROQ_API_KEY|JWT_SECRET|ADMIN_PASSWORD|SMTP_PASS|CLOUDINARY_API_SECRET|TELEGRAM_BOT_TOKEN|WHATSAPP_CLOUD_TOKEN|WHATSAPP_APP_SECRET|MONGODB_URI|TOTP_ENCRYPTION_KEY|GITHUB_TOKEN)\s*[:=]\s*[^\s\n"'`]+/gi, '$1=[REDACTED]')
+    .replace(/\b(GEMINI_API_KEY|GROQ_API_KEY|JWT_SECRET|ADMIN_PASSWORD|SMTP_PASS|SMTP_USER|SMTP_FROM|OWNER_NOTIFY_EMAIL|OWNER_ALERT_EMAIL|CLOUDINARY_API_SECRET|TELEGRAM_BOT_TOKEN|TELEGRAM_WEBHOOK_SECRET|WHATSAPP_CLOUD_TOKEN|WHATSAPP_APP_SECRET|MONGODB_URI|TOTP_ENCRYPTION_KEY|GITHUB_TOKEN)\s*[:=]\s*[^\s\n"'`]+/gi, '$1=[REDACTED]')
+    .replace(/\bAUTH\s+(?:PLAIN|LOGIN)\s+[A-Za-z0-9+/=]{6,}/gi, 'AUTH [REDACTED]')
     .replace(/AIza[0-9A-Za-z_-]{16,}/g, '[REDACTED_GEMINI_KEY]')
     .replace(/gsk_[0-9A-Za-z_-]{12,}/g, '[REDACTED_GROQ_KEY]')
     .replace(/gh[pousr]_[0-9A-Za-z_-]{12,}/g, '[REDACTED_GITHUB_TOKEN]')
@@ -151,10 +164,19 @@ function redactString(input, maxLen = 2000) {
     .replace(/\bscrypt:[0-9a-f]{16,}:[0-9a-f]{16,}\b/gi, '[REDACTED_HASH]')
     .replace(/Bearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [REDACTED]')
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{6,}\b/g, '[REDACTED_JWT]')
-    .replace(/(mongodb(?:\+srv)?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, '$1[user]:[REDACTED]@')
+    .replace(/(mongodb(?:\+srv)?:\/\/|smtps?:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, '$1[user]:[REDACTED]@')
     .replace(/([?&](?:token|key|secret|password|pass|code|auth|signature|sig)=)[^&\s#]+/gi, '$1[REDACTED]')
     .replace(/(cookie\s*[:=]\s*)([^\n;]+)/gi, '$1[REDACTED]')
     .replace(/(set-cookie\s*[:=]\s*)([^\n]+)/gi, '$1[REDACTED]');
+  const liveSecrets = [process.env.SMTP_PASS, process.env.TELEGRAM_BOT_TOKEN].filter((s) => typeof s === 'string' && s.trim().length >= 4);
+  for (const secret of liveSecrets) {
+    const cleanSecret = secret.trim();
+    const compactSecret = cleanSecret.replace(/[\s-]+/g, '');
+    if (cleanSecret.length >= 4) text = text.split(cleanSecret).join('[REDACTED]');
+    if (compactSecret.length >= 4 && compactSecret !== cleanSecret) {
+      text = text.split(compactSecret).join('[REDACTED]');
+    }
+  }
   if (text.length > maxLen) {
     text = text.slice(0, maxLen) + '…';
   }
@@ -205,6 +227,7 @@ function normalizeNotificationPrefs(raw = {}, fallback = getDefaultNotificationP
   const minSev = ['critical', 'error', 'warning', 'security'].includes(raw.minSeverity) ? raw.minSeverity : base.minSeverity;
   const threshold = Number(raw.repeatedThreshold);
   const cooldown = Number(raw.cooldownMinutes);
+  const summaryMin = Number(raw.summaryIntervalMinutes);
   return {
     enabled: typeof raw.enabled === 'boolean' ? raw.enabled : base.enabled,
     channels: {
@@ -223,9 +246,88 @@ function normalizeNotificationPrefs(raw = {}, fallback = getDefaultNotificationP
     },
     repeatedThreshold: Number.isFinite(threshold) ? Math.max(2, Math.min(50, Math.round(threshold))) : base.repeatedThreshold,
     cooldownMinutes: Number.isFinite(cooldown) ? Math.max(1, Math.min(1440, Math.round(cooldown))) : base.cooldownMinutes,
+    summaryIntervalMinutes: Number.isFinite(summaryMin) ? Math.max(1, Math.min(1440, Math.round(summaryMin))) : (base.summaryIntervalMinutes || 60),
     updatedAt: raw.updatedAt || base.updatedAt,
     updatedBy: raw.updatedBy || base.updatedBy
   };
+}
+
+function compactLegacyStormStore(store) {
+  let changed = false;
+  const nowMs = Date.now();
+  if (store.cooldownMap && typeof store.cooldownMap === 'object') {
+    const keys = Object.keys(store.cooldownMap);
+    if (keys.length > 200) {
+      for (const k of keys) {
+        if ((nowMs - Number(store.cooldownMap[k] || 0)) > 86400000 || k.startsWith('err:')) {
+          delete store.cooldownMap[k];
+          changed = true;
+        }
+      }
+    }
+  }
+  if (Array.isArray(store.errors) && store.errors.length > 1) {
+    const mergedByFp = new Map();
+    let mergedDupes = 0;
+    for (const err of store.errors) {
+      if (!err || typeof err !== 'object') continue;
+      const cleanCat = VALID_CATEGORIES.includes(err.category) ? err.category : (err.module === 'smtp_delivery' ? 'email' : 'backend');
+      const fp = computeFingerprint({
+        source: err.source || 'backend',
+        category: cleanCat,
+        module: err.module || 'core',
+        route: err.route || '',
+        errorType: err.errorType || 'Error',
+        message: err.message || ''
+      });
+      const incKey = resolveIncidentKey({
+        category: cleanCat,
+        module: err.module || 'core',
+        fingerprint: fp,
+        errorType: err.errorType || 'Error',
+        message: err.message || '',
+        incidentKey: err.incidentKey
+      });
+      const normalized = {
+        ...err,
+        category: cleanCat,
+        fingerprint: fp,
+        incidentKey: incKey
+      };
+      if (normalized.fingerprint !== err.fingerprint || normalized.category !== err.category || normalized.incidentKey !== err.incidentKey) {
+        changed = true;
+      }
+      const existing = mergedByFp.get(fp);
+      if (existing) {
+        mergedDupes += 1;
+        changed = true;
+        existing.occurrenceCount = Number(existing.occurrenceCount || 1) + Number(normalized.occurrenceCount || 1);
+        if (new Date(normalized.firstSeenAt || 0).getTime() < new Date(existing.firstSeenAt || Infinity).getTime()) {
+          existing.firstSeenAt = normalized.firstSeenAt;
+        }
+        if (new Date(normalized.lastSeenAt || 0).getTime() > new Date(existing.lastSeenAt || 0).getTime()) {
+          existing.lastSeenAt = normalized.lastSeenAt;
+          existing.message = normalized.message;
+        }
+        existing.isFirstSeen = false;
+        existing.isRecurring = true;
+      } else {
+        mergedByFp.set(fp, normalized);
+      }
+    }
+    if (mergedDupes > 0) {
+      store.errors = Array.from(mergedByFp.values())
+        .sort((a, b) => new Date(b.lastSeenAt || 0).getTime() - new Date(a.lastSeenAt || 0).getTime())
+        .slice(0, store.retention?.maxErrors || 500);
+    }
+  }
+  return changed;
+}
+
+function reloadStoreFromDisk() {
+  storeCache = null;
+  mongoHydrated = false;
+  return loadStore();
 }
 
 function loadStore() {
@@ -244,6 +346,7 @@ function loadStore() {
           events: Array.isArray(parsed.events) ? parsed.events : [],
           notificationHistory: Array.isArray(parsed.notificationHistory) ? parsed.notificationHistory : [],
           cooldownMap: parsed.cooldownMap && typeof parsed.cooldownMap === 'object' ? parsed.cooldownMap : {},
+          incidents: parsed.incidents && typeof parsed.incidents === 'object' ? parsed.incidents : {},
           serviceHistory: parsed.serviceHistory && typeof parsed.serviceHistory === 'object' ? parsed.serviceHistory : {},
           retention: {
             errorDays: Math.max(1, Math.min(365, Number(parsed.retention?.errorDays) || 30)),
@@ -253,6 +356,9 @@ function loadStore() {
           },
           notificationPrefs: normalizeNotificationPrefs(parsed.notificationPrefs, def.notificationPrefs)
         };
+        if (compactLegacyStormStore(storeCache)) {
+          saveStore(storeCache);
+        }
         return storeCache;
       }
     }
@@ -336,6 +442,8 @@ function syncConfigToMongoAsync(store) {
         notificationPrefs: store.notificationPrefs,
         retention: store.retention,
         serviceHistory: store.serviceHistory,
+        cooldownMap: store.cooldownMap || {},
+        incidents: store.incidents || {},
         updatedAt: store.updatedAt
       }
     },
@@ -386,6 +494,22 @@ async function hydrateFromMongoIfAvailable() {
     if (mongoCfg?.serviceHistory) {
       store.serviceHistory = { ...mongoCfg.serviceHistory, ...store.serviceHistory };
     }
+    if (mongoCfg?.cooldownMap && typeof mongoCfg.cooldownMap === 'object') {
+      store.cooldownMap = store.cooldownMap || {};
+      for (const [k, v] of Object.entries(mongoCfg.cooldownMap)) {
+        store.cooldownMap[k] = Math.max(Number(store.cooldownMap[k] || 0), Number(v || 0));
+      }
+    }
+    if (mongoCfg?.incidents && typeof mongoCfg.incidents === 'object') {
+      store.incidents = store.incidents || {};
+      for (const [k, remoteInc] of Object.entries(mongoCfg.incidents)) {
+        if (!remoteInc || typeof remoteInc !== 'object') continue;
+        const localInc = store.incidents[k];
+        if (!localInc || new Date(remoteInc.lastSeenAt || 0).getTime() > new Date(localInc.lastSeenAt || 0).getTime()) {
+          store.incidents[k] = remoteInc;
+        }
+      }
+    }
     saveStore(store);
   } catch (_) {}
 }
@@ -401,24 +525,52 @@ function normalizeRouteForFingerprint(route) {
 }
 
 function normalizeMessageForFingerprint(msg) {
-  return redactString(msg, 240)
+  return redactString(msg, 320)
     .replace(/\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\b/g, '<TS>')
     .replace(/\breq_[a-f0-9-]+\b/gi, '<REQ>')
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '<UUID>')
+    .replace(/\b[a-z0-9._-]{2,}\s*-\s*gsmtp\b/gi, '<GSMTP_ID>')
+    .replace(/\bFor more information,?\s*go to\s*(?:535\s+5\.7\.8\s+)?https?:\/\/support\.google\.com\/mail\/\S*/gi, '<GMAIL_AUTH_HELP>')
+    .replace(/—\s*target:\s*[^\s]+/gi, '')
+    .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '<EMAIL>')
+    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, '<IP>')
+    .replace(/\b[0-9a-f]{12,}\b/gi, '<HEX>')
+    .replace(/\b\d+\s*ms\b/gi, '<MS>')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
 function computeFingerprint({ source, category, module, route, errorType, message }) {
+  const cleanMsg = normalizeMessageForFingerprint(message);
   const parts = [
     String(source || 'backend').toLowerCase(),
     String(category || 'backend').toLowerCase(),
     String(module || 'core').toLowerCase(),
     normalizeRouteForFingerprint(route),
     String(errorType || 'Error').trim(),
-    normalizeMessageForFingerprint(message)
+    cleanMsg
   ];
   return crypto.createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 24);
+}
+
+function resolveIncidentKey({ category, module, fingerprint, errorType, message, incidentKey } = {}) {
+  const explicit = String(incidentKey || '').trim();
+  if (explicit) return explicit;
+  const cat = String(category || 'backend').toLowerCase();
+  const mod = String(module || 'core').toLowerCase();
+  const typeLower = String(errorType || '').toLowerCase();
+  const msgLower = String(message || '').toLowerCase();
+  const isSmtpError =
+    cat === 'email' ||
+    mod.includes('smtp') ||
+    mod.includes('email') ||
+    typeLower.includes('smtp') ||
+    typeLower === 'eauth';
+
+  if (isSmtpError && (/535|534|eauth|invalid login|username and password not accepted|application-specific password/i.test(msgLower) || typeLower === 'eauth')) {
+    return 'email:smtp_auth';
+  }
+  return `err:${cat}:${mod}:${fingerprint}`;
 }
 
 function buildTitleFromError(errorType, message, route) {
@@ -525,6 +677,14 @@ function captureError(input = {}) {
       errorType: cleanErrorType,
       message: cleanMessage
     });
+    const incidentKey = resolveIncidentKey({
+      category: cleanCategory,
+      module: cleanModule,
+      fingerprint,
+      errorType: cleanErrorType,
+      message: cleanMessage,
+      incidentKey: input.incidentKey
+    });
 
     const snapshot = {
       at: nowIso,
@@ -543,9 +703,10 @@ function captureError(input = {}) {
 
     if (existing) {
       eventKind = 'recurring_error';
+      existing.incidentKey = incidentKey;
       existing.occurrenceCount = Number(existing.occurrenceCount || 1) + 1;
       existing.lastSeenAt = nowIso;
-      existing.isNew = false;
+      existing.isFirstSeen = false;
       existing.isRecurring = true;
       existing.message = cleanMessage;
       if (cleanStack) existing.stackTrace = cleanStack;
@@ -578,6 +739,7 @@ function captureError(input = {}) {
       existing = {
         id: 'err_' + Date.now() + '_' + crypto.randomBytes(4).toString('hex'),
         fingerprint,
+        incidentKey,
         title: redactString(input.title || buildTitleFromError(cleanErrorType, cleanMessage, cleanRoute), 160),
         message: cleanMessage,
         errorType: cleanErrorType,
@@ -595,7 +757,7 @@ function captureError(input = {}) {
         occurrenceCount: 1,
         firstSeenAt: nowIso,
         lastSeenAt: nowIso,
-        isNew: true,
+        isFirstSeen: true,
         isRecurring: false,
         status: 'open',
         resolvedAt: null,
@@ -657,6 +819,36 @@ function captureError(input = {}) {
     });
 
     maybeNotifyForError(existing, { wasReopened }).catch(() => {});
+
+    try {
+      if (
+        eventKind === 'new_error' ||
+        wasReopened ||
+        existing.severity === 'critical' ||
+        existing.severity === 'security' ||
+        existing.severity === 'error'
+      ) {
+        const isSecurity = existing.category === 'security' || existing.severity === 'security';
+        const isDelivery = existing.module === 'email-smtp' || existing.context?.channel === 'smtp';
+        commsNotificationService.createNotification({
+          category: isSecurity ? 'security' : (isDelivery ? 'delivery_failure' : 'system_error'),
+          severity: existing.severity || 'error',
+          title: existing.title || 'System Alert',
+          message: redactString(existing.message || '', 450),
+          sourceModule: existing.module || existing.category || 'monitoring',
+          actorEmail: input.userEmail || '',
+          metadata: {
+            errorId: existing.id,
+            route: existing.route || '',
+            statusCode: existing.statusCode || null,
+            occurrenceCount: existing.occurrenceCount || 1
+          },
+          dedupeKey: `mon:${existing.fingerprint || existing.id}`,
+          dedupeWindowMs: 30000
+        });
+      }
+    } catch (_) {}
+
     return existing;
   } catch (_) {
     return null;
@@ -830,6 +1022,15 @@ function updateErrorStatus(id, nextStatus, actor = null, noteText = '') {
     resolvedAt: target.resolvedAt,
     resolutionTimeMs: target.resolutionTimeMs
   });
+
+  if (nextStatus === 'resolved') {
+    const incKey = target.incidentKey || resolveIncidentKey(target);
+    resolveIncident(incKey, {
+      reason: 'manual_resolved',
+      summary: `Incident marked resolved by ${actor?.email || actor?.name || 'Admin'}: ${target.title}`,
+      resolveErrorRecords: false
+    }).catch(() => {});
+  }
 
   return { ok: true, error: target };
 }
@@ -1139,7 +1340,7 @@ async function probeGroqExternal() {
   }
 }
 
-function updateServiceHistoryRecord(store, serviceId, probeResult, nowIso) {
+function updateServiceHistoryRecord(store, serviceId, probeResult, nowIso, options = {}) {
   store.serviceHistory = store.serviceHistory && typeof store.serviceHistory === 'object' ? store.serviceHistory : {};
   const prev = store.serviceHistory[serviceId] || {
     status: 'unknown',
@@ -1169,7 +1370,7 @@ function updateServiceHistoryRecord(store, serviceId, probeResult, nowIso) {
   if (isFailing && (!wasFailing || prev.status !== next.status)) {
     recordEvent({
       level: next.status === 'down' ? 'error' : 'warning',
-      category: serviceId === 'database' ? 'database' : serviceId === 'ai_providers' ? 'ai' : 'system',
+      category: serviceId === 'database' ? 'database' : serviceId === 'ai_providers' ? 'ai' : serviceId === 'notifications' ? 'email' : 'system',
       source: 'backend',
       module: `health:${serviceId}`,
       action: 'service_outage',
@@ -1177,17 +1378,19 @@ function updateServiceHistoryRecord(store, serviceId, probeResult, nowIso) {
       message: next.lastError || `Health check reported ${next.status} for ${probeResult.name}.`,
       metadata: { serviceId, status: next.status, latencyMs: next.latencyMs }
     });
-    maybeNotifyServiceState({
-      serviceId,
-      name: probeResult.name,
-      state: next.status,
-      error: next.lastError,
-      isRecovery: false
-    }).catch(() => {});
+    if (!options?.suppressAlert) {
+      maybeNotifyServiceState({
+        serviceId,
+        name: probeResult.name,
+        state: next.status,
+        error: next.lastError,
+        isRecovery: false
+      }).catch(() => {});
+    }
   } else if (wasFailing && next.status === 'healthy') {
     recordEvent({
       level: 'info',
-      category: serviceId === 'database' ? 'database' : serviceId === 'ai_providers' ? 'ai' : 'system',
+      category: serviceId === 'database' ? 'database' : serviceId === 'ai_providers' ? 'ai' : serviceId === 'notifications' ? 'email' : 'system',
       source: 'backend',
       module: `health:${serviceId}`,
       action: 'service_recovery',
@@ -1195,13 +1398,15 @@ function updateServiceHistoryRecord(store, serviceId, probeResult, nowIso) {
       message: `${probeResult.name} passed live health check (${next.latencyMs ?? 0} ms).`,
       metadata: { serviceId, status: 'healthy', latencyMs: next.latencyMs }
     });
-    maybeNotifyServiceState({
-      serviceId,
-      name: probeResult.name,
-      state: 'healthy',
-      latencyMs: next.latencyMs,
-      isRecovery: true
-    }).catch(() => {});
+    if (!options?.suppressAlert) {
+      maybeNotifyServiceState({
+        serviceId,
+        name: probeResult.name,
+        state: 'healthy',
+        latencyMs: next.latencyMs,
+        isRecovery: true
+      }).catch(() => {});
+    }
   } else if (!wasHealthy && next.status === 'healthy' && !prev.lastCheckedAt) {
     // Baseline recorded silently
   }
@@ -1209,7 +1414,7 @@ function updateServiceHistoryRecord(store, serviceId, probeResult, nowIso) {
   return next;
 }
 
-function recordServiceHint(serviceId, { name, status, error = null, latencyMs = null } = {}) {
+function recordServiceHint(serviceId, { name, status, error = null, latencyMs = null } = {}, options = {}) {
   try {
     if (!serviceId || !['healthy', 'degraded', 'down', 'unconfigured'].includes(status)) return null;
     const store = loadStore();
@@ -1223,7 +1428,8 @@ function recordServiceHint(serviceId, { name, status, error = null, latencyMs = 
         error: error ? redactString(error, 200) : null,
         latencyMs
       },
-      nowIso
+      nowIso,
+      options
     );
     saveStore(store);
     syncConfigToMongoAsync(store);
@@ -1506,6 +1712,7 @@ async function getHealthSnapshot({ probeExternal = false } = {}) {
     integrations: {
       smtpConfigured: smtpCfg,
       smtpRecipientConfigured: Boolean(emailService.getOwnerNotifyRecipient()),
+      smtpDiagnostic: typeof emailService.getSmtpDiagnostic === 'function' ? emailService.getSmtpDiagnostic() : null,
       telegramConfigured: tgCfg,
       whatsappConfigured: waCfg,
       geminiConfigured,
@@ -1752,48 +1959,72 @@ function canPassCooldown(store, cooldownKey, cooldownMinutes) {
   return (Date.now() - lastMs) >= waitMs;
 }
 
-async function dispatchAlert({
-  alertKey,
+function withIncidentLock(lockKey, taskFn) {
+  const key = String(lockKey || '__global__');
+  const prev = incidentLockMap.get(key) || Promise.resolve();
+  const next = prev
+    .catch(() => {})
+    .then(() => taskFn())
+    .finally(() => {
+      if (incidentLockMap.get(key) === next) {
+        incidentLockMap.delete(key);
+      }
+    });
+  incidentLockMap.set(key, next);
+  return next;
+}
+
+function canSendTelegramWithinRateLimit(alertKind = 'initial') {
+  const now = Date.now();
+  while (telegramRateTimestamps.length && (now - telegramRateTimestamps[0]) > TELEGRAM_RATE_WINDOW_HOUR_MS) {
+    telegramRateTimestamps.shift();
+  }
+  const inLast5Min = telegramRateTimestamps.filter((t) => (now - t) <= TELEGRAM_RATE_WINDOW_5MIN_MS).length;
+  const limit5Min = alertKind === 'recovered' ? TELEGRAM_MAX_PER_5MIN + 2 : TELEGRAM_MAX_PER_5MIN;
+  const limitHour = alertKind === 'recovered' ? TELEGRAM_MAX_PER_HOUR + 4 : TELEGRAM_MAX_PER_HOUR;
+  if (inLast5Min >= limit5Min || telegramRateTimestamps.length >= limitHour) {
+    return false;
+  }
+  telegramRateTimestamps.push(now);
+  return true;
+}
+
+async function deliverAlertChannels({
+  store,
+  prefs,
   triggerType,
+  alertKind = 'initial',
   title,
   severity = 'error',
   category = 'system',
   module = 'core',
   summary = '',
   count = 1,
+  suppressedCount = 0,
+  durationMs = null,
   route = '',
   requestId = '',
+  incidentKey = '',
   isTest = false
 }) {
-  const store = loadStore();
-  const prefs = store.notificationPrefs || getDefaultNotificationPrefs();
-
-  if (!isTest) {
-    if (!prefs.enabled) return { dispatched: false, reason: 'disabled' };
-    if (triggerType && prefs.triggers && prefs.triggers[triggerType] === false) {
-      return { dispatched: false, reason: 'trigger_disabled' };
-    }
-    if (!isTest && triggerType !== 'service_recovery' && triggerType !== 'service_outage') {
-      if (!meetsMinSeverity(severity, prefs.minSeverity)) {
-        return { dispatched: false, reason: 'below_min_severity' };
-      }
-    }
-    if (alertKey && !canPassCooldown(store, alertKey, prefs.cooldownMinutes)) {
-      return { dispatched: false, reason: 'cooldown_active' };
-    }
-  }
-
   const deliveries = {};
+  const cleanTitle = redactString(title, 150);
+  const cleanSummary = redactString(summary, 500);
+
   if (prefs.channels.dashboard) {
     emitSocketToAdmins('monitoring:alert', {
       id: 'alr_' + Date.now(),
       triggerType,
-      title: redactString(title, 150),
+      alertKind,
+      incidentKey,
+      title: cleanTitle,
       severity,
       category,
       module,
-      summary: redactString(summary, 400),
+      summary: cleanSummary,
       count,
+      suppressedCount,
+      durationMs,
       route,
       isTest,
       at: new Date().toISOString()
@@ -1803,14 +2034,20 @@ async function dispatchAlert({
     deliveries.dashboard = { ok: false, skipped: true, reason: 'channel_disabled' };
   }
 
-  if (prefs.channels.email) {
+  // Never attempt to email about an active failing SMTP outage (loop/delay guard); recovery can still notify
+  const isFailingSmtpIncident =
+    !isTest &&
+    alertKind !== 'recovered' &&
+    (category === 'email' || String(incidentKey || '').startsWith('email:smtp_'));
+
+  if (prefs.channels.email && !isFailingSmtpIncident) {
     const publicOrigin = String(process.env.PUBLIC_SITE_URL || process.env.APP_URL || '').trim();
     deliveries.email = await emailService.sendMonitoringAlertEmail({
-      title: redactString(title, 150),
+      title: cleanTitle,
       severity,
       category,
       module,
-      summary: redactString(summary, 1000),
+      summary: cleanSummary,
       count,
       route,
       requestId,
@@ -1818,38 +2055,47 @@ async function dispatchAlert({
       siteOrigin: publicOrigin
     });
   } else {
-    deliveries.email = { ok: false, skipped: true, reason: 'channel_disabled' };
+    deliveries.email = {
+      ok: false,
+      skipped: true,
+      reason: isFailingSmtpIncident ? 'smtp_outage_loop_guard' : 'channel_disabled'
+    };
   }
 
   if (prefs.channels.telegram) {
-    deliveries.telegram = await telegramService.sendTelegramMonitoringAlert({
-      title: redactString(title, 150),
-      severity,
-      category,
-      module,
-      summary: redactString(summary, 1000),
-      count,
-      route,
-      requestId,
-      isTest
-    });
+    if (!isTest && !canSendTelegramWithinRateLimit(alertKind)) {
+      deliveries.telegram = { ok: false, skipped: true, reason: 'telegram_global_rate_limit' };
+    } else {
+      deliveries.telegram = await telegramService.sendTelegramMonitoringAlert({
+        title: cleanTitle,
+        severity,
+        category,
+        module,
+        summary: cleanSummary,
+        count,
+        suppressedCount,
+        alertKind: isTest ? 'test' : alertKind,
+        durationMs,
+        route,
+        isTest
+      });
+    }
   } else {
     deliveries.telegram = { ok: false, skipped: true, reason: 'channel_disabled' };
-  }
-
-  if (alertKey && !isTest) {
-    store.cooldownMap = store.cooldownMap || {};
-    store.cooldownMap[alertKey] = Date.now();
   }
 
   const record = {
     id: 'ntf_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex'),
     triggerType: triggerType || 'alert',
-    title: redactString(title, 150),
+    alertKind: isTest ? 'test' : alertKind,
+    incidentKey: incidentKey || undefined,
+    title: cleanTitle,
     severity,
     category,
     module,
-    summary: redactString(summary, 300),
+    summary: redactString(cleanSummary, 300),
+    count: Number(count) || 1,
+    suppressedCount: Number(suppressedCount) || 0,
     isTest: Boolean(isTest),
     deliveries: {
       dashboard: { ok: Boolean(deliveries.dashboard?.ok), skipped: Boolean(deliveries.dashboard?.skipped) },
@@ -1873,56 +2119,351 @@ async function dispatchAlert({
     store.notificationHistory = store.notificationHistory.slice(0, 100);
   }
   saveStore(store);
+  syncConfigToMongoAsync(store);
 
   return { dispatched: true, record, deliveries };
 }
 
-async function maybeNotifyForError(errRec, { wasReopened = false } = {}) {
-  const store = loadStore();
-  const prefs = store.notificationPrefs || getDefaultNotificationPrefs();
-  if (!prefs.enabled) return;
+async function dispatchAlert({
+  alertKey,
+  triggerType,
+  alertKind = 'initial',
+  title,
+  severity = 'error',
+  category = 'system',
+  module = 'core',
+  summary = '',
+  count = 1,
+  suppressedCount = 0,
+  durationMs = null,
+  route = '',
+  requestId = '',
+  incidentKey = '',
+  isTest = false
+}) {
+  const lockId = isTest ? '__test__' : (incidentKey || alertKey || '__default__');
+  return withIncidentLock(lockId, async () => {
+    const store = loadStore();
+    const prefs = store.notificationPrefs || getDefaultNotificationPrefs();
 
-  let triggerType = null;
-  if (errRec.severity === 'critical') {
-    triggerType = 'critical_errors';
-  } else if (errRec.severity === 'security' || errRec.category === 'auth' || errRec.category === 'security') {
-    triggerType = 'auth_anomalies';
-  } else if (errRec.category === 'ai') {
-    triggerType = 'ai_failures';
-  } else if (errRec.occurrenceCount >= (prefs.repeatedThreshold || 3) || wasReopened) {
-    triggerType = 'repeated_failures';
-  } else if (meetsMinSeverity(errRec.severity, prefs.minSeverity) && errRec.isNew) {
-    triggerType = 'critical_errors';
-  }
+    if (!isTest) {
+      if (!prefs.enabled) return { dispatched: false, reason: 'disabled' };
+      if (triggerType && prefs.triggers && prefs.triggers[triggerType] === false) {
+        return { dispatched: false, reason: 'trigger_disabled' };
+      }
+      if (triggerType !== 'service_recovery' && triggerType !== 'service_outage') {
+        if (!meetsMinSeverity(severity, prefs.minSeverity)) {
+          return { dispatched: false, reason: 'below_min_severity' };
+        }
+      }
+      if (alertKey && !canPassCooldown(store, alertKey, prefs.cooldownMinutes)) {
+        return { dispatched: false, reason: 'cooldown_active' };
+      }
+      if (alertKey) {
+        // Claim cooldown BEFORE awaiting network calls to eliminate concurrent duplicate races
+        store.cooldownMap = store.cooldownMap || {};
+        store.cooldownMap[alertKey] = Date.now();
+        saveStore(store);
+      }
+    }
 
-  if (!triggerType) return;
-
-  await dispatchAlert({
-    alertKey: `err:${errRec.fingerprint}:${triggerType}`,
-    triggerType,
-    title: wasReopened ? `Reopened: ${errRec.title}` : errRec.title,
-    severity: errRec.severity,
-    category: errRec.category,
-    module: errRec.module,
-    summary: `${errRec.message}${wasReopened ? ' (Issue recurred after resolution)' : ''}`,
-    count: errRec.occurrenceCount,
-    route: errRec.route,
-    requestId: errRec.requestId
+    return deliverAlertChannels({
+      store,
+      prefs,
+      triggerType,
+      alertKind,
+      title,
+      severity,
+      category,
+      module,
+      summary,
+      count,
+      suppressedCount,
+      durationMs,
+      route,
+      requestId,
+      incidentKey: incidentKey || alertKey || '',
+      isTest
+    });
   });
 }
 
+async function maybeNotifyForError(errRec, { wasReopened = false } = {}) {
+  const incKey = errRec.incidentKey || resolveIncidentKey(errRec);
+  return withIncidentLock(incKey, async () => {
+    const store = loadStore();
+    const prefs = store.notificationPrefs || getDefaultNotificationPrefs();
+    if (!prefs.enabled) return { dispatched: false, reason: 'disabled' };
+
+    let triggerType = null;
+    if (errRec.severity === 'critical') {
+      triggerType = 'critical_errors';
+    } else if (errRec.severity === 'security' || errRec.category === 'security') {
+      triggerType = 'auth_anomalies';
+    } else if (errRec.category === 'ai') {
+      triggerType = 'ai_failures';
+    } else {
+      triggerType = 'critical_errors';
+    }
+
+    const triggerAllowed =
+      prefs.triggers?.[triggerType] !== false ||
+      prefs.triggers?.repeated_failures !== false;
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    store.incidents = store.incidents && typeof store.incidents === 'object' ? store.incidents : {};
+    let incident = store.incidents[incKey];
+
+    const severityEligible = meetsMinSeverity(errRec.severity, prefs.minSeverity);
+    if (!severityEligible || !triggerAllowed) {
+      // Still track occurrence internally even if below alert severity/trigger threshold
+      if (incident && incident.status === 'active') {
+        incident.occurrenceCount = Number(incident.occurrenceCount || 0) + 1;
+        incident.lastSeenAt = nowIso;
+        incident.suppressedSinceLastAlert = Number(incident.suppressedSinceLastAlert || 0) + 1;
+        incident.totalSuppressed = Number(incident.totalSuppressed || 0) + 1;
+        saveStore(store);
+      }
+      return { dispatched: false, reason: !severityEligible ? 'below_min_severity' : 'trigger_disabled' };
+    }
+
+    if (!incident || incident.status !== 'active') {
+      const reopened = Boolean(incident && incident.status === 'resolved') || wasReopened;
+      incident = {
+        incidentKey: incKey,
+        fingerprint: errRec.fingerprint,
+        category: errRec.category,
+        module: errRec.module,
+        severity: errRec.severity,
+        title: redactString(errRec.title || 'System Incident', 140),
+        summary: redactString(errRec.message || '', 300),
+        route: errRec.route || '',
+        status: 'active',
+        firstSeenAt: nowIso,
+        lastSeenAt: nowIso,
+        occurrenceCount: Number(errRec.occurrenceCount || 1),
+        suppressedSinceLastAlert: 0,
+        totalSuppressed: 0,
+        initialAlertSentAt: nowIso,
+        lastNotifiedAt: nowIso,
+        lastSummarySentAt: null,
+        resolvedAt: null,
+        resolvedReason: null,
+        reopenCount: Number(incident?.reopenCount || 0) + (reopened ? 1 : 0)
+      };
+      store.incidents[incKey] = incident;
+      saveStore(store);
+      syncConfigToMongoAsync(store);
+
+      return deliverAlertChannels({
+        store,
+        prefs,
+        triggerType,
+        alertKind: 'initial',
+        title: reopened ? `Reopened: ${errRec.title}` : errRec.title,
+        severity: errRec.severity,
+        category: errRec.category,
+        module: errRec.module,
+        summary: `${errRec.message}${reopened ? ' (Issue returned after recovery)' : ''}`,
+        count: incident.occurrenceCount,
+        suppressedCount: 0,
+        route: errRec.route,
+        requestId: errRec.requestId,
+        incidentKey: incKey
+      });
+    }
+
+    // Active incident already open: increment internal counts & suppress repeats until summary interval
+    incident.occurrenceCount = Math.max(Number(incident.occurrenceCount || 1) + 1, Number(errRec.occurrenceCount || 1));
+    incident.lastSeenAt = nowIso;
+    if ((SEVERITY_RANK[errRec.severity] || 0) > (SEVERITY_RANK[incident.severity] || 0)) {
+      incident.severity = errRec.severity;
+    }
+
+    const summaryWaitMs = Math.max(1, Number(prefs.summaryIntervalMinutes || 60)) * 60 * 1000;
+    const lastNotifMs = Date.parse(incident.lastNotifiedAt || incident.initialAlertSentAt || 0) || 0;
+    const newSuppressed = Number(incident.suppressedSinceLastAlert || 0) + 1;
+
+    if ((nowMs - lastNotifMs) >= summaryWaitMs && newSuppressed > 0) {
+      incident.lastNotifiedAt = nowIso;
+      incident.lastSummarySentAt = nowIso;
+      incident.suppressedSinceLastAlert = 0;
+      incident.totalSuppressed = Number(incident.totalSuppressed || 0) + 1;
+      saveStore(store);
+      syncConfigToMongoAsync(store);
+
+      return deliverAlertChannels({
+        store,
+        prefs,
+        triggerType,
+        alertKind: 'summary',
+        title: `Ongoing: ${incident.title}`,
+        severity: incident.severity,
+        category: incident.category,
+        module: incident.module,
+        summary: `${errRec.message} (${newSuppressed} repeated occurrence(s) suppressed since last update)`,
+        count: incident.occurrenceCount,
+        suppressedCount: incident.totalSuppressed,
+        durationMs: Math.max(0, nowMs - (Date.parse(incident.firstSeenAt) || nowMs)),
+        route: errRec.route || incident.route,
+        requestId: errRec.requestId,
+        incidentKey: incKey
+      });
+    }
+
+    incident.suppressedSinceLastAlert = newSuppressed;
+    incident.totalSuppressed = Number(incident.totalSuppressed || 0) + 1;
+    saveStore(store);
+
+    return {
+      dispatched: false,
+      suppressed: true,
+      reason: 'active_incident_suppressed',
+      incidentKey: incKey,
+      occurrenceCount: incident.occurrenceCount,
+      suppressedCount: incident.totalSuppressed
+    };
+  });
+}
+
+async function resolveIncident(incidentKey, meta = {}) {
+  const incKey = String(incidentKey || '').trim();
+  if (!incKey) return { resolved: false, reason: 'missing_key' };
+
+  return withIncidentLock(incKey, async () => {
+    const store = loadStore();
+    store.incidents = store.incidents && typeof store.incidents === 'object' ? store.incidents : {};
+    const incident = store.incidents[incKey];
+    if (!incident || incident.status !== 'active') {
+      return { resolved: false, reason: 'not_active' };
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const firstMs = Date.parse(incident.firstSeenAt || nowIso) || nowMs;
+    const durationMs = Math.max(0, nowMs - firstMs);
+
+    incident.status = 'resolved';
+    incident.resolvedAt = nowIso;
+    incident.resolvedReason = String(meta.reason || 'recovered');
+    incident.suppressedSinceLastAlert = 0;
+
+    if (meta.resolveErrorRecords !== false && Array.isArray(store.errors)) {
+      for (const err of store.errors) {
+        if (!err || err.status === 'resolved') continue;
+        const errIncKey = err.incidentKey || resolveIncidentKey(err);
+        if (errIncKey === incKey || err.fingerprint === incident.fingerprint) {
+          err.status = 'resolved';
+          err.resolvedAt = nowIso;
+          err.resolvedBy = 'system:recovery';
+          err.resolutionTimeMs = Math.max(0, nowMs - (Date.parse(err.firstSeenAt || nowIso) || nowMs));
+          syncErrorToMongoAsync(err);
+        }
+      }
+    }
+
+    saveStore(store);
+    syncConfigToMongoAsync(store);
+
+    recordEvent({
+      level: 'info',
+      category: incident.category || 'system',
+      source: 'backend',
+      module: incident.module || 'core',
+      action: 'incident_recovered',
+      title: `Recovered: ${incident.title}`,
+      message: meta.summary || `Incident resolved after ${incident.occurrenceCount || 1} occurrence(s).`,
+      metadata: {
+        incidentKey: incKey,
+        occurrenceCount: incident.occurrenceCount || 1,
+        suppressedCount: incident.totalSuppressed || 0,
+        durationMs
+      }
+    });
+
+    const prefs = store.notificationPrefs || getDefaultNotificationPrefs();
+    if (!prefs.enabled || prefs.triggers?.service_recovery === false) {
+      return { resolved: true, notified: false, reason: 'recovery_alerts_disabled', incident };
+    }
+
+    const delivery = await deliverAlertChannels({
+      store,
+      prefs,
+      triggerType: 'service_recovery',
+      alertKind: 'recovered',
+      title: `Recovered: ${incident.title}`,
+      severity: 'info',
+      category: incident.category || 'system',
+      module: incident.module || 'core',
+      summary: meta.summary || `Issue resolved cleanly after ${incident.occurrenceCount || 1} occurrence(s).`,
+      count: incident.occurrenceCount || 1,
+      suppressedCount: incident.totalSuppressed || 0,
+      durationMs,
+      route: incident.route || '',
+      incidentKey: incKey
+    });
+
+    return { resolved: true, notified: true, incident, delivery };
+  });
+}
+
+function resolveActiveIncidentsByPrefix(prefix, meta = {}) {
+  const cleanPrefix = String(prefix || '').trim();
+  if (!cleanPrefix) return { resolvedCount: 0, keys: [] };
+  const store = loadStore();
+  const activeKeys = Object.values(store.incidents || {})
+    .filter((inc) => inc && inc.status === 'active' && String(inc.incidentKey || '').startsWith(cleanPrefix))
+    .map((inc) => inc.incidentKey);
+
+  if (!activeKeys.length) {
+    return { resolvedCount: 0, keys: [] };
+  }
+
+  for (const key of activeKeys) {
+    resolveIncident(key, meta).catch(() => {});
+  }
+  return { resolvedCount: activeKeys.length, keys: activeKeys };
+}
+
+async function resolveActiveIncidentsByPrefixAsync(prefix, meta = {}) {
+  const cleanPrefix = String(prefix || '').trim();
+  if (!cleanPrefix) return { resolvedCount: 0, keys: [] };
+  const store = loadStore();
+  const activeKeys = Object.values(store.incidents || {})
+    .filter((inc) => inc && inc.status === 'active' && String(inc.incidentKey || '').startsWith(cleanPrefix))
+    .map((inc) => inc.incidentKey);
+
+  const results = [];
+  for (const key of activeKeys) {
+    results.push(await resolveIncident(key, meta));
+  }
+  return { resolvedCount: results.filter((r) => r.resolved).length, keys: activeKeys, results };
+}
+
+function getIncidentSnapshot(incidentKey = '') {
+  const store = loadStore();
+  if (incidentKey) {
+    return store.incidents?.[incidentKey] || null;
+  }
+  return store.incidents || {};
+}
+
 async function maybeNotifyServiceState({ serviceId, name, state, error, latencyMs, isRecovery }) {
-  await dispatchAlert({
+  const incKey = `svc:${serviceId}`;
+  return dispatchAlert({
     alertKey: `svc:${serviceId}:${isRecovery ? 'recovered' : state}`,
     triggerType: isRecovery ? 'service_recovery' : 'service_outage',
+    alertKind: isRecovery ? 'recovered' : 'initial',
     title: isRecovery ? `Service Recovered: ${name}` : `Service ${String(state).toUpperCase()}: ${name}`,
     severity: isRecovery ? 'info' : (state === 'down' ? 'critical' : 'warning'),
-    category: serviceId === 'database' ? 'database' : serviceId === 'ai_providers' ? 'ai' : 'system',
+    category: serviceId === 'database' ? 'database' : serviceId === 'ai_providers' ? 'ai' : serviceId === 'notifications' ? 'email' : 'system',
     module: `health:${serviceId}`,
     summary: isRecovery
       ? `${name} is healthy again (${latencyMs ?? 0} ms).`
       : (error || `${name} reported ${state} status during live health check.`),
-    count: 1
+    count: 1,
+    incidentKey: incKey
   });
 }
 
@@ -1936,7 +2477,7 @@ async function sendTestNotification(actor = null) {
     module: 'monitoring_test',
     summary: `Manual verification alert triggered by ${actor?.email || 'Admin'} at ${new Date().toISOString()}.`,
     count: 1,
-    route: '/admin/monitoring.html',
+    route: '/pages/admin/monitoring',
     isTest: true
   });
   recordEvent({
@@ -1975,11 +2516,22 @@ function runRetentionCleanup({ errorDays = 30, eventDays = 30 } = {}, actor = nu
     return t >= evtCutoff;
   });
 
-  // Prune expired cooldown entries (> 24h)
+  // Prune expired cooldown entries (> 24h) and old resolved incidents
   if (store.cooldownMap && typeof store.cooldownMap === 'object') {
     for (const k of Object.keys(store.cooldownMap)) {
       if ((nowMs - Number(store.cooldownMap[k] || 0)) > 86400000) {
         delete store.cooldownMap[k];
+      }
+    }
+  }
+  if (store.incidents && typeof store.incidents === 'object') {
+    for (const k of Object.keys(store.incidents)) {
+      const inc = store.incidents[k];
+      if (inc?.status === 'resolved') {
+        const resMs = Date.parse(inc.resolvedAt || inc.lastSeenAt || nowMs) || nowMs;
+        if (resMs < errCutoff) {
+          delete store.incidents[k];
+        }
       }
     }
   }
@@ -2047,6 +2599,7 @@ async function getOverview() {
       resolvedGroups: store.errors.filter((e) => e.status === 'resolved').length,
       criticalOpen: openErrors.filter((e) => e.severity === 'critical').length,
       securityOpen: openErrors.filter((e) => e.severity === 'security').length,
+      activeIncidents: Object.values(store.incidents || {}).filter((i) => i && i.status === 'active').length,
       last24hOccurrences: store.errors
         .filter((e) => new Date(e.lastSeenAt).getTime() >= dayAgoMs)
         .reduce((sum, e) => sum + Number(e.occurrenceCount || 1), 0),
@@ -2079,6 +2632,9 @@ module.exports = {
   getIo,
   redactString,
   redactSecretsDeep,
+  normalizeMessageForFingerprint,
+  resolveIncidentKey,
+  reloadStoreFromDisk,
   hydrateFromMongoIfAvailable,
   captureError,
   recordEvent,
@@ -2096,6 +2652,10 @@ module.exports = {
   getNotificationPrefs,
   updateNotificationPrefs,
   dispatchAlert,
+  resolveIncident,
+  resolveActiveIncidentsByPrefix,
+  resolveActiveIncidentsByPrefixAsync,
+  getIncidentSnapshot,
   sendTestNotification,
   runRetentionCleanup,
   getOverview

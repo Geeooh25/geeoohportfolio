@@ -118,10 +118,12 @@ function isAlwaysExemptPath(reqPath) {
     p === '/site.webmanifest' ||
     p.endsWith('.webmanifest') ||
     p === '/api/health' ||
+    p === '/api/health/uptime' ||
     p === '/health' ||
     p.startsWith('/api/v1/auth') ||
     p.startsWith('/auth/') ||
     p.startsWith('/api/v1/admin') ||
+    p.startsWith('/api/v1/comms') ||
     p.startsWith('/api/v1/settings') ||
     p === '/api/v1/public/settings' ||
     p === '/api/v1/public/themes' ||
