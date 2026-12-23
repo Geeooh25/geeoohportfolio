@@ -509,6 +509,17 @@ app.get('/404.html', (_req, res) => {
   sendHtmlCandidates(res, ['404.html'], 404);
 });
 
+// ===== PUBLIC HEALTH CHECK (UPTIMEROBOT) =====
+app.get('/health', (req, res) => {
+  res.set('Cache-Control', 'no-store');
+
+  return res.status(200).json({
+    status: 'ok',
+    service: 'GEEOOH Portfolio Backend',
+    timestamp: new Date().toISOString()
+  });
+});
+
 // ===== ERROR HANDLING =====
 app.use((req, res) => {
   if (req.path.startsWith('/api/')) {
