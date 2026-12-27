@@ -26,22 +26,8 @@ class PortfolioApp {
     const loadingScreen = document.getElementById('loadingScreen');
     if (!loadingScreen) return;
 
-    // Respect boot.js staged awakening controller; only enforce an emergency failsafe
-    if (window.GeeoohBoot) {
-      setTimeout(() => {
-        if (!window.__geeoohBootDone && loadingScreen.parentNode) {
-          try { sessionStorage.setItem('geeooh_boot_completed_v1', '1'); } catch (_) {}
-          document.documentElement.classList.remove('geeooh-boot-pending');
-          document.documentElement.classList.add('geeooh-boot-done');
-          document.body.classList.remove('boot-active');
-          loadingScreen.classList.add('hidden');
-          if (loadingScreen.parentNode) loadingScreen.parentNode.removeChild(loadingScreen);
-          window.__geeoohBootDone = true;
-          window.dispatchEvent(new CustomEvent('boot-complete'));
-        }
-      }, 6800);
-      return;
-    }
+    // boot.js handles staged formation + readiness gating + recovery controls
+    if (window.GeeoohBoot) return;
 
     setTimeout(() => {
       document.documentElement.classList.remove('geeooh-boot-pending');
@@ -118,28 +104,125 @@ class PortfolioApp {
     updateActiveNav();
   }
 
+  signalCriticalReady() {
+    if (!window.__geeoohCriticalContentLoaded) {
+      window.__geeoohCriticalContentLoaded = true;
+      window.dispatchEvent(new CustomEvent('geeooh:critical-ready'));
+    }
+  }
+
+  ensureCriticalHydrated() {
+    if (!this._projectsLoadedFromApi && !this.projects.length) {
+      this.projects = FALLBACK_CONTENT.projects.filter(p => p.featured === true && p.status !== 'draft');
+      this.renderProjects(this.projects);
+      this.renderProjectFilters(this.projects);
+    }
+    if (!this.skills.length) {
+      this.skills = FALLBACK_CONTENT.skills;
+      this.renderSkills(this.skills);
+    }
+    if (!this.experiences.length) {
+      this.experiences = FALLBACK_CONTENT.experiences;
+      this.buildLuxuryExperience(this.experiences);
+    }
+    this.updateExperienceMetrics();
+    this.initExperienceVisibility();
+    this.signalCriticalReady();
+  }
+
+  async retryCriticalLoad() {
+    this._bootstrapApplied = false;
+    return this.loadContent();
+  }
+
   async loadContent() {
     try {
-      const results = await Promise.allSettled([
-        this.loadProjects(),
-        this.loadSkills(),
-        this.loadExperiences(),
-        this.loadBlogs(),
-        this.loadGitHubStats(),
-        this.loadSettings(),
-        this.loadTestimonials()
-      ]);
-      results.forEach((r, i) => {
-        if (r.status === 'rejected') {
-          console.warn(`[loadContent] loader #${i} failed:`, r.reason);
+      let boot = null;
+      if (typeof api.getPublicBootstrap === 'function') {
+        try {
+          boot = await api.getPublicBootstrap();
+        } catch (err) {
+          console.warn('[loadContent] /public/bootstrap unavailable, falling back to individual loaders:', err?.message || err);
         }
-      });
-      this.updateExperienceMetrics();
-      this.initExperienceVisibility();
-      window.__geeoohContentLoaded = true;
-      window.dispatchEvent(new CustomEvent('content-loaded'));
-      if (typeof window.refreshScrollReveals === 'function') {
-        window.refreshScrollReveals();
+      }
+
+      if (boot && boot.success) {
+        this._bootstrapApplied = true;
+        if (boot.settings) {
+          this.settings = boot.settings;
+          this.applySettings(boot.settings);
+        }
+        if (Array.isArray(boot.projects)) {
+          this._projectsLoadedFromApi = true;
+          this.projects = boot.projects;
+          this.renderProjects(boot.projects);
+          this.renderProjectFilters(boot.projects);
+        }
+        if (Array.isArray(boot.skills) && boot.skills.length > 0) {
+          this.skills = boot.skills;
+          this.renderSkills(boot.skills);
+        }
+        if (Array.isArray(boot.experiences) && boot.experiences.length > 0) {
+          this.experiences = boot.experiences;
+          this.buildLuxuryExperience(boot.experiences);
+        }
+        this.ensureCriticalHydrated();
+      } else {
+        const criticalResults = await Promise.allSettled([
+          this.loadSettings(),
+          this.loadProjects(),
+          this.loadSkills(),
+          this.loadExperiences()
+        ]);
+        criticalResults.forEach((r, i) => {
+          if (r.status === 'rejected') {
+            console.warn(`[loadContent] critical loader #${i} failed:`, r.reason);
+          }
+        });
+        this.ensureCriticalHydrated();
+      }
+
+      // Deferred non-blocking loads (below-the-fold blog/testimonials + third-party GitHub stats)
+      const runDeferred = async () => {
+        try {
+          if (boot && boot.success) {
+            if (Array.isArray(boot.blogs)) {
+              this._blogsLoadedFromApi = true;
+              const featuredBlogs = boot.blogs.filter((b) => b && b.featured === true && b.status !== 'draft');
+              this.blogs = featuredBlogs;
+              this.renderHomeBlogs(featuredBlogs);
+            } else {
+              await this.loadBlogs();
+            }
+            if (Array.isArray(boot.testimonials)) {
+              this._testimonialsLoadedFromApi = true;
+              this.testimonials = boot.testimonials;
+              this.setTestimonialsSectionVisible(this.testimonials.length > 0);
+              this.buildTestimonials(this.testimonials);
+            } else {
+              await this.loadTestimonials();
+            }
+            await this.loadGitHubStats().catch(() => {});
+          } else {
+            await Promise.allSettled([
+              this.loadBlogs(),
+              this.loadTestimonials(),
+              this.loadGitHubStats()
+            ]);
+          }
+        } finally {
+          window.__geeoohContentLoaded = true;
+          window.dispatchEvent(new CustomEvent('content-loaded'));
+          if (typeof window.refreshScrollReveals === 'function') {
+            window.refreshScrollReveals();
+          }
+        }
+      };
+
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(() => { runDeferred(); }, { timeout: 600 });
+      } else {
+        setTimeout(() => { runDeferred(); }, 16);
       }
     } catch (error) {
       console.error('Failed to load content:', error);

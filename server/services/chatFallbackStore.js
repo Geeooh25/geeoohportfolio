@@ -1,9 +1,11 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const commsPolicy = require('./commsPolicyService');
 
 const DATA_DIR = path.resolve(__dirname, '../../data');
 const CHAT_FILE = path.join(DATA_DIR, 'chat-fallback.json');
+const MESSAGE_EDIT_WINDOW_MS = 15 * 60 * 1000;
 
 function isMongoReady() {
   try {
@@ -20,26 +22,12 @@ function ensureDir() {
   }
 }
 
+const { writeAtomicSync } = require('./atomicJsonStore');
+
 function writeJsonAtomic(filePath, data) {
-  ensureDir();
-  const payload = JSON.stringify(data, null, 2);
-  const tmp = `${filePath}.${process.pid}.tmp`;
-  try {
-    fs.writeFileSync(tmp, payload, 'utf8');
-    try {
-      fs.renameSync(tmp, filePath);
-    } catch (renameErr) {
-      if (renameErr && ['EPERM', 'EBUSY', 'EXDEV', 'EACCES'].includes(renameErr.code)) {
-        fs.writeFileSync(filePath, payload, 'utf8');
-      } else {
-        throw renameErr;
-      }
-    }
-  } finally {
-    try {
-      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
-    } catch (_) {}
-  }
+  return writeAtomicSync(filePath, data, {
+    publicErrorMessage: 'Unable to save chat state right now. Please try again.'
+  });
 }
 
 function defaultState() {
@@ -49,7 +37,8 @@ function defaultState() {
     messages: [],
     handovers: [],
     channelLogs: [],
-    whatsappLinks: []
+    whatsappLinks: [],
+    revokedUploadFiles: []
   };
 }
 
@@ -64,7 +53,8 @@ function loadState() {
         messages: Array.isArray(parsed.messages) ? parsed.messages : [],
         handovers: Array.isArray(parsed.handovers) ? parsed.handovers : [],
         channelLogs: Array.isArray(parsed.channelLogs) ? parsed.channelLogs : [],
-        whatsappLinks: Array.isArray(parsed.whatsappLinks) ? parsed.whatsappLinks : []
+        whatsappLinks: Array.isArray(parsed.whatsappLinks) ? parsed.whatsappLinks : [],
+        revokedUploadFiles: Array.isArray(parsed.revokedUploadFiles) ? parsed.revokedUploadFiles : []
       };
     }
   } catch (err) {
@@ -133,58 +123,128 @@ function isConversationVisibleToAdmin(convDoc, msgs = []) {
   return false;
 }
 
-function filterVisibleMessagesForAdmin(messages = [], convDoc, hoDoc) {
-  if (!convDoc) return messages;
+function getAdminActorKey(actor) {
+  if (!actor) return '';
+  const email = commsPolicy.normalizeEmail(actor.email || actor.sub || '');
+  return email ? `admin:${email}` : '';
+}
+
+function isMessageHiddenForViewer(m, viewerKey = '') {
+  if (!m) return true;
+  if (viewerKey && Array.isArray(m.deletedFor) && m.deletedFor.includes(viewerKey)) {
+    return true;
+  }
+  return false;
+}
+
+function sanitizeMessageForClient(m, viewerKey = '') {
+  if (!m || isMessageHiddenForViewer(m, viewerKey)) return null;
+  const { editHistory, deletedFor, deletedAudit, ...rest } = m;
+  if (rest.deletedForEveryone) {
+    return {
+      ...rest,
+      content: 'This message was deleted',
+      fileUrl: undefined,
+      fileName: undefined,
+      mimeType: undefined,
+      attachments: [],
+      deletedForEveryone: true
+    };
+  }
+  return rest;
+}
+
+function unlinkLocalPublicAttachment(fileUrl) {
+  if (!fileUrl || typeof fileUrl !== 'string') return '';
+  const cleanUrl = fileUrl.split('?')[0];
+  const m = cleanUrl.match(/\/uploads\/public\/([^/?#]+)$/);
+  if (!m) return '';
+  const filename = path.basename(decodeURIComponent(m[1]));
+  if (!filename) return '';
+  const roots = [
+    path.resolve(__dirname, '../../uploads/public'),
+    path.resolve(__dirname, '../uploads/public')
+  ];
+  for (const root of roots) {
+    const candidate = path.resolve(root, filename);
+    if (candidate.startsWith(root + path.sep) && fs.existsSync(candidate)) {
+      try { fs.unlinkSync(candidate); } catch (_) {}
+    }
+  }
+  return filename;
+}
+
+function isUploadFileRevoked(filename) {
+  const cleanName = path.basename(String(filename || ''));
+  if (!cleanName) return false;
+  const st = loadState();
+  return Array.isArray(st.revokedUploadFiles) && st.revokedUploadFiles.includes(cleanName);
+}
+
+function filterVisibleMessagesForAdmin(messages = [], convDoc, hoDoc, viewerKey = '') {
+  const baseFilter = (list) =>
+    list
+      .filter((m) => !isMessageHiddenForViewer(m, viewerKey))
+      .map((m) => sanitizeMessageForClient(m, viewerKey))
+      .filter(Boolean);
+
+  if (!convDoc) return baseFilter(messages);
   const consentMode = convDoc.consentMode || hoDoc?.consentMode || 'none';
-  if (convDoc.metadata?.isContactForm || convDoc.isContactForm || convDoc.channel === 'email' || convDoc.channel === 'contact') return messages;
+  if (convDoc.metadata?.isContactForm || convDoc.isContactForm || convDoc.channel === 'email' || convDoc.channel === 'contact') {
+    return baseFilter(messages);
+  }
 
   const cutoff = hoDoc?.consentedAt || convDoc.consentedAt || convDoc.consentRevokedAt || hoDoc?.createdAt || null;
   const cutoffTs = cutoff ? new Date(cutoff).getTime() : 0;
 
   if (convDoc.consentRevokedAt || consentMode === 'declined') {
-    return messages.filter((m) => {
-      if (m.senderType === 'ai' || m.source === 'ai') return false;
-      if (
-        m.senderType === 'admin' ||
-        m.type === 'admin' ||
-        m.source === 'dashboard' ||
-        m.senderType === 'system' ||
-        m.source === 'contact' ||
-        m.source === 'contact_form' ||
-        m.source === 'whatsapp' ||
-        m.source === 'telegram'
-      ) {
-        return true;
-      }
-      const t = new Date(m.createdAt || 0).getTime();
-      return cutoffTs > 0 && t >= cutoffTs;
-    });
+    return baseFilter(
+      messages.filter((m) => {
+        if (m.senderType === 'ai' || m.source === 'ai') return false;
+        if (
+          m.senderType === 'admin' ||
+          m.type === 'admin' ||
+          m.source === 'dashboard' ||
+          m.senderType === 'system' ||
+          m.source === 'contact' ||
+          m.source === 'contact_form' ||
+          m.source === 'whatsapp' ||
+          m.source === 'telegram'
+        ) {
+          return true;
+        }
+        const t = new Date(m.createdAt || 0).getTime();
+        return cutoffTs > 0 && t >= cutoffTs;
+      })
+    );
   }
 
   if (consentMode === 'selected_or_summary' || consentMode === 'summary_plus_latest') {
     const allowedIds = new Set(
       (convDoc.consentedMessageIds || hoDoc?.consentedMessageIds || []).map((id) => String(id))
     );
-    return messages.filter((m) => {
-      if (
-        m.senderType === 'admin' ||
-        m.type === 'admin' ||
-        m.source === 'dashboard' ||
-        m.senderType === 'system' ||
-        m.source === 'contact' ||
-        m.source === 'contact_form' ||
-        m.source === 'whatsapp' ||
-        m.source === 'telegram'
-      ) {
-        return true;
-      }
-      if (allowedIds.has(String(m._id)) || (m.clientMessageId && allowedIds.has(String(m.clientMessageId)))) return true;
-      const t = new Date(m.createdAt || 0).getTime();
-      return cutoffTs > 0 && t >= cutoffTs && m.senderType !== 'ai';
-    });
+    return baseFilter(
+      messages.filter((m) => {
+        if (
+          m.senderType === 'admin' ||
+          m.type === 'admin' ||
+          m.source === 'dashboard' ||
+          m.senderType === 'system' ||
+          m.source === 'contact' ||
+          m.source === 'contact_form' ||
+          m.source === 'whatsapp' ||
+          m.source === 'telegram'
+        ) {
+          return true;
+        }
+        if (allowedIds.has(String(m._id)) || (m.clientMessageId && allowedIds.has(String(m.clientMessageId)))) return true;
+        const t = new Date(m.createdAt || 0).getTime();
+        return cutoffTs > 0 && t >= cutoffTs && m.senderType !== 'ai';
+      })
+    );
   }
 
-  return messages;
+  return baseFilter(messages);
 }
 
 function resolveWorkflowStatus(c, newestMsg = null) {
@@ -201,6 +261,23 @@ function resolveWorkflowStatus(c, newestMsg = null) {
   return 'active';
 }
 
+function formatPreviewText(rawText = '', fileName = '', mimeType = '') {
+  let clean = String(rawText || '')
+    .replace(/^\s*\[([^\]\n]{1,100})\]\s*\n+/, '$1 — ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (clean) {
+    return clean.length > 220 ? clean.slice(0, 217).trimEnd() + '…' : clean;
+  }
+  if (fileName) {
+    return `📎 ${String(fileName).trim()}`;
+  }
+  if (/^audio\//i.test(String(mimeType || ''))) {
+    return '📎 Voice Note';
+  }
+  return '';
+}
+
 function getPrivacySafePreview(c, newestMsg = null) {
   const isDeclined = Boolean(c?.consentRevokedAt || c?.consentMode === 'declined');
   if (isDeclined && !newestMsg) {
@@ -209,10 +286,10 @@ function getPrivacySafePreview(c, newestMsg = null) {
   if (isDeclined && newestMsg && newestMsg.senderType === 'system' && /withdrew|declined|notified/i.test(String(newestMsg.content || ''))) {
     return 'Visitor requested assistance. Conversation history was not shared.';
   }
-  if (newestMsg?.content) return newestMsg.content;
-  if (newestMsg?.fileName) return `[Attachment: ${newestMsg.fileName}]`;
+  const formatted = formatPreviewText(newestMsg?.content, newestMsg?.fileName, newestMsg?.mimeType);
+  if (formatted) return formatted;
   if (isDeclined) return 'Visitor requested assistance. Conversation history was not shared.';
-  return c?.lastMessageText || '';
+  return formatPreviewText(c?.lastMessageText || '');
 }
 
 function sanitizeConversationSummary(c) {
@@ -244,8 +321,10 @@ function sanitizeConversationSummary(c) {
   };
 }
 
-function getMessages() {
+function getMessages(actor = null) {
   const st = loadState();
+  const viewerKey = getAdminActorKey(actor);
+  const { visitorPolicy } = commsPolicy.getEffectivePolicies();
   const convByCid = {};
   st.conversations.forEach((c) => {
     convByCid[c.conversationId] = c;
@@ -278,8 +357,11 @@ function getMessages() {
     const convDoc = convByCid[cid];
     const hoDoc = latestHoByCid[cid];
     if (!isConversationVisibleToAdmin(convDoc, rawMsgs)) continue;
+    if (actor && !commsPolicy.canAccessVisitorConversation(convDoc || { conversationId: cid }, actor, visitorPolicy)) {
+      continue;
+    }
 
-    const threadMsgs = filterVisibleMessagesForAdmin(rawMsgs, convDoc, hoDoc);
+    const threadMsgs = filterVisibleMessagesForAdmin(rawMsgs, convDoc, hoDoc, viewerKey);
     visibleMessages.push(...threadMsgs);
     const newestMsg = threadMsgs[0] || null;
     const unreadFromMsgs = threadMsgs.filter(
@@ -328,10 +410,12 @@ function getMessages() {
   return { count: visibleMessages.length, conversations, messages: visibleMessages };
 }
 
-function getConversations({ filter = 'all', search = '' } = {}) {
+function getConversations({ filter = 'all', search = '', actor = null } = {}) {
   const f = String(filter || 'all').toLowerCase();
   const q = String(search || '').trim().toLowerCase();
   const st = loadState();
+  const viewerKey = getAdminActorKey(actor);
+  const { visitorPolicy } = commsPolicy.getEffectivePolicies();
 
   const latestHo = {};
   st.handovers
@@ -363,7 +447,10 @@ function getConversations({ filter = 'all', search = '' } = {}) {
     const ho = latestHo[cid];
     const rawThread = msgsByCid[cid] || [];
     if (!isConversationVisibleToAdmin(c, rawThread)) continue;
-    const thread = filterVisibleMessagesForAdmin(rawThread, c, ho);
+    if (actor && !commsPolicy.canAccessVisitorConversation(c || { conversationId: cid }, actor, visitorPolicy)) {
+      continue;
+    }
+    const thread = filterVisibleMessagesForAdmin(rawThread, c, ho, viewerKey);
     const newest = thread[0] || null;
     const isDeclined = Boolean(c?.consentRevokedAt || c?.consentMode === 'declined');
     const summaryText = isDeclined ? '' : c?.approvedSummary || ho?.summary || '';
@@ -410,7 +497,7 @@ function getConversations({ filter = 'all', search = '' } = {}) {
         (c.shortRef || '').toLowerCase().includes(q) ||
         (c.approvedSummary || '').toLowerCase().includes(q) ||
         (c.lastMessageText || '').toLowerCase().includes(q);
-      const visibleThread = filterVisibleMessagesForAdmin(msgsByCid[c.conversationId] || [], convByCid[c.conversationId], latestHo[c.conversationId]);
+      const visibleThread = filterVisibleMessagesForAdmin(msgsByCid[c.conversationId] || [], convByCid[c.conversationId], latestHo[c.conversationId], viewerKey);
       const msgMatch = visibleThread.some((m) => (m.content || '').toLowerCase().includes(q));
       return textMatch || msgMatch;
     });
@@ -420,8 +507,9 @@ function getConversations({ filter = 'all', search = '' } = {}) {
   return { count: items.length, conversations: items };
 }
 
-function getConversationDetail(cid) {
+function getConversationDetail(cid, actor = null) {
   const st = loadState();
+  const viewerKey = getAdminActorKey(actor);
   const conv = st.conversations.find((c) => c.conversationId === cid) || null;
   const handover =
     st.handovers
@@ -441,8 +529,14 @@ function getConversationDetail(cid) {
       message: 'This AI conversation is private and has not been shared via visitor handover consent.'
     };
   }
+  if (actor && !commsPolicy.canAccessVisitorConversation(conv || { conversationId: cid }, actor)) {
+    return {
+      status: 403,
+      message: 'You do not have permission to access this visitor conversation.'
+    };
+  }
 
-  const messages = filterVisibleMessagesForAdmin(rawMessages, conv, handover);
+  const messages = filterVisibleMessagesForAdmin(rawMessages, conv, handover, viewerKey);
   const safeHandover = handover
     ? {
         ...handover,
@@ -599,11 +693,20 @@ function getConversation(cid) {
   return st.conversations.find((c) => c.conversationId === cid) || null;
 }
 
-function getThreadMessages(cid) {
+function getThreadMessages(cid, { after = '', viewerKey = '' } = {}) {
   const st = loadState();
+  const parsedAfter = after ? Date.parse(String(after)) : NaN;
+  const hasAfter = Number.isFinite(parsedAfter) && parsedAfter > 0;
   return st.messages
-    .filter((m) => m.conversationId === cid)
-    .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0));
+    .filter((m) => {
+      if (m.conversationId !== cid) return false;
+      if (isMessageHiddenForViewer(m, viewerKey)) return false;
+      if (!hasAfter) return true;
+      return new Date(m.createdAt || 0).getTime() > parsedAfter;
+    })
+    .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0))
+    .map((m) => sanitizeMessageForClient(m, viewerKey))
+    .filter(Boolean);
 }
 
 function saveChatMessage(payload = {}) {
@@ -614,15 +717,20 @@ function saveChatMessage(payload = {}) {
       (m) => m.conversationId === cid && m.clientMessageId === payload.clientMessageId
     );
     if (existing) {
-      return { message: existing, duplicate: true, conv: st.conversations.find((c) => c.conversationId === cid) || null };
+      return { message: sanitizeMessageForClient(existing), duplicate: true, conv: st.conversations.find((c) => c.conversationId === cid) || null };
     }
   }
 
   const now = new Date().toISOString();
   const senderType = payload.senderType || (payload.type === 'admin' ? 'admin' : 'visitor');
-  const content = String(payload.content || '').trim() || (payload.fileName ? '📎 ' + payload.fileName : '');
+  const rawContent = String(payload.content || '').trim();
+  const isImageAttachment = /^image\//i.test(String(payload.mimeType || ''));
+  const content = rawContent || (payload.fileUrl && !isImageAttachment && payload.fileName ? '📎 ' + payload.fileName : '');
   const id = 'msg_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex');
   const source = payload.source || (senderType === 'ai' ? 'ai' : senderType === 'system' ? 'system' : 'website');
+
+  const isDelivered = payload.delivered === true;
+  const isSystemMsg = senderType === 'system';
 
   const message = {
     _id: id,
@@ -634,16 +742,20 @@ function saveChatMessage(payload = {}) {
     content,
     fileUrl: payload.fileUrl || undefined,
     fileName: payload.fileName || undefined,
+    mimeType: payload.mimeType || undefined,
     clientMessageId: payload.clientMessageId,
-    read: senderType === 'admin' || senderType === 'system' || senderType === 'ai',
-    readAt: senderType === 'admin' ? now : null,
-    delivered: Boolean(payload.delivered !== false),
-    deliveryStatus: payload.delivered === false ? 'sent' : 'delivered',
+    read: isSystemMsg,
+    readAt: isSystemMsg ? now : null,
+    delivered: isDelivered,
+    deliveredAt: isDelivered ? now : null,
+    sentAt: now,
+    deliveryStatus: isSystemMsg ? 'read' : isDelivered ? 'delivered' : 'sent',
     metadata: payload.metadata || undefined,
     createdAt: now
   };
   st.messages.push(message);
 
+  const cleanPreview = formatPreviewText(content, payload.fileName, payload.mimeType) || '📎 Attachment';
   let conv = st.conversations.find((c) => c.conversationId === cid) || null;
   if (!conv) {
     conv = {
@@ -659,7 +771,7 @@ function saveChatMessage(payload = {}) {
       visitorName: senderType === 'admin' ? ('Visitor #' + String(cid).slice(-4)) : (message.sender?.name || 'Website Visitor'),
       visitorEmail: senderType === 'admin' ? '' : (message.sender?.email || ''),
       unreadCount: senderType === 'visitor' ? 1 : 0,
-      lastMessageText: content.slice(0, 240),
+      lastMessageText: cleanPreview,
       lastMessageSender: senderType,
       lastMessageAt: now,
       metadata: {
@@ -672,7 +784,7 @@ function saveChatMessage(payload = {}) {
     };
     st.conversations.push(conv);
   } else {
-    conv.lastMessageText = content.slice(0, 240);
+    conv.lastMessageText = cleanPreview;
     conv.lastMessageSender = senderType;
     conv.lastMessageAt = now;
     conv.updatedAt = now;
@@ -692,13 +804,6 @@ function saveChatMessage(payload = {}) {
         shortRef: conv.metadata?.shortRef || deriveShortRef(cid),
         hasHumanHandover: true
       };
-      st.messages.forEach((m) => {
-        if (m.conversationId === cid && m.senderType === 'visitor' && !m.read) {
-          m.read = true;
-          m.readAt = now;
-          m.deliveryStatus = 'read';
-        }
-      });
     }
   }
 
@@ -1107,37 +1212,91 @@ function markConversationHumanActive(cid, actor = null) {
   return sanitizeConversationSummary(conv);
 }
 
-function markMessagesReadBySide(cid, side) {
+function markMessagesDeliveredBySide(cid, recipientSide, messageIds = []) {
   const st = loadState();
   const now = new Date().toISOString();
+  const idFilter = Array.isArray(messageIds) && messageIds.length ? new Set(messageIds.map(String)) : null;
   let changed = 0;
+  const updatedMessages = [];
+  st.messages.forEach((m) => {
+    if (cid && m.conversationId !== cid) return;
+    if (idFilter && !idFilter.has(String(m._id)) && !(m.clientMessageId && idFilter.has(String(m.clientMessageId)))) return;
+    if (recipientSide === 'visitor') {
+      if ((m.type === 'admin' || m.senderType === 'admin' || m.senderType === 'ai') && !m.delivered) {
+        m.delivered = true;
+        m.deliveredAt = m.deliveredAt || now;
+        if (!m.read) m.deliveryStatus = 'delivered';
+        changed += 1;
+        updatedMessages.push({ _id: m._id, clientMessageId: m.clientMessageId, conversationId: m.conversationId, status: m.read ? 'read' : 'delivered', deliveredAt: m.deliveredAt });
+      }
+    } else if (recipientSide === 'admin') {
+      if (m.type !== 'admin' && m.senderType === 'visitor' && !m.delivered) {
+        m.delivered = true;
+        m.deliveredAt = m.deliveredAt || now;
+        if (!m.read) m.deliveryStatus = 'delivered';
+        changed += 1;
+        updatedMessages.push({ _id: m._id, clientMessageId: m.clientMessageId, conversationId: m.conversationId, status: m.read ? 'read' : 'delivered', deliveredAt: m.deliveredAt });
+      }
+    }
+  });
+  if (changed > 0) saveState(st);
+  return { changed, updatedMessages };
+}
+
+function markMessagesReadBySide(cid, side, messageIds = []) {
+  const st = loadState();
+  const now = new Date().toISOString();
+  const idFilter = Array.isArray(messageIds) && messageIds.length ? new Set(messageIds.map(String)) : null;
+  let changed = 0;
+  const updatedIds = [];
+  const updatedMessages = [];
   st.messages.forEach((m) => {
     if (m.conversationId !== cid) return;
+    if (idFilter && !idFilter.has(String(m._id)) && !(m.clientMessageId && idFilter.has(String(m.clientMessageId)))) return;
     if (side === 'visitor') {
       if ((m.type === 'admin' || m.senderType === 'admin' || m.senderType === 'ai') && !m.read) {
+        m.delivered = true;
+        m.deliveredAt = m.deliveredAt || now;
         m.read = true;
         m.readAt = now;
         m.deliveryStatus = 'read';
         changed += 1;
+        updatedIds.push(m._id);
+        updatedMessages.push({ _id: m._id, clientMessageId: m.clientMessageId, conversationId: m.conversationId, status: 'read', readAt: now, deliveredAt: m.deliveredAt });
       }
     } else if (side === 'admin') {
       if (m.type !== 'admin' && m.senderType === 'visitor' && !m.read) {
+        m.delivered = true;
+        m.deliveredAt = m.deliveredAt || now;
         m.read = true;
         m.readAt = now;
         m.deliveryStatus = 'read';
         changed += 1;
+        updatedIds.push(m._id);
+        updatedMessages.push({ _id: m._id, clientMessageId: m.clientMessageId, conversationId: m.conversationId, status: 'read', readAt: now, deliveredAt: m.deliveredAt });
       }
     }
   });
   if (side === 'admin') {
     const conv = st.conversations.find((c) => c.conversationId === cid);
-    if (conv && conv.unreadCount !== 0) {
+    const hasUnreadVisitorLeft = st.messages.some(
+      (m) => m.conversationId === cid && m.type !== 'admin' && m.senderType === 'visitor' && !m.read
+    );
+    if (conv && !hasUnreadVisitorLeft && conv.unreadCount !== 0) {
       conv.unreadCount = 0;
       changed += 1;
+    } else if (conv && hasUnreadVisitorLeft) {
+      const remaining = st.messages.filter(
+        (m) => m.conversationId === cid && m.type !== 'admin' && m.senderType === 'visitor' && !m.read
+      ).length;
+      if (conv.unreadCount !== remaining) {
+        conv.unreadCount = remaining;
+        changed += 1;
+      }
     }
   }
   if (changed > 0) saveState(st);
-  return changed;
+  return { changed, updatedIds, readAt: now, updatedMessages };
 }
 
 function setConversationUnread(cid, unreadCount = 1) {
@@ -1227,10 +1386,11 @@ function sendMessage(body = {}, user = null) {
       (m) => m.conversationId === cid && m.clientMessageId === body.clientMessageId
     );
     if (existing) {
-      return { message: existing, duplicate: true };
+      return { message: existing, duplicate: true, conv: st.conversations.find((c) => c.conversationId === cid) || null };
     }
   }
 
+  const isDelivered = body.delivered === true;
   const msg = {
     _id: 'msg_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex'),
     conversationId: cid,
@@ -1238,19 +1398,22 @@ function sendMessage(body = {}, user = null) {
     type: isAdminReply ? 'admin' : 'visitor',
     sender: {
       name: isAdminReply
-        ? user?.name || 'Ganiyu Usman'
+        ? user?.name || body.sender?.name || 'Ganiyu Usman'
         : body.sender?.name || body.name || 'Website Visitor',
-      email: isAdminReply ? user?.email || 'admin@geeooh.dev' : body.sender?.email || body.email || ''
+      email: isAdminReply ? user?.email || body.sender?.email || 'admin@geeooh.dev' : body.sender?.email || body.email || ''
     },
     content: body.content || '',
     fileUrl: body.fileUrl || undefined,
     fileName: body.fileName || undefined,
+    mimeType: body.mimeType || undefined,
     source: isAdminReply ? 'dashboard' : body.source || 'website',
     clientMessageId: body.clientMessageId,
-    delivered: true,
-    read: isAdminReply,
-    readAt: isAdminReply ? now : null,
-    deliveryStatus: isAdminReply ? 'read' : 'delivered',
+    delivered: isDelivered,
+    deliveredAt: isDelivered ? now : null,
+    sentAt: now,
+    read: false,
+    readAt: null,
+    deliveryStatus: isDelivered ? 'delivered' : 'sent',
     createdAt: now
   };
   st.messages.push(msg);
@@ -1259,37 +1422,41 @@ function sendMessage(body = {}, user = null) {
   if (!conv) {
     conv = {
       conversationId: cid,
-      visitorName: msg.sender.name,
-      visitorEmail: msg.sender.email,
-      channel: msg.source,
+      visitorName: isAdminReply ? ('Visitor #' + String(cid || '0000').slice(-4)) : msg.sender.name,
+      visitorEmail: isAdminReply ? '' : msg.sender.email,
+      channel: ['whatsapp', 'telegram', 'email', 'dashboard', 'contact', 'contact_form'].includes(msg.source) ? msg.source : 'website',
       status: isAdminReply ? 'human_active' : 'waiting',
-      handoverState: isAdminReply ? 'human_active' : 'waiting',
+      workflowStatus: isAdminReply ? 'waiting_visitor' : 'waiting_team',
+      handoverState: isAdminReply ? 'active' : 'waiting',
+      hasHumanHandover: true,
       unreadCount: isAdminReply ? 0 : 1,
       metadata: {
         shortRef: deriveShortRef(cid),
         hasHumanHandover: true,
-        isContactForm: msg.source === 'contact'
+        isContactForm: msg.source === 'contact' || msg.source === 'contact_form'
       },
       createdAt: now,
       updatedAt: now
     };
     st.conversations.push(conv);
   }
-  conv.lastMessageText = msg.content || (msg.fileName ? `[File: ${msg.fileName}]` : '');
+  conv.lastMessageText = formatPreviewText(msg.content, msg.fileName, msg.mimeType) || '📎 Attachment';
   conv.lastMessageSender = msg.senderType;
   conv.lastMessageAt = now;
   conv.updatedAt = now;
   if (isAdminReply) {
     conv.status = 'human_active';
-    conv.handoverState = 'human_active';
+    conv.workflowStatus = 'waiting_visitor';
+    conv.handoverState = 'active';
+    conv.hasHumanHandover = true;
     conv.unreadCount = 0;
-    st.messages.forEach((m) => {
-      if (m.conversationId === cid && m.senderType === 'visitor' && !m.read) {
-        m.read = true;
-        m.readAt = now;
-      }
-    });
+    conv.metadata = {
+      ...(conv.metadata || {}),
+      shortRef: conv.metadata?.shortRef || deriveShortRef(cid),
+      hasHumanHandover: true
+    };
   } else {
+    conv.workflowStatus = 'waiting_team';
     conv.unreadCount = (conv.unreadCount || 0) + 1;
   }
 
@@ -1449,6 +1616,7 @@ function assignConversation(cid, assignee = null) {
   const st = loadState();
   const conv = st.conversations.find((c) => c.conversationId === cid);
   if (!conv) return null;
+  const previousAssigneeEmail = commsPolicy.getConversationAssigneeEmail(conv);
   conv.assignedTo = assignee && assignee.email
     ? {
         id: assignee.id || assignee.email,
@@ -1458,7 +1626,214 @@ function assignConversation(cid, assignee = null) {
     : null;
   conv.updatedAt = new Date().toISOString();
   saveState(st);
-  return sanitizeConversationSummary(conv);
+  const summary = sanitizeConversationSummary(conv);
+  if (summary) {
+    Object.defineProperty(summary, '__previousAssigneeEmail', {
+      value: previousAssigneeEmail,
+      enumerable: false,
+      configurable: true
+    });
+  }
+  return summary;
+}
+
+function isOriginalMessageSender(msg, { isAdmin = false, actor = null, conversationId = '' } = {}) {
+  if (!msg) return false;
+  if (isAdmin) {
+    if (msg.senderType !== 'admin' && msg.type !== 'admin') return false;
+    const actorEmail = commsPolicy.normalizeEmail(actor?.email || actor?.sub || '');
+    const msgEmail = commsPolicy.normalizeEmail(msg.sender?.email || '');
+    if (msgEmail && actorEmail) return msgEmail === actorEmail;
+    return commsPolicy.isOwnerActor(actor);
+  }
+  return msg.senderType === 'visitor' && (!conversationId || msg.conversationId === conversationId);
+}
+
+function editChatMessage({ messageId, content = '', isAdmin = false, actor = null, conversationId = '' } = {}) {
+  const cleanContent = String(content || '').trim().slice(0, 5000);
+  if (!cleanContent) {
+    return { status: 400, message: 'Message content cannot be empty.' };
+  }
+  const st = loadState();
+  const idx = st.messages.findIndex((m) => String(m._id) === String(messageId));
+  if (idx === -1) return { status: 404, message: 'Message not found.' };
+  const msg = st.messages[idx];
+  if (conversationId && msg.conversationId !== conversationId) {
+    return { status: 403, message: 'You cannot edit a message in another conversation.' };
+  }
+  if (msg.deletedForEveryone) {
+    return { status: 400, message: 'Deleted messages cannot be edited.' };
+  }
+  if (!isOriginalMessageSender(msg, { isAdmin, actor, conversationId: msg.conversationId })) {
+    return { status: 403, message: 'Only the original sender can edit this message.' };
+  }
+  const createdMs = new Date(msg.createdAt || 0).getTime();
+  if (!Number.isFinite(createdMs) || Date.now() - createdMs > MESSAGE_EDIT_WINDOW_MS) {
+    return { status: 403, message: 'Messages can only be edited within 15 minutes of sending.' };
+  }
+
+  const nowIso = new Date().toISOString();
+  if (!Array.isArray(msg.editHistory)) msg.editHistory = [];
+  msg.editHistory.push({
+    previousContent: msg.content || '',
+    editedAt: nowIso,
+    editedBy: isAdmin ? commsPolicy.normalizeEmail(actor?.email || actor?.sub || '') : 'visitor'
+  });
+  msg.content = cleanContent;
+  msg.edited = true;
+  msg.editedAt = nowIso;
+
+  const conv = st.conversations.find((c) => c.conversationId === msg.conversationId);
+  if (conv) {
+    const latest = st.messages
+      .filter((m) => m.conversationId === msg.conversationId)
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))[0];
+    if (latest && String(latest._id) === String(msg._id)) {
+      conv.lastMessageText = formatPreviewText(msg.content, msg.fileName, msg.mimeType) || '📎 Attachment';
+    }
+    conv.updatedAt = nowIso;
+  }
+
+  saveState(st);
+  const viewerKey = isAdmin ? getAdminActorKey(actor) : `visitor:${msg.conversationId}`;
+  return {
+    status: 200,
+    message: sanitizeMessageForClient(msg, viewerKey),
+    conversation: conv ? sanitizeConversationSummary(conv) : null
+  };
+}
+
+function deleteChatMessage({ messageId, mode = 'me', isAdmin = false, actor = null, conversationId = '' } = {}) {
+  const cleanMode = mode === 'everyone' ? 'everyone' : 'me';
+  const st = loadState();
+  const idx = st.messages.findIndex((m) => String(m._id) === String(messageId));
+  if (idx === -1) return { status: 404, message: 'Message not found.' };
+  const msg = st.messages[idx];
+  if (conversationId && msg.conversationId !== conversationId) {
+    return { status: 403, message: 'You cannot delete a message in another conversation.' };
+  }
+
+  const viewerKey = isAdmin ? getAdminActorKey(actor) : `visitor:${msg.conversationId}`;
+  if (!viewerKey) return { status: 401, message: 'Authentication required.' };
+
+  if (cleanMode === 'me') {
+    if (isAdmin) {
+      const conv = st.conversations.find((c) => c.conversationId === msg.conversationId);
+      if (!commsPolicy.canAccessVisitorConversation(conv || { conversationId: msg.conversationId }, actor)) {
+        return { status: 403, message: 'Access denied.' };
+      }
+    }
+    if (!Array.isArray(msg.deletedFor)) msg.deletedFor = [];
+    if (!msg.deletedFor.includes(viewerKey)) {
+      msg.deletedFor.push(viewerKey);
+      saveState(st);
+    }
+    return {
+      status: 200,
+      mode: 'me',
+      messageId: String(msg._id),
+      conversationId: msg.conversationId,
+      viewerKey
+    };
+  }
+
+  // Delete for everyone
+  if (!isOriginalMessageSender(msg, { isAdmin, actor, conversationId: msg.conversationId })) {
+    return { status: 403, message: 'Only the original sender can delete a message for everyone.' };
+  }
+  const createdMs = new Date(msg.createdAt || 0).getTime();
+  if (!Number.isFinite(createdMs) || Date.now() - createdMs > MESSAGE_EDIT_WINDOW_MS) {
+    return { status: 403, message: 'Messages can only be deleted for everyone within 15 minutes of sending.' };
+  }
+
+  const nowIso = new Date().toISOString();
+  const revokedFiles = [];
+  if (msg.fileUrl) {
+    const f = unlinkLocalPublicAttachment(msg.fileUrl);
+    if (f) revokedFiles.push(f);
+  }
+  if (Array.isArray(msg.attachments)) {
+    for (const att of msg.attachments) {
+      if (att?.url) {
+        const f = unlinkLocalPublicAttachment(att.url);
+        if (f) revokedFiles.push(f);
+      }
+    }
+  }
+  if (revokedFiles.length) {
+    if (!Array.isArray(st.revokedUploadFiles)) st.revokedUploadFiles = [];
+    for (const rf of revokedFiles) {
+      if (!st.revokedUploadFiles.includes(rf)) st.revokedUploadFiles.push(rf);
+    }
+  }
+
+  msg.deletedAudit = {
+    previousContent: msg.content || '',
+    previousFileUrl: msg.fileUrl || null,
+    deletedAt: nowIso,
+    deletedBy: isAdmin ? commsPolicy.normalizeEmail(actor?.email || actor?.sub || '') : 'visitor'
+  };
+  msg.deletedForEveryone = true;
+  msg.deletedAt = nowIso;
+  msg.deletedBy = isAdmin ? commsPolicy.normalizeEmail(actor?.email || actor?.sub || '') : 'visitor';
+  msg.content = 'This message was deleted';
+  msg.fileUrl = undefined;
+  msg.fileName = undefined;
+  msg.mimeType = undefined;
+  msg.attachments = [];
+
+  const conv = st.conversations.find((c) => c.conversationId === msg.conversationId);
+  if (conv) {
+    const latest = st.messages
+      .filter((m) => m.conversationId === msg.conversationId)
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))[0];
+    if (latest && String(latest._id) === String(msg._id)) {
+      conv.lastMessageText = 'This message was deleted';
+    }
+    conv.updatedAt = nowIso;
+  }
+
+  saveState(st);
+  return {
+    status: 200,
+    mode: 'everyone',
+    messageId: String(msg._id),
+    conversationId: msg.conversationId,
+    message: sanitizeMessageForClient(msg, viewerKey),
+    conversation: conv ? sanitizeConversationSummary(conv) : null
+  };
+}
+
+function canAccessPublicAttachment(filename, { actor = null, guestToken = '', conversationId = '' } = {}) {
+  const cleanName = path.basename(String(filename || ''));
+  if (!cleanName) return false;
+  const st = loadState();
+  if (Array.isArray(st.revokedUploadFiles) && st.revokedUploadFiles.includes(cleanName)) {
+    return false;
+  }
+  const linkedMsgs = st.messages.filter((m) =>
+    (m.fileUrl && String(m.fileUrl).includes('/' + cleanName)) ||
+    (Array.isArray(m.attachments) && m.attachments.some((a) => String(a?.url || '').includes('/' + cleanName)))
+  );
+  if (linkedMsgs.length === 0) {
+    // Unlinked / newly uploaded attachment prior to send: allowed
+    return true;
+  }
+  // If ANY linked message belongs to a visitor thread, verify either authorized admin actor or valid guest token
+  if (actor) {
+    return linkedMsgs.some((m) => {
+      const conv = st.conversations.find((c) => c.conversationId === m.conversationId);
+      return commsPolicy.canAccessVisitorConversation(conv || { conversationId: m.conversationId }, actor);
+    });
+  }
+  if (guestToken) {
+    return linkedMsgs.some((m) => {
+      if (conversationId && m.conversationId !== conversationId) return false;
+      const access = verifyGuestAccess(m.conversationId, guestToken);
+      return access.ok;
+    });
+  }
+  return false;
 }
 
 function deleteConversation(cid) {
@@ -1508,11 +1883,14 @@ function getMessageStats() {
   };
 }
 
-function getDashboardConversationCounts() {
+function getDashboardConversationCounts(actor = null) {
   const st = loadState();
+  const { visitorPolicy } = commsPolicy.getEffectivePolicies();
   const visible = st.conversations.filter((c) => {
     const raw = st.messages.filter((m) => m.conversationId === c.conversationId);
-    return isConversationVisibleToAdmin(c, raw);
+    if (!isConversationVisibleToAdmin(c, raw)) return false;
+    if (actor && !commsPolicy.canAccessVisitorConversation(c, actor, visitorPolicy)) return false;
+    return true;
   });
   const unreadMessages = visible.reduce((sum, c) => sum + Number(c.unreadCount || 0), 0);
   return {
@@ -1529,6 +1907,11 @@ module.exports = {
   safeCompareHash,
   deriveShortRef,
   isConversationVisibleToAdmin,
+  getAdminActorKey,
+  isMessageHiddenForViewer,
+  sanitizeMessageForClient,
+  isUploadFileRevoked,
+  canAccessPublicAttachment,
   bootstrapGuestSession,
   verifyGuestAccess,
   ensureWelcomeMessage,
@@ -1545,6 +1928,7 @@ module.exports = {
   consumeWhatsappLink,
   resolveConvByRef,
   markConversationHumanActive,
+  markMessagesDeliveredBySide,
   markMessagesReadBySide,
   setConversationUnread,
   pruneMessagesOlderThan,
@@ -1559,10 +1943,14 @@ module.exports = {
   markConversationUnread,
   updateConversationStatus,
   assignConversation,
+  editChatMessage,
+  deleteChatMessage,
   deleteConversation,
   deleteMessage,
   getMessageStats,
   getDashboardConversationCounts,
   resolveWorkflowStatus,
+  formatPreviewText,
+  getPrivacySafePreview,
   sanitizeConversationSummary
 };

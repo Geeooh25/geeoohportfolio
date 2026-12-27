@@ -167,6 +167,204 @@
     return Boolean(c && (c.consentMode === 'declined' || c.isPrivacyDeclined || c.consentRevokedAt));
   }
 
+  function renderReceiptTickSVG(state) {
+    if (state === 'sending' || state === 'pending') {
+      return '<span class="msg-status pending" title="Sending…">' +
+        '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<circle cx="8" cy="8" r="5.8"></circle><polyline points="8 4.8 8 8 10.2 9.4"></polyline>' +
+        '</svg><span>Sending…</span></span>';
+    }
+    if (state === 'read') {
+      return '<span class="msg-status read" title="Read" aria-label="Read">' +
+        '<svg viewBox="0 0 20 14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<polyline points="1.5 7.5 5.2 11.2 12.2 3.2"></polyline>' +
+          '<polyline points="6.8 7.5 10.5 11.2 17.5 3.2"></polyline>' +
+        '</svg></span>';
+    }
+    if (state === 'delivered') {
+      return '<span class="msg-status delivered" title="Delivered" aria-label="Delivered">' +
+        '<svg viewBox="0 0 20 14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+          '<polyline points="1.5 7.5 5.2 11.2 12.2 3.2"></polyline>' +
+          '<polyline points="6.8 7.5 10.5 11.2 17.5 3.2"></polyline>' +
+        '</svg></span>';
+    }
+    return '<span class="msg-status sent" title="Sent" aria-label="Sent">' +
+      '<svg viewBox="0 0 16 14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<polyline points="2.2 7.5 5.8 11.2 13.4 3.2"></polyline>' +
+      '</svg></span>';
+  }
+
+  function formatSingleLinePreview(text, maxLen) {
+    var s = String(text || '')
+      .replace(/<\/?[a-zA-Z][^>]*>/g, ' ')
+      .replace(/```[\s\S]*?```/g, '[code]')
+      .replace(/[*_`>#~]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!maxLen || s.length <= maxLen) return s;
+    return s.slice(0, Math.max(1, maxLen - 1)).trim() + '…';
+  }
+
+  function isCommsTabVisible() {
+    return typeof document === 'undefined' || document.visibilityState === 'visible';
+  }
+
+  function isCommsThreadVisibleForRead(area) {
+    if (!isCommsTabVisible()) return false;
+    var targetArea = area || activeArea;
+    if (activeArea !== targetArea) return false;
+    if (targetArea === 'visitor') {
+      if (!activeConversationId || !conversations[activeConversationId] || currentUserRole === 'viewer') return false;
+      if (DOM.visitorCommsPanel && DOM.visitorCommsPanel.classList.contains('is-hidden')) return false;
+      if (DOM.chatActive && DOM.chatActive.style.display === 'none') return false;
+      var vr = DOM.chatMessages && DOM.chatMessages.getBoundingClientRect ? DOM.chatMessages.getBoundingClientRect() : null;
+      return Boolean(!vr || (vr.width > 0 && vr.height > 0));
+    }
+    if (targetArea === 'team') {
+      if (!teamState.activeId) return false;
+      if (DOM.teamCommsPanel && DOM.teamCommsPanel.classList.contains('is-hidden')) return false;
+      if (DOM.teamActiveThread && DOM.teamActiveThread.style.display === 'none') return false;
+      var tr = DOM.teamMessagesList && DOM.teamMessagesList.getBoundingClientRect ? DOM.teamMessagesList.getBoundingClientRect() : null;
+      return Boolean(!tr || (tr.width > 0 && tr.height > 0));
+    }
+    return false;
+  }
+
+  function emitCommsFocus() {
+    var sock = getLiveSocket();
+    if (!sock || !sock.connected) return;
+    var hasActiveThread = activeArea === 'visitor'
+      ? Boolean(activeConversationId)
+      : activeArea === 'team'
+        ? Boolean(teamState.activeId)
+        : false;
+    sock.emit('comms:focus', {
+      area: activeArea,
+      visitorCid: activeArea === 'visitor' ? activeConversationId : null,
+      teamCid: activeArea === 'team' ? teamState.activeId : null,
+      visible: Boolean(isCommsTabVisible() && hasActiveThread)
+    });
+  }
+
+  var visitorReadObserver = null;
+  var teamReadObserver = null;
+
+  function ensureVisitorReadObserver() {
+    if (!DOM.chatMessages) return null;
+    if (!DOM.chatMessages.dataset.readScrollBound) {
+      DOM.chatMessages.dataset.readScrollBound = '1';
+      DOM.chatMessages.addEventListener('scroll', scanVisitorVisibleForRead, { passive: true });
+    }
+    if (typeof IntersectionObserver !== 'function') return null;
+    if (visitorReadObserver) return visitorReadObserver;
+    visitorReadObserver = new IntersectionObserver(function (entries) {
+      if (!isCommsThreadVisibleForRead('visitor')) return;
+      var ids = [];
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.35) return;
+        var el = entry.target;
+        var mid = el && el.dataset ? el.dataset.msgId : '';
+        if (mid && el.dataset.read !== '1') ids.push(mid);
+      });
+      if (ids.length) emitVisitorReadIds(activeConversationId, ids);
+    }, { root: DOM.chatMessages, threshold: 0.35 });
+    return visitorReadObserver;
+  }
+
+  function ensureTeamReadObserver() {
+    if (!DOM.teamMessagesList) return null;
+    if (!DOM.teamMessagesList.dataset.readScrollBound) {
+      DOM.teamMessagesList.dataset.readScrollBound = '1';
+      DOM.teamMessagesList.addEventListener('scroll', scanTeamVisibleForRead, { passive: true });
+    }
+    if (typeof IntersectionObserver !== 'function') return null;
+    if (teamReadObserver) return teamReadObserver;
+    teamReadObserver = new IntersectionObserver(function (entries) {
+      if (!isCommsThreadVisibleForRead('team')) return;
+      var ids = [];
+      entries.forEach(function (entry) {
+        if (!entry.isIntersecting || entry.intersectionRatio < 0.35) return;
+        var el = entry.target;
+        var mid = el && el.dataset ? el.dataset.msgId : '';
+        if (mid && el.dataset.read !== '1') ids.push(mid);
+      });
+      if (ids.length) markTeamThreadRead(teamState.activeId, ids);
+    }, { root: DOM.teamMessagesList, threshold: 0.35 });
+    return teamReadObserver;
+  }
+
+  function scanVisitorVisibleForRead() {
+    if (!isCommsThreadVisibleForRead('visitor') || !DOM.chatMessages) return;
+    var rootRect = DOM.chatMessages.getBoundingClientRect();
+    if (!rootRect || rootRect.height <= 0) return;
+    var ids = [];
+    DOM.chatMessages.querySelectorAll('.chat-bubble.visitor[data-msg-id]:not([data-read="1"])').forEach(function (el) {
+      var mid = el.dataset.msgId || '';
+      if (!mid) return;
+      var r = el.getBoundingClientRect();
+      if (r.height > 0 && r.bottom >= rootRect.top + 8 && r.top <= rootRect.bottom - 8) {
+        ids.push(mid);
+      }
+    });
+    if (ids.length) emitVisitorReadIds(activeConversationId, ids);
+  }
+
+  function scanTeamVisibleForRead() {
+    if (!isCommsThreadVisibleForRead('team') || !DOM.teamMessagesList) return;
+    var rootRect = DOM.teamMessagesList.getBoundingClientRect();
+    if (!rootRect || rootRect.height <= 0) return;
+    var ids = [];
+    DOM.teamMessagesList.querySelectorAll('.chat-bubble.visitor[data-msg-id]:not([data-read="1"])').forEach(function (el) {
+      var mid = el.dataset.msgId || '';
+      if (!mid) return;
+      var r = el.getBoundingClientRect();
+      if (r.height > 0 && r.bottom >= rootRect.top + 8 && r.top <= rootRect.bottom - 8) {
+        ids.push(mid);
+      }
+    });
+    if (ids.length) markTeamThreadRead(teamState.activeId, ids);
+  }
+
+  function emitVisitorReadIds(cid, messageIds) {
+    if (!cid || !conversations[cid] || !isCommsThreadVisibleForRead('visitor') || activeConversationId !== cid) return;
+    var c = conversations[cid];
+    var cleanIds = [];
+    (messageIds || []).forEach(function (id) {
+      var sid = String(id || '').trim();
+      if (!sid) return;
+      var node = document.getElementById('bubble-' + sid);
+      if (node) {
+        if (node.dataset.read === '1') return;
+        node.dataset.read = '1';
+      }
+      var m = c.messages.find(function (x) { return String(x._id || '') === sid; });
+      if (m) m.read = true;
+      cleanIds.push(sid);
+    });
+    if (!cleanIds.length) return;
+    var remainingUnread = c.messages.filter(function (m) {
+      return !m.read && m.type !== 'admin' && m.senderType === 'visitor';
+    }).length;
+    c.unread = remainingUnread;
+    var sock = getLiveSocket();
+    if (sock && sock.connected) {
+      sock.emit('admin-mark-read', { conversationId: cid, messageIds: cleanIds });
+    } else {
+      apiMessagesRequest('/messages/conversations/' + encodeURIComponent(cid) + '/read-all', { method: 'PUT' }).catch(function () {});
+    }
+    renderContactList();
+    updateAllAreaBadges();
+  }
+
+  function markActiveThreadReadIfVisible() {
+    if (!isCommsTabVisible()) return;
+    if (activeArea === 'visitor' && isCommsThreadVisibleForRead('visitor')) {
+      scanVisitorVisibleForRead();
+    } else if (activeArea === 'team' && isCommsThreadVisibleForRead('team')) {
+      scanTeamVisibleForRead();
+    }
+  }
+
   // ===== SHARED MODULE STATE =====
   var activeArea = 'visitor'; // 'visitor' | 'team' | 'notifications'
   var currentUser = null;
@@ -194,10 +392,15 @@
     sending: false
   };
   var uploadedFiles = [];
+  var visitorUploadTasks = [];
   var onlineUsers = {};
   var expandedPreviewIds = {};
   var activeConsoleTab = 'knowledge';
   var baseDocTitle = document.title || 'Communications Centre · GEEOOH Admin';
+  var commsConfig = null;
+  var assignableMembers = [];
+  var permModalState = { pairs: [], members: [], visitorAccessPolicy: {}, teamCommunication: {} };
+  var currentLightboxPayload = { url: '', name: '' };
 
   var teamState = {
     sharedEnabled: false,
@@ -207,6 +410,7 @@
     activeId: null,
     messagesById: {},
     pendingFiles: [],
+    uploadTasks: [],
     search: '',
     isSending: false,
     typingTimer: null
@@ -338,6 +542,10 @@
     notifCommsPanel: document.getElementById('notifCommsPanel'),
 
     // Visitor Area A
+    visitorChatContainer: document.querySelector('#visitorCommsPanel .chat-container'),
+    visitorSidebarToggleBtn: document.getElementById('visitorSidebarToggleBtn'),
+    visitorSidebarCloseBtn: document.getElementById('visitorSidebarCloseBtn'),
+    visitorSidebarExpandEmptyBtn: document.getElementById('visitorSidebarExpandEmptyBtn'),
     chatContacts: document.getElementById('chatContacts'),
     chatSearch: document.getElementById('chatSearch'),
     chatFilterTabs: document.getElementById('chatFilterTabs'),
@@ -396,6 +604,10 @@
     chatFilterBtn: document.getElementById('chatFilterBtn'),
 
     // Team Area B
+    teamChatContainer: document.querySelector('#teamCommsPanel .chat-container'),
+    teamSidebarToggleBtn: document.getElementById('teamSidebarToggleBtn'),
+    teamSidebarCloseBtn: document.getElementById('teamSidebarCloseBtn'),
+    teamSidebarExpandEmptyBtn: document.getElementById('teamSidebarExpandEmptyBtn'),
     teamSidebar: document.getElementById('teamSidebar'),
     teamMain: document.getElementById('teamMain'),
     teamVisibilityPill: document.getElementById('teamVisibilityPill'),
@@ -461,13 +673,59 @@
     aiConsoleModal: document.getElementById('aiConsoleModal'),
     closeAiConsoleBtn: document.getElementById('closeAiConsoleBtn'),
     aiConsoleBody: document.getElementById('aiConsoleBody'),
+    pushSettingsBtn: document.getElementById('pushSettingsBtn'),
+    pushStatusDot: document.getElementById('pushStatusDot'),
+    pushSettingsModal: document.getElementById('pushSettingsModal'),
+    closePushSettingsBtn: document.getElementById('closePushSettingsBtn'),
+    cancelPushSettingsBtn: document.getElementById('cancelPushSettingsBtn'),
+    savePushSettingsBtn: document.getElementById('savePushSettingsBtn'),
+    sendTestPushBtn: document.getElementById('sendTestPushBtn'),
+    pushEnabledToggle: document.getElementById('pushEnabledToggle'),
+    pushPermissionHint: document.getElementById('pushPermissionHint'),
+    pushCatVisitor: document.getElementById('pushCatVisitor'),
+    pushCatHandover: document.getElementById('pushCatHandover'),
+    pushCatTeam: document.getElementById('pushCatTeam'),
+    pushCatSystem: document.getElementById('pushCatSystem'),
+    pushQuietEnabled: document.getElementById('pushQuietEnabled'),
+    pushQuietStart: document.getElementById('pushQuietStart'),
+    pushQuietEnd: document.getElementById('pushQuietEnd'),
     onlineCountText: document.getElementById('onlineCountText'),
     onlineCountDeskText: document.getElementById('onlineCountDeskText'),
     onlineCount: document.getElementById('onlineCount'),
     onlineCountDesk: document.getElementById('onlineCountDesk'),
     socketStatusBadge: document.getElementById('socketStatusBadge'),
     socketStatusDot: document.getElementById('socketStatusDot'),
-    socketStatusText: document.getElementById('socketStatusText')
+    socketStatusText: document.getElementById('socketStatusText'),
+
+    // Permissions Modal & Lightbox
+    commsPermissionsBtn: document.getElementById('commsPermissionsBtn'),
+    commsPermissionsModal: document.getElementById('commsPermissionsModal'),
+    closeCommsPermBtn: document.getElementById('closeCommsPermBtn'),
+    cancelCommsPermBtn: document.getElementById('cancelCommsPermBtn'),
+    saveCommsPermBtn: document.getElementById('saveCommsPermBtn'),
+    permAssignedOnly: document.getElementById('permAssignedOnly'),
+    permEditorUnassigned: document.getElementById('permEditorUnassigned'),
+    permViewerVisitor: document.getElementById('permViewerVisitor'),
+    permNonOwnerReassign: document.getElementById('permNonOwnerReassign'),
+    permSharedInboxList: document.getElementById('permSharedInboxList'),
+    permTakeoverList: document.getElementById('permTakeoverList'),
+    permDirectoryVisibility: document.getElementById('permDirectoryVisibility'),
+    permAllowDirectMessages: document.getElementById('permAllowDirectMessages'),
+    permAllowEditorToEditor: document.getElementById('permAllowEditorToEditor'),
+    permAllowGroupCreation: document.getElementById('permAllowGroupCreation'),
+    permSharedTeamEnabled: document.getElementById('permSharedTeamEnabled'),
+    permViewerMessagingMode: document.getElementById('permViewerMessagingMode'),
+    permSharedChannelMode: document.getElementById('permSharedChannelMode'),
+    permSharedChanUsersList: document.getElementById('permSharedChanUsersList'),
+    permPairUserA: document.getElementById('permPairUserA'),
+    permPairUserB: document.getElementById('permPairUserB'),
+    permAddPairBtn: document.getElementById('permAddPairBtn'),
+    permPairsList: document.getElementById('permPairsList'),
+    commsLightboxModal: document.getElementById('commsLightboxModal'),
+    commsLightboxTitle: document.getElementById('commsLightboxTitle'),
+    commsLightboxDownload: document.getElementById('commsLightboxDownload'),
+    commsLightboxClose: document.getElementById('commsLightboxClose'),
+    commsLightboxImg: document.getElementById('commsLightboxImg')
   };
 
   function setSocketStatusBadge(stateLabel, tone) {
@@ -525,6 +783,8 @@
     } else if (target === 'notifications') {
       loadNotifications().catch(function () {});
     }
+    emitCommsFocus();
+    markActiveThreadReadIfVisible();
   }
 
   async function apiMessagesRequest(pathSuffix, options) {
@@ -747,17 +1007,21 @@
     if (!DOM.visitorAssignSelect) return;
     var activeConv = activeConversationId ? conversations[activeConversationId] : null;
     var assignedEmail = activeConv?.assignedTo?.email ? String(activeConv.assignedTo.email).toLowerCase() : '';
+    var listSource = assignableMembers.length ? assignableMembers : teamState.members;
     var opts = '<option value="">Unassigned</option>';
-    teamState.members.forEach(function (m) {
+    listSource.forEach(function (m) {
       if (String(m.role || '').toLowerCase() === 'viewer') return;
       var label = (m.name || m.email) + ' (' + (m.isOwner ? 'Owner' : m.role) + ')';
       var selected = assignedEmail && assignedEmail === String(m.email).toLowerCase() ? ' selected' : '';
       opts += '<option value="' + Admin.escapeHTML(m.email) + '"' + selected + '>' + Admin.escapeHTML(label) + '</option>';
     });
-    if (assignedEmail && !teamState.members.some(function (m) { return String(m.email).toLowerCase() === assignedEmail; })) {
+    if (assignedEmail && !listSource.some(function (m) { return String(m.email).toLowerCase() === assignedEmail; })) {
       opts += '<option value="' + Admin.escapeHTML(assignedEmail) + '" selected>' + Admin.escapeHTML(activeConv.assignedTo.name || assignedEmail) + '</option>';
     }
     DOM.visitorAssignSelect.innerHTML = opts;
+    var canReassign = isOwnerUser || Boolean(commsConfig?.capabilities?.canReassignVisitor);
+    DOM.visitorAssignSelect.disabled = !canReassign;
+    DOM.visitorAssignSelect.classList.toggle('is-hidden', !canReassign);
   }
 
   function renderContactList() {
@@ -818,7 +1082,7 @@
       if (isDeclined && (!last || last.senderType === 'system')) {
         rawContent = 'Visitor requested assistance. Conversation history was not shared.';
       } else if (last) {
-        rawContent = last.content || (last.fileUrl ? '📎 ' + (last.fileName || 'Attachment') : '');
+        rawContent = formatSingleLinePreview(last.content || (last.fileUrl ? '📎 ' + (last.fileName || 'Attachment') : ''), 180) || 'No messages yet';
       } else {
         rawContent = 'No messages yet';
       }
@@ -972,11 +1236,12 @@
       DOM.visitorWorkflowSelect.value = wf;
     }
 
+    var canTakeover = isOwnerUser || (currentUserRole !== 'viewer' && (commsConfig?.capabilities?.canTakeoverVisitor !== false));
     if (DOM.quickTakeoverBtn) {
-      DOM.quickTakeoverBtn.style.display = (c.status === 'human_active') ? 'none' : 'inline-flex';
+      DOM.quickTakeoverBtn.style.display = (canTakeover && c.status !== 'human_active') ? 'inline-flex' : 'none';
     }
     if (DOM.quickReturnAiBtn) {
-      DOM.quickReturnAiBtn.style.display = (c.status === 'human_active' || c.status === 'waiting' || c.status === 'requested') ? 'inline-flex' : 'none';
+      DOM.quickReturnAiBtn.style.display = (canTakeover && (c.status === 'human_active' || c.status === 'waiting' || c.status === 'requested')) ? 'inline-flex' : 'none';
     }
     if (DOM.markResolvedBtn) {
       DOM.markResolvedBtn.innerHTML = c.resolved
@@ -1009,12 +1274,28 @@
             '</span>';
         }
 
+        var summaryText = !isDeclined && c.handoverSummary ? String(c.handoverSummary).trim() : '';
+        var isLongSummary = summaryText.length > 90;
+        var summaryPreview = isLongSummary ? summaryText.slice(0, 90) + '…' : summaryText;
         DOM.handoverContextBanner.style.display = 'flex';
         DOM.handoverContextBanner.innerHTML =
-          '<span style="display:flex;flex-wrap:wrap;align-items:center;gap:4px;"><strong>Handover #' + Admin.escapeHTML(c.shortRef || '') + '</strong> · ' + Admin.escapeHTML(privacyTxt) +
-          (!isDeclined && c.handoverSummary ? ' — ' + Admin.escapeHTML(c.handoverSummary.slice(0, 160)) : '') +
-          chHTML +
-          '</span>';
+          '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;flex:1;min-width:0;">' +
+            '<span><strong>Handover #' + Admin.escapeHTML(c.shortRef || '') + '</strong> · ' + Admin.escapeHTML(privacyTxt) + '</span>' +
+            (summaryText ? '<span class="handover-summary-text" data-collapsed="1">' + Admin.escapeHTML(summaryPreview) + '</span>' : '') +
+            chHTML +
+          '</div>' +
+          (isLongSummary ? '<button type="button" class="handover-banner-toggle" aria-expanded="false">Details</button>' : '');
+        var toggleBtn = DOM.handoverContextBanner.querySelector('.handover-banner-toggle');
+        var sumEl = DOM.handoverContextBanner.querySelector('.handover-summary-text');
+        if (toggleBtn && sumEl) {
+          toggleBtn.addEventListener('click', function () {
+            var expanded = sumEl.dataset.collapsed !== '1';
+            sumEl.dataset.collapsed = expanded ? '1' : '0';
+            sumEl.textContent = expanded ? summaryPreview : summaryText;
+            toggleBtn.textContent = expanded ? 'Details' : 'Hide';
+            toggleBtn.setAttribute('aria-expanded', String(!expanded));
+          });
+        }
       } else {
         DOM.handoverContextBanner.style.display = 'none';
       }
@@ -1026,8 +1307,11 @@
     var c = conversations[cid];
     if (!c) return;
 
-    c.unread = 0;
-    c.messages.forEach(function (m) { m.read = true; });
+    if (DOM.typingIndicator) {
+      clearTimeout(window._tt);
+      DOM.typingIndicator.style.display = 'none';
+      DOM.typingIndicator.classList.remove('active');
+    }
 
     if (DOM.chatEmpty) DOM.chatEmpty.style.display = 'none';
     if (DOM.chatActive) DOM.chatActive.style.display = 'flex';
@@ -1037,29 +1321,91 @@
     renderContactList();
     updateAllAreaBadges();
     scrollToBottom();
-    setTimeout(scrollToBottom, 120);
+    setTimeout(function () {
+      scrollToBottom();
+      setTimeout(scanVisitorVisibleForRead, 70);
+    }, 60);
 
-    if (DOM.chatMessageInput) {
+    if (DOM.chatMessageInput && currentUserRole !== 'viewer') {
       DOM.chatMessageInput.focus();
       autoResizeTextarea(DOM.chatMessageInput, 36, 120);
     }
 
-    if (currentUserRole !== 'viewer') {
-      var sock = getLiveSocket();
-      if (sock && sock.connected) {
-        sock.emit('admin-mark-read', { conversationId: cid });
-      }
-      apiMessagesRequest('/messages/conversation/' + encodeURIComponent(cid) + '/read-all', { method: 'PUT' }).catch(function () {});
-    }
+    emitCommsFocus();
 
-    if (window.innerWidth <= 900) {
-      if (DOM.chatSidebar) DOM.chatSidebar.classList.add('hidden');
-      if (DOM.chatMain) DOM.chatMain.classList.add('active');
-    }
+    if (DOM.chatSidebar) DOM.chatSidebar.classList.add('hidden');
+    if (DOM.chatMain) DOM.chatMain.classList.add('active');
+  }
+
+  function isMessageEditableByMe(m, isOwnSender) {
+    if (!isOwnSender || !m || m.deletedForEveryone || m.pending || m.failed) return false;
+    var id = String(m._id || '');
+    if (!id || /^(adm_|team_|cmsg_|welcome_local_)/.test(id)) return false;
+    var createdMs = m.createdAt ? new Date(m.createdAt).getTime() : 0;
+    if (!createdMs) return false;
+    return (Date.now() - createdMs) <= 15 * 60 * 1000;
+  }
+
+  function buildMsgActionsMenuHTML(m, scope, isOwnSender, hasAttachment) {
+    var mid = String(m._id || '');
+    if (!mid || m.deletedForEveryone || m.pending || m.failed || /^(adm_|team_|cmsg_|welcome_local_)/.test(mid)) return '';
+    var canWindow = isMessageEditableByMe(m, isOwnSender);
+    return (
+      '<div class="chat-msg-actions-wrap" data-msg-id="' + Admin.escapeHTML(mid) + '" data-msg-scope="' + scope + '">' +
+        '<button type="button" class="chat-msg-more-btn" aria-label="Message actions" title="Message actions">' +
+          '<span class="material-symbols-outlined">more_vert</span>' +
+        '</button>' +
+        '<div class="chat-msg-context-menu is-hidden" data-can-edit="' + (canWindow && !hasAttachment ? '1' : '0') + '" data-can-delete-all="' + (canWindow ? '1' : '0') + '">' +
+          (canWindow && !hasAttachment ? '<button type="button" class="chat-msg-context-item" data-ctx-action="edit"><span class="material-symbols-outlined">edit</span><span>Edit</span></button>' : '') +
+          '<button type="button" class="chat-msg-context-item" data-ctx-action="delete-me"><span class="material-symbols-outlined">visibility_off</span><span>Delete for me</span></button>' +
+          (canWindow ? '<button type="button" class="chat-msg-context-item is-danger" data-ctx-action="delete-everyone"><span class="material-symbols-outlined">delete_forever</span><span>Delete for everyone</span></button>' : '') +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  function closeAllAdminContextMenus() {
+    document.querySelectorAll('.chat-msg-actions-wrap.is-open').forEach(function (w) {
+      w.classList.remove('is-open');
+      var menu = w.querySelector('.chat-msg-context-menu');
+      if (menu) menu.classList.add('is-hidden');
+    });
+  }
+
+  function openCommsLightbox(url, title) {
+    if (!url || !DOM.commsLightboxModal || !DOM.commsLightboxImg) return;
+    currentLightboxPayload = { url: url, name: title || 'Image preview' };
+    DOM.commsLightboxImg.src = url;
+    DOM.commsLightboxImg.alt = currentLightboxPayload.name;
+    if (DOM.commsLightboxTitle) DOM.commsLightboxTitle.textContent = currentLightboxPayload.name;
+    DOM.commsLightboxModal.classList.remove('is-hidden');
+  }
+
+  function closeCommsLightbox() {
+    if (!DOM.commsLightboxModal) return;
+    DOM.commsLightboxModal.classList.add('is-hidden');
+    if (DOM.commsLightboxImg) DOM.commsLightboxImg.src = '';
+    currentLightboxPayload = { url: '', name: '' };
+  }
+
+  function isVisitorBubbleImageOnly(m) {
+    if (!m || m.deletedForEveryone) return false;
+    var hasSafeFile = m.fileUrl && /^(https?:\/\/|\/|\.?\/|blob:)/i.test(String(m.fileUrl).trim());
+    if (!hasSafeFile) return false;
+    var ext = (m.fileUrl || '').split('?')[0].split('.').pop().toLowerCase();
+    var mime = String(m.mimeType || '').toLowerCase();
+    var isImage = mime.indexOf('image/') === 0 || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg'].indexOf(ext) !== -1;
+    if (!isImage) return false;
+    var rawCaption = String(m.content || '').trim();
+    var fName = String(m.fileName || '').trim();
+    var isSyntheticPlaceholder = !rawCaption || (fName && rawCaption === '📎 ' + fName) || /^📎\s*Voice Note/i.test(rawCaption);
+    return isSyntheticPlaceholder;
   }
 
   function renderMessages(c) {
     if (!DOM.chatMessages) return;
+    var observer = ensureVisitorReadObserver();
+    if (observer) observer.disconnect();
     var isDeclined = isPrivacyDeclinedConv(c);
     var html = '';
     if (isDeclined) {
@@ -1101,6 +1447,8 @@
 
       var isAi = m.senderType === 'ai' || m.source === 'ai';
       var isAdmin = m.type === 'admin' || m.senderType === 'admin' || isAi;
+      var senderEmail = String(m.sender?.email || '').toLowerCase();
+      var isOwnSender = isAdmin && !isAi && (senderEmail ? senderEmail === currentUserEmail : isOwnerUser);
       var senderLabelHTML = '';
       if (isAi) {
         senderLabelHTML =
@@ -1118,23 +1466,34 @@
 
       var status = '';
       if (isAdmin && !isAi) {
-        if (m.pending) status = '<span class="msg-status pending">Sending…</span>';
+        if (m.pending) status = renderReceiptTickSVG('sending');
         else if (m.failed) {
           status =
             '<span class="msg-status failed">Failed</span>' +
             '<button type="button" class="msg-retry-btn" data-visitor-retry="' + Admin.escapeHTML(m.clientMessageId || m._id) + '">Retry</button>';
-        } else if (m.read) status = '<span class="msg-status read" title="Read">✓✓ Read</span>';
-        else if (m.delivered) status = '<span class="msg-status delivered" title="Delivered">✓✓</span>';
-        else status = '<span class="msg-status sent" title="Sent">✓</span>';
+        } else if (m.read || m.deliveryStatus === 'read') status = renderReceiptTickSVG('read');
+        else if (m.delivered || m.deliveryStatus === 'delivered') status = renderReceiptTickSVG('delivered');
+        else status = renderReceiptTickSVG('sent');
       }
 
+      var isDeleted = Boolean(m.deletedForEveryone);
+      var imageOnly = isVisitorBubbleImageOnly(m);
+      var editedTag = m.editedAt
+        ? '<span class="chat-msg-edited-tag" title="Edited at ' + Admin.escapeHTML(formatTime(m.editedAt)) + '">Edited</span>'
+        : '';
+      var hasAtt = Boolean(!isDeleted && m.fileUrl);
+      var actionsHTML = (!isAi && currentUserRole !== 'viewer') ? buildMsgActionsMenuHTML(m, 'visitor', isOwnSender, hasAtt) : '';
+
       html +=
-        '<div class="chat-bubble ' + (isAdmin ? 'admin' : 'visitor') + (isAi ? ' ai-msg' : '') + (m.failed ? ' is-failed' : '') + '" id="bubble-' + Admin.escapeHTML(m._id) + '">' +
+        '<div class="chat-bubble ' + (isAdmin ? 'admin' : 'visitor') + (isAi ? ' ai-msg' : '') + (imageOnly ? ' is-image-only' : '') + (isDeleted ? ' is-deleted-msg' : '') + (m.failed ? ' is-failed' : '') + '" id="bubble-' + Admin.escapeHTML(m._id) + '" data-msg-id="' + Admin.escapeHTML(m._id) + '"' + (m.read ? ' data-read="1"' : '') + '>' +
           '<div class="chat-bubble-avatar">' + (isAi ? 'AI' : isAdmin ? Admin.escapeHTML(((m.sender?.name || 'G')[0] || 'G').toUpperCase()) : Admin.escapeHTML((c.name[0] || '?').toUpperCase())) + '</div>' +
           '<div class="chat-bubble-stack">' +
             senderLabelHTML +
-            '<div class="message-bubble"><div class="message-content chat-bubble-content">' + renderBubble(m, isAdmin) + '</div></div>' +
-            '<div class="message-time chat-bubble-time"><span>' + formatTime(m.createdAt) + '</span>' + status + '</div>' +
+            '<div class="chat-bubble-body-row">' +
+              '<div class="message-bubble"><div class="message-content chat-bubble-content">' + renderBubble(m, isAdmin) + '</div></div>' +
+              actionsHTML +
+            '</div>' +
+            '<div class="message-time chat-bubble-time"><span>' + formatTime(m.createdAt) + '</span>' + editedTag + status + '</div>' +
           '</div>' +
         '</div>';
     });
@@ -1146,11 +1505,43 @@
       });
     });
 
+    if (observer && activeConversationId === c.id) {
+      DOM.chatMessages.querySelectorAll('.chat-bubble.visitor[data-msg-id]:not([data-read="1"])').forEach(function (node) {
+        observer.observe(node);
+      });
+    }
+
     if (window.GeeoohMarkdown && typeof window.GeeoohMarkdown.wireInteractive === 'function') {
       window.GeeoohMarkdown.wireInteractive(DOM.chatMessages);
     }
     wireVoiceNotes(DOM.chatMessages);
     scrollToBottom();
+    if (isCommsThreadVisibleForRead('visitor') && activeConversationId === c.id) {
+      if (typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(scanVisitorVisibleForRead);
+      } else {
+        setTimeout(scanVisitorVisibleForRead, 16);
+      }
+    }
+  }
+
+  function updateVisitorReceiptNodesInPlace(cid, messageIds, nextState) {
+    if (activeConversationId !== cid || !DOM.chatMessages) return;
+    var hasIds = Array.isArray(messageIds) && messageIds.length > 0;
+    var targets = hasIds
+      ? messageIds.map(function (id) { return document.getElementById('bubble-' + id); }).filter(Boolean)
+      : Array.from(DOM.chatMessages.querySelectorAll('.chat-bubble.admin:not(.ai-msg)'));
+    targets.forEach(function (node) {
+      var timeEl = node.querySelector('.chat-bubble-time');
+      if (!timeEl) return;
+      var statusEl = timeEl.querySelector('.msg-status');
+      if (!statusEl || statusEl.classList.contains('pending') || statusEl.classList.contains('failed')) return;
+      if (nextState === 'read') {
+        statusEl.outerHTML = renderReceiptTickSVG('read');
+      } else if (nextState === 'delivered' && !statusEl.classList.contains('read')) {
+        statusEl.outerHTML = renderReceiptTickSVG('delivered');
+      }
+    });
   }
 
   function formatRichText(text) {
@@ -1162,16 +1553,32 @@
   }
 
   function renderBubble(m, isAdmin) {
+    if (m.deletedForEveryone) {
+      return '<span class="chat-msg-deleted">This message was deleted</span>';
+    }
     var hasSafeFile = m.fileUrl && /^(https?:\/\/|\/|\.?\/|blob:)/i.test(String(m.fileUrl).trim());
     if (hasSafeFile) {
       var ext = (m.fileUrl || '').split('?')[0].split('.').pop().toLowerCase();
-      if (['jpg', 'jpeg', 'png', 'gif', 'webp'].indexOf(ext) !== -1) {
-        return '<img src="' + Admin.escapeHTML(m.fileUrl) + '" class="chat-bubble-image" onclick="window.open(this.src)" loading="lazy" />';
+      var mime = String(m.mimeType || '').toLowerCase();
+      var isImage = mime.indexOf('image/') === 0 || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg'].indexOf(ext) !== -1;
+      var isAudio = mime.indexOf('audio/') === 0 || ['mp3', 'wav', 'ogg', 'webm', 'mp4', 'm4a'].indexOf(ext) !== -1 || (m.fileName && m.fileName.indexOf('Voice Note') !== -1);
+
+      var mediaHtml = '';
+      if (isImage) {
+        mediaHtml = '<img src="' + Admin.escapeHTML(m.fileUrl) + '" alt="' + Admin.escapeHTML(m.fileName || 'Attachment') + '" class="chat-bubble-image" data-lightbox-src="' + Admin.escapeHTML(m.fileUrl) + '" data-lightbox-name="' + Admin.escapeHTML(m.fileName || 'Image attachment') + '" loading="lazy" />';
+      } else if (isAudio) {
+        mediaHtml = buildVoiceNoteHTML(m.fileUrl, isAdmin);
+      } else {
+        mediaHtml = '<a href="' + Admin.escapeHTML(m.fileUrl) + '" target="_blank" rel="noopener noreferrer" class="chat-bubble-file"><span class="material-symbols-outlined">description</span>' + Admin.escapeHTML(m.fileName || 'Download') + '</a>';
       }
-      if (['mp3', 'wav', 'ogg', 'webm', 'mp4', 'm4a'].indexOf(ext) !== -1 || (m.fileName && m.fileName.indexOf('Voice Note') !== -1)) {
-        return buildVoiceNoteHTML(m.fileUrl, isAdmin);
+
+      var rawCaption = String(m.content || '').trim();
+      var fName = String(m.fileName || '').trim();
+      var isSyntheticPlaceholder = !rawCaption || (fName && rawCaption === '📎 ' + fName) || /^📎\s*Voice Note/i.test(rawCaption);
+      if (!isSyntheticPlaceholder) {
+        return mediaHtml + '<div class="chat-bubble-caption">' + formatRichText(rawCaption) + '</div>';
       }
-      return '<a href="' + Admin.escapeHTML(m.fileUrl) + '" target="_blank" rel="noopener noreferrer" class="chat-bubble-file"><span class="material-symbols-outlined">description</span>' + Admin.escapeHTML(m.fileName || 'Download') + '</a>';
+      return mediaHtml;
     }
     return formatRichText(m.content || '');
   }
@@ -1180,6 +1587,9 @@
     if (DOM.chatMessages) {
       setTimeout(function () {
         DOM.chatMessages.scrollTop = DOM.chatMessages.scrollHeight;
+        if (isCommsThreadVisibleForRead('visitor')) {
+          scanVisitorVisibleForRead();
+        }
       }, 45);
     }
   }
@@ -1196,6 +1606,7 @@
           content: msg.content,
           fileUrl: msg.fileUrl,
           fileName: msg.fileName,
+          mimeType: msg.mimeType || undefined,
           sender: msg.sender,
           source: 'dashboard',
           clientMessageId: msg.clientMessageId
@@ -1206,7 +1617,9 @@
           clientMessageId: res.message.clientMessageId || msg.clientMessageId,
           pending: false,
           failed: false,
-          delivered: true,
+          delivered: Boolean(res.message.delivered),
+          read: Boolean(res.message.read),
+          deliveryStatus: res.message.deliveryStatus || (res.message.read ? 'read' : res.message.delivered ? 'delivered' : 'sent'),
           _localConfirmedAt: Date.now()
         });
         removeOutboxItem(VISITOR_OUTBOX_KEY, msg.clientMessageId);
@@ -1292,11 +1705,21 @@
 
     var messagesToSend = [];
     if (uploadedFiles.length > 0) {
-      uploadedFiles.forEach(function (f) {
-        messagesToSend.push({ fileUrl: f.url, fileName: f.name, content: content || '📎 ' + f.name });
+      uploadedFiles.forEach(function (f, idx) {
+        messagesToSend.push({
+          fileUrl: f.url,
+          fileName: f.name,
+          mimeType: f.type || f.mimeType || '',
+          content: idx === 0 ? content : ''
+        });
       });
     } else {
       messagesToSend.push({ content: content });
+    }
+
+    var sock = getLiveSocket();
+    if (sock && sock.connected && activeConversationId) {
+      sock.emit('typing', { conversationId: activeConversationId, isTyping: false });
     }
 
     var senderObj = {
@@ -1325,6 +1748,7 @@
       if (fdata.fileUrl) {
         msg.fileUrl = fdata.fileUrl;
         msg.fileName = fdata.fileName;
+        if (fdata.mimeType) msg.mimeType = fdata.mimeType;
       }
 
       upsertOutboxItem(VISITOR_OUTBOX_KEY, msg);
@@ -1478,41 +1902,117 @@
     }, 80);
   }
 
-  async function uploadFile(file) {
-    var fd = new FormData();
-    fd.append('file', file);
-    var base = (Admin && typeof Admin.API_BASE === 'string' && Admin.API_BASE) ? Admin.API_BASE : '/api/v1';
-    try {
-      var r = await fetch(base + '/upload/public', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'X-Requested-With': 'XMLHttpRequest' },
-        body: fd
-      });
-      var d = await r.json();
-      return d.success ? d.url : null;
-    } catch (_) { return null; }
+  function isAllowedCommsAttachment(file, allowDataFiles) {
+    if (!file) return { ok: false, error: 'No file selected' };
+    if (file.size > 10 * 1024 * 1024) {
+      return { ok: false, error: 'File "' + file.name + '" exceeds the 10MB limit.' };
+    }
+    var ext = (file.name || '').split('.').pop().toLowerCase();
+    var mime = String(file.type || '').toLowerCase();
+    var allowedExts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'pdf', 'doc', 'docx', 'zip', 'txt', 'mp3', 'wav', 'ogg', 'webm', 'm4a'];
+    if (allowDataFiles) allowedExts.push('csv', 'json');
+    var okMime = /^image\//.test(mime) || /^audio\//.test(mime) ||
+      ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip', 'text/plain', 'text/csv', 'application/json'].indexOf(mime) !== -1;
+    if (!okMime && allowedExts.indexOf(ext) === -1) {
+      return { ok: false, error: 'Unsupported file type "' + (ext || mime || file.name) + '".' };
+    }
+    return { ok: true };
   }
 
-  async function handleFiles(files) {
-    for (var i = 0; i < files.length; i++) {
-      var url = await uploadFile(files[i]);
-      if (url) uploadedFiles.push({ url: url, name: files[i].name, type: files[i].type });
+  async function uploadFile(file, onProgress) {
+    try {
+      var d = await window.api.uploadWithProgress('/upload/public', file, onProgress);
+      return d && d.success ? d.url : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function runVisitorUploadTask(task) {
+    if (!task || !task.file) return;
+    task.status = 'uploading';
+    task.progress = 0;
+    task.error = '';
+    renderUploadPreviews();
+    try {
+      var d = await window.api.uploadWithProgress('/upload/public', task.file, function (pct) {
+        task.progress = pct;
+        renderUploadPreviews();
+      });
+      if (d && d.success && d.url) {
+        visitorUploadTasks = visitorUploadTasks.filter(function (t) { return t.id !== task.id; });
+        uploadedFiles.push({ url: d.url, name: task.file.name, type: d.mimeType || task.file.type || '' });
+      } else {
+        throw new Error((d && d.message) || 'Upload failed');
+      }
+    } catch (err) {
+      task.status = 'error';
+      task.error = (err && err.message) || 'Upload failed';
+      Admin.showToast(task.error + ' — click Retry to try again.', 'error');
     }
     renderUploadPreviews();
   }
 
+  async function handleFiles(files) {
+    var list = Array.from(files || []);
+    for (var i = 0; i < list.length; i++) {
+      var f = list[i];
+      var chk = isAllowedCommsAttachment(f, false);
+      if (!chk.ok) {
+        Admin.showToast(chk.error, 'warning');
+        continue;
+      }
+      var task = {
+        id: 'vup_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        file: f,
+        name: f.name,
+        progress: 0,
+        status: 'uploading',
+        error: ''
+      };
+      visitorUploadTasks.push(task);
+      renderUploadPreviews();
+      await runVisitorUploadTask(task);
+    }
+  }
+
   function renderUploadPreviews() {
-    if (!DOM.uploadPreviewBar) return;
-    if (!uploadedFiles.length) { DOM.uploadPreviewBar.style.display = 'none'; return; }
+    if (!DOM.uploadPreviewBar || !DOM.uploadPreviewList) return;
+    if (!uploadedFiles.length && !visitorUploadTasks.length) {
+      DOM.uploadPreviewBar.style.display = 'none';
+      DOM.uploadPreviewList.innerHTML = '';
+      return;
+    }
     DOM.uploadPreviewBar.style.display = 'flex';
-    DOM.uploadPreviewList.innerHTML = uploadedFiles.map(function (f, i) {
+    var uploadedHtml = uploadedFiles.map(function (f, i) {
       return '<div class="upload-preview-item"><div style="font-size:11px;padding:3px 8px;">' + Admin.escapeHTML(f.name) + '</div><button type="button" class="upload-preview-remove" data-idx="' + i + '">×</button></div>';
     }).join('');
-    DOM.uploadPreviewList.querySelectorAll('.upload-preview-remove').forEach(function (b) {
+    var tasksHtml = visitorUploadTasks.map(function (t) {
+      if (t.status === 'error') {
+        return '<div class="chat-upload-progress-item is-error"><span class="chat-upload-progress-name">' + Admin.escapeHTML(t.name) + '</span><button type="button" class="chat-upload-retry-btn" data-vretry="' + Admin.escapeHTML(t.id) + '">Retry</button><button type="button" class="upload-preview-remove" data-vdismiss="' + Admin.escapeHTML(t.id) + '">×</button></div>';
+      }
+      return '<div class="chat-upload-progress-item"><div class="chat-upload-progress-meta"><span class="chat-upload-progress-name">' + Admin.escapeHTML(t.name) + ' (' + t.progress + '%)</span><div class="chat-upload-progress-track"><div class="chat-upload-progress-fill" style="width:' + t.progress + '%;"></div></div></div></div>';
+    }).join('');
+    DOM.uploadPreviewList.innerHTML = uploadedHtml + tasksHtml;
+    DOM.uploadPreviewList.querySelectorAll('.upload-preview-remove[data-idx]').forEach(function (b) {
       b.addEventListener('click', function (e) {
         e.stopPropagation();
         uploadedFiles.splice(parseInt(this.dataset.idx, 10), 1);
+        renderUploadPreviews();
+      });
+    });
+    DOM.uploadPreviewList.querySelectorAll('[data-vretry]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var t = visitorUploadTasks.find(function (x) { return x.id === b.dataset.vretry; });
+        if (t) runVisitorUploadTask(t);
+      });
+    });
+    DOM.uploadPreviewList.querySelectorAll('[data-vdismiss]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        var tid = b.dataset.vdismiss;
+        visitorUploadTasks = visitorUploadTasks.filter(function (x) { return x.id !== tid; });
         renderUploadPreviews();
       });
     });
@@ -1520,7 +2020,9 @@
 
   function clearUploads() {
     uploadedFiles = [];
+    visitorUploadTasks = [];
     if (DOM.uploadPreviewBar) DOM.uploadPreviewBar.style.display = 'none';
+    if (DOM.uploadPreviewList) DOM.uploadPreviewList.innerHTML = '';
     if (DOM.fileInput) DOM.fileInput.value = '';
   }
 
@@ -1725,6 +2227,10 @@
     });
     if (idx !== -1) {
       c.messages[idx] = Object.assign({}, c.messages[idx], m, { pending: false, failed: false });
+      if (m.createdAt && (!c.lastActivity || new Date(m.createdAt) >= new Date(c.lastActivity))) {
+        c.lastActivity = m.createdAt;
+      }
+      renderContactList();
       if (activeConversationId === cid) renderMessages(c);
       return;
     }
@@ -1741,10 +2247,10 @@
       c.workflowStatus = 'waiting_team';
     }
 
-    if (activeConversationId === cid) {
-      c.unread = 0;
-      m.read = true;
-    } else if (isVisitorMsg) {
+    var isActivelyViewing = isCommsThreadVisibleForRead('visitor') && activeConversationId === cid;
+    if (isVisitorMsg && !isActivelyViewing) {
+      c.unread++;
+    } else if (isVisitorMsg && isActivelyViewing) {
       c.unread++;
     }
 
@@ -1753,14 +2259,33 @@
     updateAllAreaBadges();
     updateConversationCount();
 
-    if (activeConversationId === cid) {
+    var sock = getLiveSocket();
+    if (isVisitorMsg && sock && sock.connected && m._id) {
+      sock.emit('message-delivered', {
+        conversationId: cid,
+        messageId: m._id,
+        messageIds: [m._id],
+        clientMessageId: m.clientMessageId
+      });
+    }
+
+    if (isActivelyViewing) {
+      if (isVisitorMsg && DOM.typingIndicator) {
+        clearTimeout(window._tt);
+        DOM.typingIndicator.style.display = 'none';
+        DOM.typingIndicator.classList.remove('active');
+      }
       syncActiveHeader(c);
       renderMessages(c);
-      var sock = getLiveSocket();
-      if (sock && sock.connected && isVisitorMsg && currentUserRole !== 'viewer') {
-        sock.emit('admin-mark-read', { conversationId: cid });
+      if (isVisitorMsg && currentUserRole !== 'viewer') {
+        setTimeout(scanVisitorVisibleForRead, 70);
       }
-    } else if (isVisitorMsg) {
+    } else if (activeConversationId === cid) {
+      syncActiveHeader(c);
+      renderMessages(c);
+    }
+
+    if (!isActivelyViewing && isVisitorMsg) {
       var senderLabel = m.sender?.name || c.name;
       if (isImportantAlert || isImportantConv(c)) {
         playImportantAlertSound();
@@ -1799,23 +2324,69 @@
   // ==========================================================
   // AREA B: TEAM MESSAGES (PRIVATE DMs, GROUPS & OWNER-GATED SPACES)
   // ==========================================================
+  function applyCommsCapabilities() {
+    var caps = commsConfig?.capabilities || {};
+    var canEditPerm = isOwnerUser || Boolean(caps.canEditPermissions);
+    if (DOM.commsPermissionsBtn) {
+      DOM.commsPermissionsBtn.classList.toggle('is-hidden', !canEditPerm);
+    }
+
+    var viewerReadOnly = currentUserRole === 'viewer' && !isOwnerUser;
+    if (DOM.chatMessageInput) DOM.chatMessageInput.disabled = viewerReadOnly;
+    if (DOM.attachBtn) DOM.attachBtn.disabled = viewerReadOnly;
+    if (DOM.voiceBtn) DOM.voiceBtn.disabled = viewerReadOnly;
+    if (DOM.emojiBtn) DOM.emojiBtn.disabled = viewerReadOnly;
+    if (DOM.chatSendBtn) DOM.chatSendBtn.disabled = viewerReadOnly;
+    if (DOM.quickRepliesBar) DOM.quickRepliesBar.classList.toggle('is-hidden', viewerReadOnly);
+
+    var viewerMode = caps.viewerMessagingMode || commsConfig?.teamPermissions?.viewerMessagingMode || 'disabled';
+    var hasPairs = Array.isArray(commsConfig?.teamPermissions?.authorizedPairs) && commsConfig.teamPermissions.authorizedPairs.length > 0;
+    var allowDMs = Boolean(commsConfig?.teamPermissions?.allowDirectMessages);
+    var canCreateGrp = Boolean(caps.canCreateGroup);
+    var canStartTeamChat = isOwnerUser || (
+      !viewerReadOnly && (canCreateGrp || allowDMs || hasPairs || teamState.sharedEnabled || Boolean(caps.canUseDirectory))
+    ) || (viewerReadOnly && viewerMode === 'full');
+
+    [DOM.newTeamChatBtn, DOM.teamEmptyNewBtn].forEach(function (btn) {
+      if (!btn) return;
+      btn.classList.toggle('is-hidden', !canStartTeamChat);
+      btn.disabled = !canStartTeamChat;
+    });
+
+    populateVisitorAssignSelect();
+    if (teamState.activeId) {
+      var activeTc = findTeamConv(teamState.activeId);
+      if (activeTc) syncTeamActiveHeader(activeTc);
+    }
+    if (activeConversationId && conversations[activeConversationId]) {
+      syncActiveHeader(conversations[activeConversationId]);
+    }
+  }
+
   async function loadTeamData() {
     try {
-      var results = await Promise.all([
-        window.api.getCommsConfig().catch(function () { return null; }),
-        window.api.getCommsMembers().catch(function () { return null; }),
-        window.api.getTeamConversations().catch(function () { return null; })
-      ]);
-      var cfgRes = results[0];
-      var memRes = results[1];
-      var convRes = results[2];
-
+      var cfgRes = await window.api.getCommsConfig().catch(function () { return null; });
       if (cfgRes && cfgRes.success) {
+        commsConfig = cfgRes;
         teamState.sharedEnabled = Boolean(cfgRes.sharedTeamCommunicationEnabled);
       }
+      var canAssign = isOwnerUser || Boolean(commsConfig?.capabilities?.canReassignVisitor);
+      var results = await Promise.all([
+        window.api.getCommsMembers('directory').catch(function () { return null; }),
+        canAssign ? window.api.getCommsMembers('assignable').catch(function () { return null; }) : Promise.resolve(null),
+        window.api.getTeamConversations().catch(function () { return null; })
+      ]);
+      var memRes = results[0];
+      var assignRes = results[1];
+      var convRes = results[2];
+
       if (memRes && memRes.success && Array.isArray(memRes.members)) {
         teamState.members = memRes.members;
-        populateVisitorAssignSelect();
+      }
+      if (assignRes && assignRes.success && Array.isArray(assignRes.members)) {
+        assignableMembers = assignRes.members;
+      } else if (!canAssign) {
+        assignableMembers = [];
       }
       if (convRes && convRes.success) {
         if (typeof convRes.sharedEnabled === 'boolean') teamState.sharedEnabled = convRes.sharedEnabled;
@@ -1823,6 +2394,7 @@
         teamState.unreadTotal = Number(convRes.unreadTotal || 0);
       }
       syncTeamVisibilityUi();
+      applyCommsCapabilities();
       renderTeamConversationList();
       updateAllAreaBadges();
 
@@ -1856,9 +2428,11 @@
     }
     if (DOM.teamNewChatType) {
       var canShared = Boolean(teamState.sharedEnabled);
-      var opts =
-        '<option value="direct">Private Direct Message (1-to-1)</option>' +
-        '<option value="group">Private Group Chat</option>';
+      var canCreateGroup = isOwnerUser || Boolean(commsConfig?.capabilities?.canCreateGroup);
+      var opts = '<option value="direct">Private Direct Message (1-to-1)</option>';
+      if (canCreateGroup) {
+        opts += '<option value="group">Private Group Chat</option>';
+      }
       if (canShared) {
         opts += '<option value="shared">Shared Team Space</option>';
         if (currentUserRole === 'admin' || currentUserRole === 'editor' || isOwnerUser) {
@@ -1890,13 +2464,18 @@
     }
 
     if (!filtered.length) {
-      DOM.teamConversationList.innerHTML = '<div class="activity-empty">No matching team threads. Click <strong>New Chat</strong> to message a teammate.</div>';
+      DOM.teamConversationList.innerHTML = '<div class="activity-empty">No matching team threads.</div>';
       return;
     }
 
-    var dms = filtered.filter(function (c) { return c.type === 'direct'; });
-    var groups = filtered.filter(function (c) { return c.type === 'group'; });
-    var shared = teamState.sharedEnabled ? filtered.filter(function (c) { return c.type === 'shared' || c.type === 'announcement'; }) : [];
+    var sortByLastMsg = function (a, b) {
+      return new Date(b.lastMessageAt || 0).getTime() - new Date(a.lastMessageAt || 0).getTime();
+    };
+    var dms = filtered.filter(function (c) { return c.type === 'direct'; }).sort(sortByLastMsg);
+    var groups = filtered.filter(function (c) { return c.type === 'group'; }).sort(sortByLastMsg);
+    var shared = teamState.sharedEnabled
+      ? filtered.filter(function (c) { return c.type === 'shared' || c.type === 'announcement'; }).sort(sortByLastMsg)
+      : [];
 
     function renderGroupSection(title, items) {
       if (!items.length) return '';
@@ -1904,8 +2483,9 @@
         items.map(function (c) {
           var isActive = c._id === teamState.activeId;
           var initials = c.type === 'announcement' ? '📣' : c.type === 'shared' ? '#' : ((c.name || 'T')[0] || 'T').toUpperCase();
-          var preview = c.lastMessageText
-            ? ((c.lastMessageSenderName ? c.lastMessageSenderName.split(' ')[0] + ': ' : '') + c.lastMessageText)
+          var cleanPreview = formatSingleLinePreview(c.lastMessageText, 120);
+          var preview = cleanPreview
+            ? ((c.lastMessageSenderName ? c.lastMessageSenderName.split(' ')[0] + ': ' : '') + cleanPreview)
             : 'No messages yet';
           var rolePill = c.type === 'direct' && c.peer
             ? '<span class="team-role-pill">' + Admin.escapeHTML(c.peer.isOwner ? 'Owner' : c.peer.role) + '</span>'
@@ -1967,9 +2547,18 @@
       DOM.teamManageMembersBtn.classList.toggle('is-hidden', c.type !== 'group');
     }
 
-    var isReadOnlyAnnouncement = c.type === 'announcement' && currentUserRole === 'viewer' && !isOwnerUser;
-    if (DOM.teamReadOnlyBanner) DOM.teamReadOnlyBanner.classList.toggle('is-hidden', !isReadOnlyAnnouncement);
-    if (DOM.teamInputBar) DOM.teamInputBar.classList.toggle('is-hidden', isReadOnlyAnnouncement);
+    var viewerMode = commsConfig?.capabilities?.viewerMessagingMode || 'disabled';
+    var isViewerRestricted = currentUserRole === 'viewer' && !isOwnerUser && (c.type === 'announcement' || viewerMode === 'disabled');
+    if (DOM.teamReadOnlyBanner) {
+      DOM.teamReadOnlyBanner.classList.toggle('is-hidden', !isViewerRestricted);
+      var spanEl = DOM.teamReadOnlyBanner.querySelector('span:last-child');
+      if (spanEl) {
+        spanEl.textContent = c.type === 'announcement'
+          ? 'Only Admins and Editors can post in Team Announcements.'
+          : 'Team messaging is disabled for Viewer accounts.';
+      }
+    }
+    if (DOM.teamInputBar) DOM.teamInputBar.classList.toggle('is-hidden', isViewerRestricted);
   }
 
   async function openTeamConversation(tid) {
@@ -1986,26 +2575,40 @@
       sock.emit('comms:join-team', { conversationId: tid });
     }
 
-    await loadTeamMessages(tid, true);
+    emitCommsFocus();
+
+    await loadTeamMessages(tid, false);
     renderTeamConversationList();
     updateAllAreaBadges();
+    setTimeout(scanTeamVisibleForRead, 70);
 
     if (window.innerWidth <= 900) {
       if (DOM.teamSidebar) DOM.teamSidebar.classList.add('hidden');
       if (DOM.teamMain) DOM.teamMain.classList.add('active');
     }
-    if (DOM.teamMessageInput && !(c.type === 'announcement' && currentUserRole === 'viewer')) {
+    if (DOM.teamMessageInput && !(currentUserRole === 'viewer' && !isOwnerUser && c.type === 'announcement')) {
       DOM.teamMessageInput.focus();
       autoResizeTextarea(DOM.teamMessageInput, 36, 120);
     }
   }
 
-  async function loadTeamMessages(tid, markReadNow) {
+  async function loadTeamMessages(tid, markReadNow, afterIso) {
     try {
-      var res = await window.api.getTeamMessages(tid);
+      var res = await window.api.getTeamMessages(tid, afterIso || '');
       if (res && res.success) {
-        var msgs = Array.isArray(res.messages) ? res.messages.slice() : [];
-        // Merge persisted outbox items for this team thread
+        var incoming = Array.isArray(res.messages) ? res.messages.slice() : [];
+        var msgs = afterIso ? (teamState.messagesById[tid] || []).slice() : [];
+        if (afterIso) {
+          incoming.forEach(function (nm) {
+            var eIdx = msgs.findIndex(function (x) {
+              return (x._id && nm._id && x._id === nm._id) || (x.clientMessageId && nm.clientMessageId && x.clientMessageId === nm.clientMessageId);
+            });
+            if (eIdx !== -1) msgs[eIdx] = Object.assign({}, msgs[eIdx], nm, { pending: false, failed: false });
+            else msgs.push(nm);
+          });
+        } else {
+          msgs = incoming;
+        }
         var outbox = loadOutbox(TEAM_OUTBOX_KEY).filter(function (x) { return x.conversationId === tid; });
         var remainingGlobal = loadOutbox(TEAM_OUTBOX_KEY).filter(function (item) {
           if (item.conversationId !== tid) return true;
@@ -2028,36 +2631,77 @@
         }
         renderTeamMessages(tid);
 
-        if (markReadNow) {
-          await markTeamThreadRead(tid);
+        var undeliveredIds = msgs.filter(function (m) {
+          var sEmail = String(m.sender?.email || '').toLowerCase();
+          return sEmail !== currentUserEmail &&
+            !(m.deliveredTo || []).some(function (d) { return String(d.email || '').toLowerCase() === currentUserEmail; });
+        }).map(function (m) { return m._id; }).filter(Boolean);
+        if (undeliveredIds.length) {
+          window.api.markTeamReceipt(tid, { mode: 'delivered', messageIds: undeliveredIds }).catch(function () {});
+        }
+        if (markReadNow && isCommsThreadVisibleForRead('team') && teamState.activeId === tid) {
+          scanTeamVisibleForRead();
         }
       }
     } catch (err) {
-      Admin.showToast((err && err.message) || 'Could not load team thread.', 'error');
+      if (!afterIso) {
+        Admin.showToast((err && err.message) || 'Could not load team thread.', 'error');
+      }
     }
   }
 
-  async function markTeamThreadRead(tid) {
+  async function markTeamThreadRead(tid, messageIds) {
     var c = findTeamConv(tid);
     var msgs = teamState.messagesById[tid] || [];
-    var hasUnread = (c && c.unreadCount > 0) || msgs.some(function (m) {
+    if (!isCommsThreadVisibleForRead('team') || teamState.activeId !== tid) return;
+    var targetIds = Array.isArray(messageIds) && messageIds.length ? messageIds.slice() : null;
+    var toMark = msgs.filter(function (m) {
+      var isForeign = String(m.sender?.email || '').toLowerCase() !== currentUserEmail;
+      var alreadyRead = (m.readBy || []).some(function (r) { return String(r.email || '').toLowerCase() === currentUserEmail; });
+      if (!isForeign || alreadyRead) return false;
+      if (targetIds && targetIds.indexOf(String(m._id)) === -1) return false;
+      return true;
+    });
+    if (!toMark.length) return;
+    var markIds = toMark.map(function (m) { return m._id; });
+    toMark.forEach(function (m) {
+      if (!Array.isArray(m.readBy)) m.readBy = [];
+      m.readBy.push({ email: currentUserEmail, at: new Date().toISOString() });
+      var el = document.getElementById('tmsg-' + m._id);
+      if (el) el.dataset.read = '1';
+    });
+    var remainingUnread = msgs.filter(function (m) {
       return String(m.sender?.email || '').toLowerCase() !== currentUserEmail &&
         !(m.readBy || []).some(function (r) { return String(r.email || '').toLowerCase() === currentUserEmail; });
-    });
-    if (!hasUnread) return;
+    }).length;
     if (c) {
-      teamState.unreadTotal = Math.max(0, Number(teamState.unreadTotal || 0) - Number(c.unreadCount || 0));
-      c.unreadCount = 0;
+      var prev = Number(c.unreadCount || 0);
+      c.unreadCount = remainingUnread;
+      teamState.unreadTotal = Math.max(0, Number(teamState.unreadTotal || 0) - Math.max(0, prev - remainingUnread));
     }
-    try {
-      await window.api.markTeamReceipt(tid, { mode: 'read' });
-    } catch (_) {}
+    var sock = getLiveSocket();
+    if (sock && sock.connected) {
+      sock.emit('comms:team-receipt', { conversationId: tid, mode: 'read', messageIds: markIds });
+    } else {
+      window.api.markTeamReceipt(tid, { mode: 'read', messageIds: markIds }).catch(function () {});
+    }
     renderTeamConversationList();
     updateAllAreaBadges();
   }
 
+  function isTeamMessageImageOnly(m) {
+    if (!m || m.deletedForEveryone) return false;
+    if (!Array.isArray(m.attachments) || !m.attachments.length) return false;
+    if (m.content && String(m.content).trim()) return false;
+    return m.attachments.every(function (att) {
+      return /^image\//i.test(att.mimeType || '') || /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(att.name || att.url || '');
+    });
+  }
+
   function renderTeamMessages(tid) {
     if (!DOM.teamMessagesList || teamState.activeId !== tid) return;
+    var observer = ensureTeamReadObserver();
+    if (observer) observer.disconnect();
     var msgs = teamState.messagesById[tid] || [];
     if (!msgs.length) {
       DOM.teamMessagesList.innerHTML = '<div class="activity-empty">No messages in this thread yet. Say hello to your team!</div>';
@@ -2083,38 +2727,50 @@
       var statusHtml = '';
       if (isOwn) {
         var st = m.deliveryStatus || 'sent';
-        if (m.pending || st === 'sending') statusHtml = '<span class="msg-status pending">Sending…</span>';
+        if (m.pending || st === 'sending') statusHtml = renderReceiptTickSVG('sending');
         else if (m.failed || st === 'failed') {
           statusHtml =
             '<span class="msg-status failed">Failed</span>' +
             '<button type="button" class="msg-retry-btn" data-team-retry="' + Admin.escapeHTML(m.clientMessageId || m._id) + '">Retry</button>';
-        } else if (st === 'read') statusHtml = '<span class="msg-status read">✓✓ Read</span>';
-        else if (st === 'delivered') statusHtml = '<span class="msg-status delivered">✓✓ Delivered</span>';
-        else statusHtml = '<span class="msg-status sent">✓ Sent</span>';
+        } else if (st === 'read') statusHtml = renderReceiptTickSVG('read');
+        else if (st === 'delivered') statusHtml = renderReceiptTickSVG('delivered');
+        else statusHtml = renderReceiptTickSVG('sent');
       }
 
+      var isDeleted = Boolean(m.deletedForEveryone);
       var attHtml = '';
-      if (Array.isArray(m.attachments) && m.attachments.length) {
+      if (!isDeleted && Array.isArray(m.attachments) && m.attachments.length) {
         attHtml = '<div class="team-msg-attachments">' + m.attachments.map(function (att) {
-          var isImg = /^image\//i.test(att.mimeType || '') || /\.(png|jpe?g|gif|webp)$/i.test(att.name || att.url || '');
+          var isImg = /^image\//i.test(att.mimeType || '') || /\.(png|jpe?g|gif|webp|avif|svg)$/i.test(att.name || att.url || '');
           if (isImg) {
-            return '<a href="' + Admin.escapeHTML(att.url) + '" target="_blank" rel="noopener noreferrer" class="team-att-img-link"><img src="' + Admin.escapeHTML(att.url) + '" alt="' + Admin.escapeHTML(att.name || 'Attachment') + '" class="chat-bubble-image" loading="lazy" /></a>';
+            return '<img src="' + Admin.escapeHTML(att.url) + '" alt="' + Admin.escapeHTML(att.name || 'Attachment') + '" class="chat-bubble-image" data-lightbox-src="' + Admin.escapeHTML(att.url) + '" data-lightbox-name="' + Admin.escapeHTML(att.name || 'Image attachment') + '" loading="lazy" />';
           }
           return '<a href="' + Admin.escapeHTML(att.url) + '" target="_blank" rel="noopener noreferrer" class="chat-bubble-file"><span class="material-symbols-outlined">attach_file</span>' + Admin.escapeHTML(att.name || 'Attachment') + '</a>';
         }).join('') + '</div>';
       }
 
+      var bodyHtml = isDeleted
+        ? '<span class="chat-msg-deleted">This message was deleted</span>'
+        : ((m.content ? formatRichText(m.content) : '') + attHtml);
+      var imageOnly = isTeamMessageImageOnly(m);
+      var editedTag = m.editedAt
+        ? '<span class="chat-msg-edited-tag" title="Edited at ' + Admin.escapeHTML(formatTime(m.editedAt)) + '">Edited</span>'
+        : '';
+      var hasAtt = Boolean(!isDeleted && Array.isArray(m.attachments) && m.attachments.length > 0);
+      var actionsHTML = buildMsgActionsMenuHTML(m, 'team', isOwn, hasAtt);
+      var alreadyReadByMe = isOwn || (m.readBy || []).some(function (r) { return String(r.email || '').toLowerCase() === currentUserEmail; });
+
       var senderLabel = Admin.escapeHTML((m.sender?.name || senderEmail) + (m.sender?.role ? ' · ' + m.sender.role : ''));
       html +=
-        '<div class="chat-bubble ' + (isOwn ? 'admin' : 'visitor') + (m.failed ? ' is-failed' : '') + '" id="tmsg-' + Admin.escapeHTML(m._id) + '">' +
+        '<div class="chat-bubble ' + (isOwn ? 'admin' : 'visitor') + (imageOnly ? ' is-image-only' : '') + (isDeleted ? ' is-deleted-msg' : '') + (m.failed ? ' is-failed' : '') + '" id="tmsg-' + Admin.escapeHTML(m._id) + '" data-msg-id="' + Admin.escapeHTML(m._id) + '"' + (alreadyReadByMe ? ' data-read="1"' : '') + '>' +
           '<div class="chat-bubble-avatar">' + Admin.escapeHTML(((m.sender?.name || '?')[0] || '?').toUpperCase()) + '</div>' +
           '<div class="chat-bubble-stack">' +
             '<div class="chat-sender-label">' + senderLabel + '</div>' +
-            '<div class="message-bubble"><div class="message-content chat-bubble-content">' +
-              (m.content ? formatRichText(m.content) : '') +
-              attHtml +
-            '</div></div>' +
-            '<div class="message-time chat-bubble-time"><span>' + formatTime(m.createdAt) + '</span>' + statusHtml + '</div>' +
+            '<div class="chat-bubble-body-row">' +
+              '<div class="message-bubble"><div class="message-content chat-bubble-content">' + bodyHtml + '</div></div>' +
+              actionsHTML +
+            '</div>' +
+            '<div class="message-time chat-bubble-time"><span>' + formatTime(m.createdAt) + '</span>' + editedTag + statusHtml + '</div>' +
           '</div>' +
         '</div>';
     });
@@ -2126,12 +2782,36 @@
       });
     });
 
+    if (observer && teamState.activeId === tid) {
+      DOM.teamMessagesList.querySelectorAll('.chat-bubble.visitor[data-msg-id]:not([data-read="1"])').forEach(function (node) {
+        observer.observe(node);
+      });
+    }
+
     if (window.GeeoohMarkdown && typeof window.GeeoohMarkdown.wireInteractive === 'function') {
       window.GeeoohMarkdown.wireInteractive(DOM.teamMessagesList);
     }
     setTimeout(function () {
       if (DOM.teamMessagesList) DOM.teamMessagesList.scrollTop = DOM.teamMessagesList.scrollHeight;
+      if (isCommsThreadVisibleForRead('team') && teamState.activeId === tid) {
+        scanTeamVisibleForRead();
+      }
     }, 40);
+  }
+
+  function updateTeamReceiptNodesInPlace(tid, updatedMessages) {
+    if (teamState.activeId !== tid || !DOM.teamMessagesList) return;
+    (updatedMessages || []).forEach(function (upd) {
+      var node = document.getElementById('tmsg-' + upd._id);
+      if (!node) return;
+      var statusEl = node.querySelector('.chat-bubble-time .msg-status');
+      if (!statusEl || statusEl.classList.contains('pending') || statusEl.classList.contains('failed')) return;
+      if (upd.deliveryStatus === 'read') {
+        statusEl.outerHTML = renderReceiptTickSVG('read');
+      } else if (upd.deliveryStatus === 'delivered' && !statusEl.classList.contains('read')) {
+        statusEl.outerHTML = renderReceiptTickSVG('delivered');
+      }
+    });
   }
 
   async function dispatchTeamMessage(msg) {
@@ -2231,21 +2911,71 @@
     if (DOM.teamSendBtn) DOM.teamSendBtn.disabled = false;
   }
 
+  async function runTeamUploadTask(task) {
+    if (!task || !task.file) return;
+    task.status = 'uploading';
+    task.progress = 0;
+    task.error = '';
+    renderTeamPendingFiles();
+    try {
+      var up = await window.api.uploadTeamAttachment(task.file, function (pct) {
+        task.progress = pct;
+        renderTeamPendingFiles();
+      });
+      if (up && up.success && up.url) {
+        teamState.uploadTasks = teamState.uploadTasks.filter(function (t) { return t.id !== task.id; });
+        teamState.pendingFiles.push({
+          url: up.url,
+          name: up.filename || task.file.name,
+          mimeType: up.mimeType || task.file.type,
+          size: up.size || task.file.size
+        });
+      } else {
+        throw new Error((up && up.message) || 'Failed to upload ' + task.name);
+      }
+    } catch (err) {
+      task.status = 'error';
+      task.error = (err && err.message) || ('Failed to upload ' + task.name);
+      Admin.showToast(task.error + ' — click Retry to try again.', 'error');
+    }
+    renderTeamPendingFiles();
+  }
+
   function renderTeamPendingFiles() {
     if (!DOM.teamPendingFiles || !DOM.teamPendingFilesList) return;
-    if (!teamState.pendingFiles.length) {
+    if (!teamState.pendingFiles.length && !teamState.uploadTasks.length) {
       DOM.teamPendingFiles.style.display = 'none';
       DOM.teamPendingFilesList.innerHTML = '';
       if (DOM.teamFileInput) DOM.teamFileInput.value = '';
       return;
     }
     DOM.teamPendingFiles.style.display = 'flex';
-    DOM.teamPendingFilesList.innerHTML = teamState.pendingFiles.map(function (f, i) {
+    var readyHtml = teamState.pendingFiles.map(function (f, i) {
       return '<div class="upload-preview-item"><div style="font-size:11px;padding:3px 8px;">' + Admin.escapeHTML(f.name) + '</div><button type="button" class="upload-preview-remove" data-tfile-idx="' + i + '">×</button></div>';
     }).join('');
+    var tasksHtml = teamState.uploadTasks.map(function (t) {
+      if (t.status === 'error') {
+        return '<div class="chat-upload-progress-item is-error"><span class="chat-upload-progress-name">' + Admin.escapeHTML(t.name) + '</span><button type="button" class="chat-upload-retry-btn" data-tretry="' + Admin.escapeHTML(t.id) + '">Retry</button><button type="button" class="upload-preview-remove" data-tdismiss="' + Admin.escapeHTML(t.id) + '">×</button></div>';
+      }
+      return '<div class="chat-upload-progress-item"><div class="chat-upload-progress-meta"><span class="chat-upload-progress-name">' + Admin.escapeHTML(t.name) + ' (' + t.progress + '%)</span><div class="chat-upload-progress-track"><div class="chat-upload-progress-fill" style="width:' + t.progress + '%;"></div></div></div></div>';
+    }).join('');
+    DOM.teamPendingFilesList.innerHTML = readyHtml + tasksHtml;
     DOM.teamPendingFilesList.querySelectorAll('[data-tfile-idx]').forEach(function (b) {
       b.addEventListener('click', function () {
         teamState.pendingFiles.splice(parseInt(this.dataset.tfileIdx, 10), 1);
+        renderTeamPendingFiles();
+      });
+    });
+    DOM.teamPendingFilesList.querySelectorAll('[data-tretry]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var t = teamState.uploadTasks.find(function (x) { return x.id === b.dataset.tretry; });
+        if (t) runTeamUploadTask(t);
+      });
+    });
+    DOM.teamPendingFilesList.querySelectorAll('[data-tdismiss]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var tid = b.dataset.tdismiss;
+        teamState.uploadTasks = teamState.uploadTasks.filter(function (x) { return x.id !== tid; });
         renderTeamPendingFiles();
       });
     });
@@ -2497,6 +3227,8 @@
         if (liveSock && teamState.activeId) {
           liveSock.emit('comms:join-team', { conversationId: teamState.activeId });
         }
+        emitCommsFocus();
+        deltaSyncActiveThreads().catch(function () {});
         loadConversations().catch(function () {});
         loadTeamData().catch(function () {});
         loadNotifications().catch(function () {});
@@ -2578,6 +3310,20 @@
         return;
       }
 
+      if (evName === 'conversation-revoked' && payload && payload.conversationId) {
+        delete conversations[payload.conversationId];
+        if (activeConversationId === payload.conversationId) {
+          activeConversationId = null;
+          if (DOM.chatActive) DOM.chatActive.style.display = 'none';
+          if (DOM.chatEmpty) DOM.chatEmpty.style.display = 'flex';
+        }
+        renderContactList();
+        updateAllAreaBadges();
+        updateConversationCount();
+        Admin.showToast('A visitor conversation was reassigned and removed from your inbox.', 'info');
+        return;
+      }
+
       if (evName === 'conversation-deleted' && payload && payload.conversationId) {
         delete conversations[payload.conversationId];
         if (activeConversationId === payload.conversationId) {
@@ -2591,30 +3337,110 @@
         return;
       }
 
-      if (evName === 'typing' && payload && payload.conversationId === activeConversationId && DOM.typingIndicator) {
-        DOM.typingIndicator.style.display = 'flex';
-        if (DOM.typingText) DOM.typingText.textContent = (payload.name || 'Visitor') + ' is typing...';
-        clearTimeout(window._tt);
-        window._tt = setTimeout(function () {
-          if (DOM.typingIndicator) DOM.typingIndicator.style.display = 'none';
-        }, 2200);
-        return;
-      }
-
-      if (evName === 'messages-delivered' && payload) {
-        var cDel = conversations[payload.conversationId];
-        if (cDel) {
-          cDel.messages.forEach(function (m) { if (m.type === 'admin' && !m.read) m.delivered = true; });
-          if (activeConversationId === payload.conversationId) renderMessages(cDel);
+      if (evName === 'message-updated' && payload && payload.conversationId && payload.message) {
+        var uc = conversations[payload.conversationId];
+        if (uc) {
+          var uIdx = uc.messages.findIndex(function (x) { return String(x._id || '') === String(payload.message._id || ''); });
+          if (uIdx !== -1) Object.assign(uc.messages[uIdx], payload.message);
+          if (activeConversationId === payload.conversationId) renderMessages(uc);
+          renderContactList();
         }
         return;
       }
 
-      if (evName === 'messages-read' && payload) {
+      if (evName === 'message-deleted' && payload && payload.conversationId) {
+        var dc = conversations[payload.conversationId];
+        if (dc) {
+          var did = String(payload.messageId || payload.message?._id || '');
+          var dIdx = dc.messages.findIndex(function (x) { return String(x._id || '') === did; });
+          if (dIdx !== -1) {
+            if (payload.mode === 'everyone') {
+              Object.assign(dc.messages[dIdx], {
+                deletedForEveryone: true,
+                content: 'This message was deleted',
+                fileUrl: null,
+                fileName: null,
+                mimeType: null
+              });
+            } else {
+              dc.messages.splice(dIdx, 1);
+            }
+          }
+          if (activeConversationId === payload.conversationId) renderMessages(dc);
+          renderContactList();
+        }
+        return;
+      }
+
+      if (evName === 'typing' && payload && payload.conversationId === activeConversationId && DOM.typingIndicator) {
+        if (payload.senderType && payload.senderType !== 'visitor') return;
+        if (payload.isTyping === false) {
+          clearTimeout(window._tt);
+          DOM.typingIndicator.style.display = 'none';
+          DOM.typingIndicator.classList.remove('active');
+          return;
+        }
+        DOM.typingIndicator.style.display = 'flex';
+        DOM.typingIndicator.classList.add('active');
+        if (DOM.typingText) DOM.typingText.textContent = (payload.name || 'Visitor') + ' is typing...';
+        clearTimeout(window._tt);
+        window._tt = setTimeout(function () {
+          if (DOM.typingIndicator) {
+            DOM.typingIndicator.style.display = 'none';
+            DOM.typingIndicator.classList.remove('active');
+          }
+        }, 2400);
+        return;
+      }
+
+      if (evName === 'messages-delivered' && payload && payload.conversationId) {
+        var cDel = conversations[payload.conversationId];
+        if (cDel) {
+          var delIds = Array.isArray(payload.messageIds) ? payload.messageIds.map(String) : [];
+          cDel.messages.forEach(function (m) {
+            if ((m.type === 'admin' || m.senderType === 'admin') && !m.read && (!delIds.length || delIds.indexOf(String(m._id)) !== -1)) {
+              m.delivered = true;
+              if (m.deliveryStatus !== 'read') m.deliveryStatus = 'delivered';
+            }
+          });
+          updateVisitorReceiptNodesInPlace(payload.conversationId, delIds, 'delivered');
+        }
+        return;
+      }
+
+      if (evName === 'messages-read' && payload && payload.conversationId) {
         var cRead = conversations[payload.conversationId];
         if (cRead) {
-          cRead.messages.forEach(function (m) { if (m.type === 'admin') m.read = true; });
-          if (activeConversationId === payload.conversationId) renderMessages(cRead);
+          var readIds = Array.isArray(payload.messageIds) ? payload.messageIds.map(String) : [];
+          cRead.messages.forEach(function (m) {
+            if ((m.type === 'admin' || m.senderType === 'admin') && (!readIds.length || readIds.indexOf(String(m._id)) !== -1)) {
+              m.delivered = true;
+              m.read = true;
+              m.deliveryStatus = 'read';
+            }
+          });
+          updateVisitorReceiptNodesInPlace(payload.conversationId, readIds, 'read');
+        }
+        return;
+      }
+
+      if (evName === 'message-status' && payload && payload.conversationId) {
+        var cSt = conversations[payload.conversationId];
+        if (cSt) {
+          var stIds = Array.isArray(payload.messageIds) ? payload.messageIds.map(String) : [];
+          if (payload.messageId && stIds.indexOf(String(payload.messageId)) === -1) stIds.push(String(payload.messageId));
+          var isRead = payload.status === 'read' || payload.status === 'read-all';
+          var isDel = payload.status === 'delivered' || payload.status === 'delivered-all';
+          if (isRead || isDel) {
+            cSt.messages.forEach(function (m) {
+              if ((m.type === 'admin' || m.senderType === 'admin') && (!stIds.length || stIds.indexOf(String(m._id)) !== -1)) {
+                m.delivered = true;
+                if (isRead) { m.read = true; m.deliveryStatus = 'read'; }
+                else if (m.deliveryStatus !== 'read') m.deliveryStatus = 'delivered';
+              }
+            });
+            updateVisitorReceiptNodesInPlace(payload.conversationId, stIds, isRead ? 'read' : 'delivered');
+          }
         }
         return;
       }
@@ -2640,6 +3466,7 @@
         teamState.sharedEnabled = Boolean(payload?.sharedTeamCommunicationEnabled);
         syncTeamVisibilityUi();
         loadTeamData().catch(function () {});
+        loadConversations().catch(function () {});
         return;
       }
 
@@ -2671,20 +3498,67 @@
         if (msg.clientMessageId) removeOutboxItem(TEAM_OUTBOX_KEY, msg.clientMessageId);
 
         var isOwn = String(msg.sender?.email || '').toLowerCase() === currentUserEmail;
-        if (activeArea === 'team' && teamState.activeId === tid) {
+        if (!isOwn && msg._id) {
+          window.api.markTeamReceipt(tid, { mode: 'delivered', messageIds: [msg._id] }).catch(function () {});
+        }
+        var isActivelyViewingTeam = isCommsThreadVisibleForRead('team') && teamState.activeId === tid;
+        if (isActivelyViewingTeam) {
           renderTeamMessages(tid);
-          if (!isOwn) markTeamThreadRead(tid);
+          if (!isOwn) setTimeout(scanTeamVisibleForRead, 70);
         } else if (!isOwn) {
+          if (teamState.activeId === tid) {
+            renderTeamMessages(tid);
+          }
           var tc = findTeamConv(tid);
           if (tc) {
             tc.unreadCount = Number(tc.unreadCount || 0) + 1;
             teamState.unreadTotal = teamState.conversations.reduce(function (s, c) { return s + Number(c.unreadCount || 0); }, 0);
           }
-          window.api.markTeamReceipt(tid, { mode: 'delivered', messageIds: [msg._id] }).catch(function () {});
           Admin.showToast('Team message from ' + (msg.sender?.name || 'Teammate'), 'info');
+        } else if (teamState.activeId === tid) {
+          renderTeamMessages(tid);
         }
         renderTeamConversationList();
         updateAllAreaBadges();
+        return;
+      }
+
+      if (evName === 'comms:team-message-updated' && payload && payload.conversationId && payload.message) {
+        var uTid = payload.conversationId;
+        var uList = teamState.messagesById[uTid] || [];
+        var umIdx = uList.findIndex(function (x) { return String(x._id || '') === String(payload.message._id || ''); });
+        if (umIdx !== -1) Object.assign(uList[umIdx], payload.message);
+        if (payload.conversation) {
+          var utc = findTeamConv(uTid);
+          if (utc) Object.assign(utc, payload.conversation);
+        }
+        if (teamState.activeId === uTid) renderTeamMessages(uTid);
+        renderTeamConversationList();
+        return;
+      }
+
+      if (evName === 'comms:team-message-deleted' && payload && payload.conversationId) {
+        var dTid = payload.conversationId;
+        var dList = teamState.messagesById[dTid] || [];
+        var dmId = String(payload.messageId || payload.message?._id || '');
+        var dmIdx = dList.findIndex(function (x) { return String(x._id || '') === dmId; });
+        if (dmIdx !== -1) {
+          if (payload.mode === 'everyone') {
+            Object.assign(dList[dmIdx], {
+              deletedForEveryone: true,
+              content: 'This message was deleted',
+              attachments: []
+            });
+          } else {
+            dList.splice(dmIdx, 1);
+          }
+        }
+        if (payload.conversation) {
+          var dtc = findTeamConv(dTid);
+          if (dtc) Object.assign(dtc, payload.conversation);
+        }
+        if (teamState.activeId === dTid) renderTeamMessages(dTid);
+        renderTeamConversationList();
         return;
       }
 
@@ -2698,22 +3572,33 @@
             target.readBy = upd.readBy;
           }
         });
-        if (activeArea === 'team' && teamState.activeId === payload.conversationId) {
-          renderTeamMessages(payload.conversationId);
-        }
+        updateTeamReceiptNodesInPlace(payload.conversationId, payload.updatedMessages || []);
         return;
       }
 
       if (evName === 'comms:team-typing' && payload && payload.conversationId === teamState.activeId && DOM.teamTypingIndicator) {
         if (payload.isTyping) {
           DOM.teamTypingIndicator.style.display = 'flex';
+          DOM.teamTypingIndicator.classList.add('active');
           if (DOM.teamTypingText) DOM.teamTypingText.textContent = (payload.actorName || 'Teammate') + ' is typing...';
           clearTimeout(teamState.typingTimer);
           teamState.typingTimer = setTimeout(function () {
-            if (DOM.teamTypingIndicator) DOM.teamTypingIndicator.style.display = 'none';
-          }, 2200);
+            if (DOM.teamTypingIndicator) {
+              DOM.teamTypingIndicator.style.display = 'none';
+              DOM.teamTypingIndicator.classList.remove('active');
+            }
+          }, 2400);
         } else {
+          clearTimeout(teamState.typingTimer);
           DOM.teamTypingIndicator.style.display = 'none';
+          DOM.teamTypingIndicator.classList.remove('active');
+        }
+        return;
+      }
+
+      if (evName === 'ai:models-updated') {
+        if (DOM.aiConsoleModal && DOM.aiConsoleModal.classList.contains('open') && activeConsoleTab === 'features') {
+          renderFeaturesTab().catch(function () {});
         }
         return;
       }
@@ -2729,11 +3614,82 @@
     });
   }
 
+  function getDesktopSidebarStorageKey(area) {
+    return area === 'team' ? 'geeooh_comms_team_sidebar_collapsed' : 'geeooh_comms_visitor_sidebar_collapsed';
+  }
+
+  function applyDesktopSidebarState(area, collapsed) {
+    var container = area === 'team' ? DOM.teamChatContainer : DOM.visitorChatContainer;
+    var toggleBtns = area === 'team'
+      ? [DOM.teamSidebarToggleBtn, DOM.teamSidebarCloseBtn]
+      : [DOM.visitorSidebarToggleBtn, DOM.visitorSidebarCloseBtn];
+    var isCollapsed = Boolean(collapsed);
+    if (container) container.classList.toggle('is-sidebar-collapsed', isCollapsed);
+    toggleBtns.forEach(function (btn) {
+      if (!btn) return;
+      btn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+      var icon = btn.querySelector('.material-symbols-outlined');
+      if (icon) icon.textContent = isCollapsed ? 'left_panel_open' : 'left_panel_close';
+      btn.title = isCollapsed ? 'Show conversation list (Ctrl+\\)' : 'Collapse conversation list (Ctrl+\\)';
+    });
+    try {
+      localStorage.setItem(getDesktopSidebarStorageKey(area), isCollapsed ? '1' : '0');
+    } catch (_) {}
+  }
+
+  function isDesktopSidebarCollapsed(area) {
+    try {
+      return localStorage.getItem(getDesktopSidebarStorageKey(area)) === '1';
+    } catch (_) {
+      return false;
+    }
+  }
+
   // ==========================================================
   // EVENT BINDINGS
   // ==========================================================
   function bindEvents() {
     document.addEventListener('click', requestDesktopNotificationOnGesture, { once: true });
+
+    applyDesktopSidebarState('visitor', isDesktopSidebarCollapsed('visitor'));
+    applyDesktopSidebarState('team', isDesktopSidebarCollapsed('team'));
+
+    [DOM.visitorSidebarToggleBtn, DOM.visitorSidebarCloseBtn].forEach(function (btn) {
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var next = !(DOM.visitorChatContainer && DOM.visitorChatContainer.classList.contains('is-sidebar-collapsed'));
+          applyDesktopSidebarState('visitor', next);
+        });
+      }
+    });
+    if (DOM.visitorSidebarExpandEmptyBtn) {
+      DOM.visitorSidebarExpandEmptyBtn.addEventListener('click', function () {
+        applyDesktopSidebarState('visitor', false);
+      });
+    }
+
+    [DOM.teamSidebarToggleBtn, DOM.teamSidebarCloseBtn].forEach(function (btn) {
+      if (btn) {
+        btn.addEventListener('click', function () {
+          var next = !(DOM.teamChatContainer && DOM.teamChatContainer.classList.contains('is-sidebar-collapsed'));
+          applyDesktopSidebarState('team', next);
+        });
+      }
+    });
+    if (DOM.teamSidebarExpandEmptyBtn) {
+      DOM.teamSidebarExpandEmptyBtn.addEventListener('click', function () {
+        applyDesktopSidebarState('team', false);
+      });
+    }
+
+    document.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && e.key === '\\' && (activeArea === 'visitor' || activeArea === 'team')) {
+        e.preventDefault();
+        var curContainer = activeArea === 'team' ? DOM.teamChatContainer : DOM.visitorChatContainer;
+        var next = !(curContainer && curContainer.classList.contains('is-sidebar-collapsed'));
+        applyDesktopSidebarState(activeArea, next);
+      }
+    });
 
     if (DOM.commsAreaTabs) {
       DOM.commsAreaTabs.addEventListener('click', function (e) {
@@ -2792,7 +3748,33 @@
     }
     if (DOM.chatSendForm) DOM.chatSendForm.addEventListener('submit', sendMessage);
     if (DOM.chatMessageInput) {
-      DOM.chatMessageInput.addEventListener('input', function () { autoResizeTextarea(this, 36, 120); });
+      var _lastVisitorTypingEmit = 0;
+      var _visitorTypingStopTimer = null;
+      DOM.chatMessageInput.addEventListener('input', function () {
+        autoResizeTextarea(this, 36, 120);
+        var sock = getLiveSocket();
+        if (sock && sock.connected && activeConversationId && currentUserRole !== 'viewer') {
+          var now = Date.now();
+          if (now - _lastVisitorTypingEmit > 1100) {
+            _lastVisitorTypingEmit = now;
+            sock.emit('typing', { conversationId: activeConversationId, isTyping: true });
+          }
+          clearTimeout(_visitorTypingStopTimer);
+          _visitorTypingStopTimer = setTimeout(function () {
+            var s2 = getLiveSocket();
+            if (s2 && s2.connected && activeConversationId) {
+              s2.emit('typing', { conversationId: activeConversationId, isTyping: false });
+            }
+          }, 1800);
+        }
+      });
+      DOM.chatMessageInput.addEventListener('blur', function () {
+        clearTimeout(_visitorTypingStopTimer);
+        var sock = getLiveSocket();
+        if (sock && sock.connected && activeConversationId) {
+          sock.emit('typing', { conversationId: activeConversationId, isTyping: false });
+        }
+      });
       DOM.chatMessageInput.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
@@ -2859,7 +3841,7 @@
         renderContactList();
         updateAllAreaBadges();
         if (DOM.conversationMenu) DOM.conversationMenu.style.display = 'none';
-        await apiMessagesRequest('/messages/conversation/' + encodeURIComponent(cid) + '/unread', { method: 'PUT' }).catch(function () {});
+        await apiMessagesRequest('/messages/conversations/' + encodeURIComponent(cid) + '/unread', { method: 'PUT' }).catch(function () {});
       });
     }
     if (DOM.deleteConversationBtn) {
@@ -3036,12 +4018,30 @@
     if (DOM.teamMessageForm) DOM.teamMessageForm.addEventListener('submit', sendTeamMessageForm);
     if (DOM.teamMessageInput) {
       var _lastTeamTypingEmit = 0;
+      var _teamTypingStopTimer = null;
       DOM.teamMessageInput.addEventListener('input', function () {
         autoResizeTextarea(this, 36, 120);
         var sock = getLiveSocket();
-        if (sock && sock.connected && teamState.activeId && Date.now() - _lastTeamTypingEmit > 1200) {
-          _lastTeamTypingEmit = Date.now();
-          sock.emit('comms:team-typing', { conversationId: teamState.activeId, isTyping: true });
+        if (sock && sock.connected && teamState.activeId) {
+          var now = Date.now();
+          if (now - _lastTeamTypingEmit > 1100) {
+            _lastTeamTypingEmit = now;
+            sock.emit('comms:team-typing', { conversationId: teamState.activeId, isTyping: true });
+          }
+          clearTimeout(_teamTypingStopTimer);
+          _teamTypingStopTimer = setTimeout(function () {
+            var s2 = getLiveSocket();
+            if (s2 && s2.connected && teamState.activeId) {
+              s2.emit('comms:team-typing', { conversationId: teamState.activeId, isTyping: false });
+            }
+          }, 1800);
+        }
+      });
+      DOM.teamMessageInput.addEventListener('blur', function () {
+        clearTimeout(_teamTypingStopTimer);
+        var sock = getLiveSocket();
+        if (sock && sock.connected && teamState.activeId) {
+          sock.emit('comms:team-typing', { conversationId: teamState.activeId, isTyping: false });
         }
       });
       DOM.teamMessageInput.addEventListener('keydown', function (e) {
@@ -3056,29 +4056,159 @@
       DOM.teamFileInput.addEventListener('change', async function () {
         var files = Array.from(this.files || []);
         for (var i = 0; i < files.length; i++) {
-          try {
-            var up = await window.api.uploadTeamAttachment(files[i]);
-            if (up && up.success && up.url) {
-              teamState.pendingFiles.push({
-                url: up.url,
-                name: up.filename || files[i].name,
-                mimeType: up.mimeType || files[i].type,
-                size: up.size || files[i].size
-              });
-            }
-          } catch (err) {
-            Admin.showToast((err && err.message) || ('Failed to upload ' + files[i].name), 'error');
+          var f = files[i];
+          var chk = isAllowedCommsAttachment(f, true);
+          if (!chk.ok) {
+            Admin.showToast(chk.error, 'warning');
+            continue;
           }
+          var task = {
+            id: 'tup_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            file: f,
+            name: f.name,
+            progress: 0,
+            status: 'uploading',
+            error: ''
+          };
+          teamState.uploadTasks.push(task);
+          renderTeamPendingFiles();
+          await runTeamUploadTask(task);
         }
-        renderTeamPendingFiles();
       });
     }
     if (DOM.teamClearUploadsBtn) {
       DOM.teamClearUploadsBtn.addEventListener('click', function () {
         teamState.pendingFiles = [];
+        teamState.uploadTasks = [];
         renderTeamPendingFiles();
       });
     }
+
+    // Lightbox events
+    if (DOM.commsLightboxClose) DOM.commsLightboxClose.addEventListener('click', closeCommsLightbox);
+    if (DOM.commsLightboxModal) {
+      DOM.commsLightboxModal.addEventListener('click', function (e) {
+        if (e.target === DOM.commsLightboxModal) closeCommsLightbox();
+      });
+    }
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && DOM.commsLightboxModal && !DOM.commsLightboxModal.classList.contains('is-hidden')) {
+        closeCommsLightbox();
+      }
+      if (e.key === 'Escape' && DOM.commsPermissionsModal && DOM.commsPermissionsModal.classList.contains('open')) {
+        DOM.commsPermissionsModal.classList.remove('open');
+      }
+    });
+    if (DOM.commsLightboxDownload) {
+      DOM.commsLightboxDownload.addEventListener('click', async function () {
+        if (!currentLightboxPayload.url) return;
+        var safeName = String(currentLightboxPayload.name || 'attachment').replace(/[^a-zA-Z0-9._-]+/g, '_');
+        try {
+          var r = await fetch(currentLightboxPayload.url, { credentials: 'include' });
+          var blob = await r.blob();
+          var objUrl = URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = objUrl;
+          a.download = safeName;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () { URL.revokeObjectURL(objUrl); }, 2500);
+        } catch (_) {
+          var aFallback = document.createElement('a');
+          aFallback.href = currentLightboxPayload.url;
+          aFallback.download = safeName;
+          document.body.appendChild(aFallback);
+          aFallback.click();
+          aFallback.remove();
+        }
+      });
+    }
+
+    // Owner Permissions modal events
+    if (DOM.commsPermissionsBtn) DOM.commsPermissionsBtn.addEventListener('click', openCommsPermissionsModal);
+    [DOM.closeCommsPermBtn, DOM.cancelCommsPermBtn].forEach(function (b) {
+      if (b && DOM.commsPermissionsModal) {
+        b.addEventListener('click', function () { DOM.commsPermissionsModal.classList.remove('open'); });
+      }
+    });
+    if (DOM.commsPermissionsModal) {
+      DOM.commsPermissionsModal.addEventListener('click', function (e) {
+        if (e.target === DOM.commsPermissionsModal) DOM.commsPermissionsModal.classList.remove('open');
+      });
+    }
+    if (DOM.permAddPairBtn) {
+      DOM.permAddPairBtn.addEventListener('click', function () {
+        var a = String(DOM.permPairUserA?.value || '').trim().toLowerCase();
+        var b = String(DOM.permPairUserB?.value || '').trim().toLowerCase();
+        if (!a || !b || a === b) {
+          Admin.showToast('Choose two distinct team members to authorize a pair.', 'warning');
+          return;
+        }
+        var key = [a, b].sort().join('|');
+        if (permModalState.pairs.indexOf(key) === -1) {
+          permModalState.pairs.push(key);
+          renderPermissionPairsList();
+        }
+      });
+    }
+    if (DOM.saveCommsPermBtn) DOM.saveCommsPermBtn.addEventListener('click', saveCommsPermissions);
+
+    // Delegated message image preview / broken-image fallback / context menu / edit / delete
+    document.addEventListener('click', function (e) {
+      if (!e.target.closest('.chat-msg-actions-wrap')) closeAllAdminContextMenus();
+    });
+
+    function wireThreadContainerInteractions(container, scope) {
+      if (!container) return;
+      container.addEventListener('error', function (e) {
+        var img = e.target;
+        if (img && img.classList && img.classList.contains('chat-bubble-image')) {
+          var bubble = img.closest('.chat-bubble');
+          if (bubble) bubble.classList.remove('is-image-only');
+          var ph = document.createElement('div');
+          ph.className = 'chat-image-unavailable';
+          ph.textContent = 'Attachment unavailable or removed';
+          img.replaceWith(ph);
+        }
+      }, true);
+
+      container.addEventListener('click', function (e) {
+        var img = e.target.closest('.chat-bubble-image');
+        if (img) {
+          e.preventDefault();
+          openCommsLightbox(img.dataset.lightboxSrc || img.src, img.dataset.lightboxName || img.alt || 'Image attachment');
+          return;
+        }
+
+        var moreBtn = e.target.closest('.chat-msg-more-btn');
+        if (moreBtn) {
+          e.stopPropagation();
+          var wrap = moreBtn.closest('.chat-msg-actions-wrap');
+          var wasOpen = wrap && wrap.classList.contains('is-open');
+          closeAllAdminContextMenus();
+          if (wrap && !wasOpen) {
+            wrap.classList.add('is-open');
+            var mEl = wrap.querySelector('.chat-msg-context-menu');
+            if (mEl) mEl.classList.remove('is-hidden');
+          }
+          return;
+        }
+
+        var ctxItem = e.target.closest('[data-ctx-action]');
+        if (ctxItem) {
+          e.stopPropagation();
+          var action = ctxItem.dataset.ctxAction;
+          var wrap2 = ctxItem.closest('.chat-msg-actions-wrap');
+          var mid = wrap2 ? wrap2.dataset.msgId : '';
+          closeAllAdminContextMenus();
+          if (mid) handleCommsMessageAction(scope, mid, action);
+        }
+      });
+    }
+
+    wireThreadContainerInteractions(DOM.chatMessages, 'visitor');
+    wireThreadContainerInteractions(DOM.teamMessagesList, 'team');
 
     // Area C Notifications events
     if (DOM.notifCategoryTabs) {
@@ -3149,6 +4279,250 @@
     }
   }
 
+  function renderPermissionMemberChecklist(containerEl, members, selectedEmails) {
+    if (!containerEl) return;
+    var selectedSet = new Set((selectedEmails || []).map(function (e) { return String(e || '').trim().toLowerCase(); }));
+    var nonOwnerMembers = (members || []).filter(function (m) { return !m.isOwner; });
+    if (!nonOwnerMembers.length) {
+      containerEl.innerHTML = '<div style="font-size:0.74rem;opacity:0.75;">No other team accounts found.</div>';
+      return;
+    }
+    containerEl.innerHTML = nonOwnerMembers.map(function (m) {
+      var email = String(m.email || '').trim().toLowerCase();
+      var checked = selectedSet.has(email) ? ' checked' : '';
+      return '<label class="comms-perm-check-chip"><input type="checkbox" value="' + Admin.escapeHTML(email) + '"' + checked + ' /><span>' + Admin.escapeHTML(m.name || email) + ' (' + Admin.escapeHTML(m.role || 'member') + ')</span></label>';
+    }).join('');
+  }
+
+  function renderPermissionPairsList() {
+    if (!DOM.permPairsList) return;
+    if (!permModalState.pairs.length) {
+      DOM.permPairsList.innerHTML = '<span style="font-size:0.74rem;opacity:0.72;">No explicit DM pairs configured yet.</span>';
+      return;
+    }
+    DOM.permPairsList.innerHTML = permModalState.pairs.map(function (pairKey, idx) {
+      var parts = String(pairKey).split('|');
+      return '<span class="comms-perm-pair-chip">' + Admin.escapeHTML((parts[0] || '') + ' ↔ ' + (parts[1] || '')) +
+        '<button type="button" data-remove-pair="' + idx + '" aria-label="Remove pair">×</button></span>';
+    }).join('');
+    DOM.permPairsList.querySelectorAll('[data-remove-pair]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        permModalState.pairs.splice(parseInt(this.dataset.removePair, 10), 1);
+        renderPermissionPairsList();
+      });
+    });
+  }
+
+  async function openCommsPermissionsModal() {
+    if (!DOM.commsPermissionsModal) return;
+    DOM.commsPermissionsModal.classList.add('open');
+    try {
+      var results = await Promise.all([
+        window.api.getCommsPermissions(),
+        window.api.getCommsMembers('assignable')
+      ]);
+      var permRes = results[0];
+      var memRes = results[1];
+      var vp = permRes?.visitorAccessPolicy || {};
+      var tc = permRes?.teamCommunication || {};
+      var members = Array.isArray(memRes?.members) ? memRes.members : assignableMembers;
+      permModalState.visitorAccessPolicy = vp;
+      permModalState.teamCommunication = tc;
+      permModalState.members = members;
+      permModalState.pairs = Array.isArray(tc.authorizedPairs) ? tc.authorizedPairs.slice() : [];
+
+      if (DOM.permAssignedOnly) DOM.permAssignedOnly.checked = vp.assignedOnlyForNonOwners !== false;
+      if (DOM.permEditorUnassigned) DOM.permEditorUnassigned.checked = Boolean(vp.editorCanViewUnassigned);
+      if (DOM.permViewerVisitor) DOM.permViewerVisitor.checked = Boolean(vp.viewerCanViewVisitor);
+      if (DOM.permNonOwnerReassign) DOM.permNonOwnerReassign.checked = Boolean(vp.nonOwnerCanReassign);
+
+      renderPermissionMemberChecklist(DOM.permSharedInboxList, members, vp.sharedInboxEmails || []);
+      renderPermissionMemberChecklist(DOM.permTakeoverList, members, vp.takeoverAllowedEmails || []);
+
+      if (DOM.permDirectoryVisibility) DOM.permDirectoryVisibility.checked = Boolean(tc.directoryVisibility);
+      if (DOM.permAllowDirectMessages) DOM.permAllowDirectMessages.checked = Boolean(tc.allowDirectMessages);
+      if (DOM.permAllowEditorToEditor) DOM.permAllowEditorToEditor.checked = Boolean(tc.allowEditorToEditor);
+      if (DOM.permAllowGroupCreation) DOM.permAllowGroupCreation.checked = Boolean(tc.allowGroupCreation);
+      if (DOM.permSharedTeamEnabled) DOM.permSharedTeamEnabled.checked = Boolean(tc.sharedTeamCommunicationEnabled);
+      if (DOM.permViewerMessagingMode) DOM.permViewerMessagingMode.value = tc.viewerMessagingMode || 'disabled';
+      if (DOM.permSharedChannelMode) DOM.permSharedChannelMode.value = tc.sharedChannelAccessMode || 'designated';
+
+      renderPermissionMemberChecklist(DOM.permSharedChanUsersList, members, tc.sharedChannelAllowedEmails || []);
+
+      var memOpts = members.map(function (m) {
+        return '<option value="' + Admin.escapeHTML(m.email) + '">' + Admin.escapeHTML((m.name || m.email) + ' (' + (m.isOwner ? 'Owner' : m.role) + ')') + '</option>';
+      }).join('');
+      if (DOM.permPairUserA) DOM.permPairUserA.innerHTML = memOpts;
+      if (DOM.permPairUserB) DOM.permPairUserB.innerHTML = memOpts;
+      if (DOM.permPairUserB && DOM.permPairUserB.options.length > 1) DOM.permPairUserB.selectedIndex = 1;
+      renderPermissionPairsList();
+    } catch (err) {
+      Admin.showToast((err && err.message) || 'Could not load communication permissions.', 'error');
+    }
+  }
+
+  function readChecklistEmails(containerEl) {
+    if (!containerEl) return [];
+    return Array.from(containerEl.querySelectorAll('input[type="checkbox"]:checked')).map(function (cb) {
+      return String(cb.value || '').trim().toLowerCase();
+    }).filter(Boolean);
+  }
+
+  async function saveCommsPermissions() {
+    if (!DOM.saveCommsPermBtn) return;
+    Admin.setButtonBusy(DOM.saveCommsPermBtn, true, 'Saving...');
+    try {
+      var payload = {
+        visitorAccessPolicy: {
+          assignedOnlyForNonOwners: Boolean(DOM.permAssignedOnly ? DOM.permAssignedOnly.checked : true),
+          editorCanViewUnassigned: Boolean(DOM.permEditorUnassigned && DOM.permEditorUnassigned.checked),
+          viewerCanViewVisitor: Boolean(DOM.permViewerVisitor && DOM.permViewerVisitor.checked),
+          nonOwnerCanReassign: Boolean(DOM.permNonOwnerReassign && DOM.permNonOwnerReassign.checked),
+          sharedInboxEmails: readChecklistEmails(DOM.permSharedInboxList),
+          takeoverAllowedEmails: readChecklistEmails(DOM.permTakeoverList)
+        },
+        teamCommunication: {
+          directoryVisibility: Boolean(DOM.permDirectoryVisibility && DOM.permDirectoryVisibility.checked),
+          allowDirectMessages: Boolean(DOM.permAllowDirectMessages && DOM.permAllowDirectMessages.checked),
+          allowEditorToEditor: Boolean(DOM.permAllowEditorToEditor && DOM.permAllowEditorToEditor.checked),
+          allowGroupCreation: Boolean(DOM.permAllowGroupCreation && DOM.permAllowGroupCreation.checked),
+          sharedTeamCommunicationEnabled: Boolean(DOM.permSharedTeamEnabled && DOM.permSharedTeamEnabled.checked),
+          viewerMessagingMode: DOM.permViewerMessagingMode ? DOM.permViewerMessagingMode.value : 'disabled',
+          sharedChannelAccessMode: DOM.permSharedChannelMode ? DOM.permSharedChannelMode.value : 'designated',
+          sharedChannelAllowedEmails: readChecklistEmails(DOM.permSharedChanUsersList),
+          authorizedPairs: permModalState.pairs.slice()
+        }
+      };
+      var res = await window.api.updateCommsPermissions(payload);
+      if (!res || !res.success) throw new Error((res && res.message) || 'Failed to save permissions');
+      if (DOM.commsPermissionsModal) DOM.commsPermissionsModal.classList.remove('open');
+      Admin.showToast('Communication & privacy permissions updated.', 'success');
+      await Promise.all([loadTeamData(), loadConversations()]);
+    } catch (err) {
+      Admin.showToast((err && err.message) || 'Failed to save permissions.', 'error');
+    } finally {
+      Admin.setButtonBusy(DOM.saveCommsPermBtn, false);
+    }
+  }
+
+  async function handleCommsMessageAction(scope, messageId, action) {
+    if (scope === 'visitor') {
+      var vc = activeConversationId ? conversations[activeConversationId] : null;
+      var vm = vc ? vc.messages.find(function (x) { return String(x._id || '') === String(messageId); }) : null;
+      if (!vc || !vm) return;
+      if (action === 'edit') {
+        startAdminInlineEdit('visitor', messageId, vm);
+      } else if (action === 'delete-me' || action === 'delete-everyone') {
+        var mode = action === 'delete-everyone' ? 'everyone' : 'me';
+        try {
+          var vRes = await window.api.deleteVisitorMessage(messageId, mode);
+          if (!vRes || !vRes.success) throw new Error((vRes && vRes.message) || 'Delete failed');
+          if (mode === 'me') {
+            vc.messages = vc.messages.filter(function (x) { return String(x._id || '') !== String(messageId); });
+          } else {
+            Object.assign(vm, { deletedForEveryone: true, content: 'This message was deleted', fileUrl: null, fileName: null, mimeType: null });
+          }
+          renderMessages(vc);
+          renderContactList();
+        } catch (err) {
+          Admin.showToast((err && err.message) || 'Could not delete message.', 'error');
+        }
+      }
+      return;
+    }
+
+    var tid = teamState.activeId;
+    var tList = tid ? (teamState.messagesById[tid] || []) : [];
+    var tm = tList.find(function (x) { return String(x._id || '') === String(messageId); });
+    if (!tid || !tm) return;
+    if (action === 'edit') {
+      startAdminInlineEdit('team', messageId, tm);
+    } else if (action === 'delete-me' || action === 'delete-everyone') {
+      var tMode = action === 'delete-everyone' ? 'everyone' : 'me';
+      try {
+        var tRes = await window.api.deleteTeamMessage(tid, messageId, tMode);
+        if (!tRes || !tRes.success) throw new Error((tRes && tRes.message) || 'Delete failed');
+        if (tMode === 'me') {
+          teamState.messagesById[tid] = tList.filter(function (x) { return String(x._id || '') !== String(messageId); });
+        } else {
+          Object.assign(tm, { deletedForEveryone: true, content: 'This message was deleted', attachments: [] });
+        }
+        if (tRes.conversation) {
+          var tConv = findTeamConv(tid);
+          if (tConv) Object.assign(tConv, tRes.conversation);
+        }
+        renderTeamMessages(tid);
+        renderTeamConversationList();
+      } catch (err) {
+        Admin.showToast((err && err.message) || 'Could not delete team message.', 'error');
+      }
+    }
+  }
+
+  function startAdminInlineEdit(scope, messageId, msg) {
+    var node = document.getElementById((scope === 'visitor' ? 'bubble-' : 'tmsg-') + messageId);
+    if (!node) return;
+    var contentEl = node.querySelector('.chat-bubble-content');
+    if (!contentEl) return;
+    var origText = String(msg.content || '');
+    contentEl.innerHTML =
+      '<div class="chat-msg-edit-box">' +
+        '<textarea class="chat-msg-edit-input">' + Admin.escapeHTML(origText) + '</textarea>' +
+        '<div class="chat-msg-edit-actions">' +
+          '<button type="button" class="chat-msg-edit-btn" data-edit-cancel="1">Cancel</button>' +
+          '<button type="button" class="chat-msg-edit-btn is-save" data-edit-save="1">Save</button>' +
+        '</div>' +
+      '</div>';
+    var ta = contentEl.querySelector('.chat-msg-edit-input');
+    var cancelBtn = contentEl.querySelector('[data-edit-cancel]');
+    var saveBtn = contentEl.querySelector('[data-edit-save]');
+    if (ta) ta.focus();
+    if (cancelBtn) {
+      cancelBtn.addEventListener('click', function () {
+        if (scope === 'visitor' && activeConversationId && conversations[activeConversationId]) {
+          renderMessages(conversations[activeConversationId]);
+        } else if (scope === 'team' && teamState.activeId) {
+          renderTeamMessages(teamState.activeId);
+        }
+      });
+    }
+    if (saveBtn) {
+      saveBtn.addEventListener('click', async function () {
+        var nextText = ta ? ta.value.trim() : '';
+        if (!nextText) {
+          Admin.showToast('Message text cannot be empty.', 'warning');
+          return;
+        }
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving...';
+        try {
+          if (scope === 'visitor') {
+            var vRes = await window.api.editVisitorMessage(messageId, nextText);
+            if (!vRes || !vRes.success || !vRes.message) throw new Error((vRes && vRes.message) || 'Edit failed');
+            Object.assign(msg, vRes.message);
+            if (activeConversationId && conversations[activeConversationId]) renderMessages(conversations[activeConversationId]);
+            renderContactList();
+          } else {
+            var tid = teamState.activeId;
+            var tRes = await window.api.editTeamMessage(tid, messageId, nextText);
+            if (!tRes || !tRes.success || !tRes.message) throw new Error((tRes && tRes.message) || 'Edit failed');
+            Object.assign(msg, tRes.message);
+            if (tRes.conversation) {
+              var tConv = findTeamConv(tid);
+              if (tConv) Object.assign(tConv, tRes.conversation);
+            }
+            renderTeamMessages(tid);
+            renderTeamConversationList();
+          }
+        } catch (err) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Save';
+          Admin.showToast((err && err.message) || 'Could not edit message.', 'error');
+        }
+      });
+    }
+  }
+
   // ==========================================================
   // 5-TAB AI, GITHUB & GOVERNANCE CONSOLE
   // ==========================================================
@@ -3214,7 +4588,7 @@
         '<input type="text" class="console-input" id="cKbComm" value="' + Admin.escapeHTML(ak.communicationPreferences || '') + '" placeholder="e.g., Keep technical breakdowns practical and friendly." />' +
       '</div>' +
       '<div style="display:flex;justify-content:flex-end;">' +
-        '<button type="button" class="admin-action-chip" id="saveKnowledgeBtn" data-requires-role="editor">Save Knowledge Base</button>' +
+        '<button type="button" class="admin-action-chip" id="saveKnowledgeBtn" data-requires-role="admin">Save Knowledge Base</button>' +
       '</div>';
 
     document.getElementById('saveKnowledgeBtn').addEventListener('click', async function () {
@@ -3331,7 +4705,12 @@
   }
 
   async function renderFeaturesTab() {
-    var d = await Admin.request('/admin/ai-config');
+    var results = await Promise.all([
+      Admin.request('/admin/ai-config'),
+      Admin.request('/admin/ai/models/overview').catch(function () { return null; })
+    ]);
+    var d = results[0];
+    var overview = results[1];
     if (!d || !d.success || !d.config) {
       DOM.aiConsoleBody.innerHTML = '<div class="activity-empty">Could not load AI config.</div>';
       return;
@@ -3341,6 +4720,29 @@
     var l = c.limits || {};
     var textAiChecked = (f.textAi !== undefined ? f.textAi : f.textChat) !== false;
     var githubChecked = (f.githubIntel !== undefined ? f.githubIntel : f.githubIntelligence) !== false;
+
+    var mcCfg = overview && overview.config ? overview.config : null;
+    var selectable = Array.isArray(overview && overview.selectableModels) ? overview.selectableModels : [];
+    var chatTask = mcCfg && mcCfg.tasks ? mcCfg.tasks.public_chat : null;
+    var targetProvider = (chatTask && !chatTask.useDefault && chatTask.provider) ? chatTask.provider : (mcCfg ? mcCfg.defaultProvider : 'gemini');
+    var targetModel = (chatTask && !chatTask.useDefault && chatTask.model) ? chatTask.model : (mcCfg ? mcCfg.defaultModel : '');
+    var matchedModel = selectable.find(function (m) {
+      return m && m.provider === targetProvider && m.id === targetModel;
+    });
+    var availCount = selectable.filter(function (m) { return m && m.status === 'available'; }).length;
+    var modelStatusLabel = 'Active';
+    var modelStatusClass = 'is-ai_active';
+    if (matchedModel) {
+      if (matchedModel.status === 'temporarily_unavailable') {
+        modelStatusLabel = matchedModel.cooldownRemainingSec ? ('Cooldown ' + matchedModel.cooldownRemainingSec + 's (Auto Fallback Active)') : 'Temporarily Unavailable';
+        modelStatusClass = 'is-waiting';
+      } else if (matchedModel.status === 'degraded') {
+        modelStatusLabel = 'Degraded';
+        modelStatusClass = 'is-waiting';
+      } else {
+        modelStatusLabel = 'Available';
+      }
+    }
 
     var langs = [
       { code: 'auto', label: 'Auto-detect' },
@@ -3355,6 +4757,19 @@
     var enabledSet = Array.isArray(c.enabledLanguages) ? c.enabledLanguages : langs.map(function (x) { return x.code; });
 
     DOM.aiConsoleBody.innerHTML =
+      '<div class="console-box" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">' +
+        '<div>' +
+          '<strong>Public AI Active Model</strong>' +
+          '<div style="font-size:0.78rem;opacity:0.84;margin-top:3px;">' +
+            (targetModel ? Admin.escapeHTML((targetProvider === 'groq' ? 'Groq' : 'Gemini') + ' · ' + targetModel) : 'Auto Routing') +
+            ' · ' + availCount + '/' + (selectable.length || 0) + ' usable model(s) healthy' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">' +
+          '<span class="admin-state-pill ' + modelStatusClass + '">' + Admin.escapeHTML(modelStatusLabel) + '</span>' +
+          '<a href="/admin/assistant.html" class="filter-tab" style="text-decoration:none;">Model Control</a>' +
+        '</div>' +
+      '</div>' +
       '<div class="console-box console-field-grid">' +
         '<label><input type="checkbox" id="fTextChat"' + (textAiChecked ? ' checked' : '') + ' /> Text Chat AI</label>' +
         '<label><input type="checkbox" id="fVoiceStt"' + (f.voiceStt !== false ? ' checked' : '') + ' /> Voice Input (STT)</label>' +
@@ -3473,7 +4888,7 @@
       row('Cloudinary Media CDN', !!i.cloudinary?.configured, i.cloudinary?.configured ? 'Signed server upload active' : 'Using confined local /uploads storage') +
       row('Telegram Alerts', !!i.telegram?.configured, i.telegram?.configured ? 'Bot + owner configured' : 'In-app inbox alerts active') +
       row('WhatsApp Cloud API', !!i.whatsapp?.configured, i.whatsapp?.configured ? 'Cloud webhook active' : 'Manual wa.me continuation available') +
-      row('Email SMTP', !!i.emailSmtp?.configured, i.emailSmtp?.configured ? 'SMTP relay ready' : 'Email handover optional');
+      row(i.emailSmtp?.provider === 'smtp' ? 'Email (SMTP)' : 'Email (Gmail API)', !!i.emailSmtp?.configured, i.emailSmtp?.configured ? (i.emailSmtp?.provider === 'smtp' ? 'SMTP relay ready' : 'Gmail API HTTPS OAuth ready') : 'Email handover optional');
   }
 
   async function renderUsageTab() {
@@ -3521,6 +4936,361 @@
     });
   }
 
+  async function deltaSyncActiveThreads() {
+    if (activeConversationId && conversations[activeConversationId]) {
+      try {
+        var vc = conversations[activeConversationId];
+        var lastVis = vc.messages && vc.messages.length ? vc.messages[vc.messages.length - 1] : null;
+        var vAfter = lastVis && lastVis.createdAt ? ('?after=' + encodeURIComponent(lastVis.createdAt)) : '';
+        var vRes = await apiMessagesRequest('/messages/conversations/' + encodeURIComponent(activeConversationId) + vAfter);
+        if (vRes && vRes.success && Array.isArray(vRes.messages) && vRes.messages.length) {
+          vRes.messages.forEach(function (nm) {
+            var idx = vc.messages.findIndex(function (x) {
+              return (x._id && nm._id && x._id === nm._id) || (x.clientMessageId && nm.clientMessageId && x.clientMessageId === nm.clientMessageId);
+            });
+            if (idx !== -1) vc.messages[idx] = Object.assign({}, vc.messages[idx], nm, { pending: false, failed: false });
+            else vc.messages.push(nm);
+          });
+          vc.messages.sort(function (a, b) { return new Date(a.createdAt || 0) - new Date(b.createdAt || 0); });
+          if (vc.messages.length) vc.lastActivity = vc.messages[vc.messages.length - 1].createdAt || vc.lastActivity;
+          renderMessages(vc);
+          renderContactList();
+          markActiveThreadReadIfVisible();
+        }
+      } catch (_) {}
+    }
+
+    if (teamState.activeId) {
+      var tMsgs = teamState.messagesById[teamState.activeId] || [];
+      var lastTeam = tMsgs.length ? tMsgs[tMsgs.length - 1] : null;
+      await loadTeamMessages(teamState.activeId, isCommsTabVisible(), lastTeam && lastTeam.createdAt ? lastTeam.createdAt : '').catch(function () {});
+    }
+  }
+
+  function urlBase64ToUint8Array(base64String) {
+    var padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    var base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    var rawData = window.atob(base64);
+    var outputArray = new Uint8Array(rawData.length);
+    for (var i = 0; i < rawData.length; ++i) {
+      outputArray[i] = rawData.charCodeAt(i);
+    }
+    return outputArray;
+  }
+
+  var pushState = {
+    swReg: null,
+    subscription: null,
+    serverSubscribed: false,
+    serverEndpoints: [],
+    prefs: {
+      enabled: false,
+      categories: { visitor_message: true, ai_handover: true, team_message: true, system_alert: true },
+      quietHours: { enabled: false, startHourUtc: 23, endHourUtc: 7, startHour: 23, endHour: 7 }
+    }
+  };
+
+  function normalizePushPrefsClient(raw) {
+    var src = raw && typeof raw === 'object' ? raw : {};
+    var cats = src.categories || {};
+    var qh = src.quietHours || {};
+    var start = qh.startHourUtc !== undefined ? Number(qh.startHourUtc) : (qh.startHour !== undefined ? Number(qh.startHour) : 23);
+    var end = qh.endHourUtc !== undefined ? Number(qh.endHourUtc) : (qh.endHour !== undefined ? Number(qh.endHour) : 7);
+    if (!Number.isFinite(start)) start = 23;
+    if (!Number.isFinite(end)) end = 7;
+    return {
+      enabled: Boolean(src.enabled),
+      categories: {
+        visitor_message: cats.visitor_message !== false,
+        ai_handover: cats.ai_handover !== false,
+        team_message: cats.team_message !== false,
+        system_alert: cats.system_alert !== false
+      },
+      quietHours: {
+        enabled: Boolean(qh.enabled),
+        startHourUtc: start,
+        endHourUtc: end,
+        startHour: start,
+        endHour: end
+      }
+    };
+  }
+
+  function applyServerPushResponse(res) {
+    if (!res || typeof res !== 'object') return;
+    if (Array.isArray(res.endpoints)) pushState.serverEndpoints = res.endpoints;
+    if (typeof res.subscribed === 'boolean') pushState.serverSubscribed = res.subscribed;
+    var serverPrefs = res.preferences || res.prefs;
+    if (serverPrefs && typeof serverPrefs === 'object') {
+      pushState.prefs = normalizePushPrefsClient(serverPrefs);
+    }
+  }
+
+  function populateQuietHoursSelects() {
+    [DOM.pushQuietStart, DOM.pushQuietEnd].forEach(function (sel) {
+      if (!sel || sel.options.length) return;
+      for (var h = 0; h < 24; h++) {
+        var label = (h < 10 ? '0' : '') + h + ':00 UTC';
+        var opt = document.createElement('option');
+        opt.value = String(h);
+        opt.textContent = label;
+        sel.appendChild(opt);
+      }
+    });
+  }
+
+  function syncPushStatusUi() {
+    var perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+    var hasSub = Boolean(pushState.subscription);
+    var endpointSynced = hasSub
+      ? (!pushState.serverEndpoints.length ? pushState.serverSubscribed : pushState.serverEndpoints.indexOf(pushState.subscription.endpoint) !== -1)
+      : false;
+    var enabled = Boolean(pushState.prefs && pushState.prefs.enabled && hasSub && endpointSynced && perm === 'granted');
+
+    if (DOM.pushStatusDot) {
+      DOM.pushStatusDot.classList.toggle('is-active', enabled);
+      DOM.pushStatusDot.classList.toggle('is-blocked', perm === 'denied');
+    }
+    if (DOM.pushEnabledToggle) DOM.pushEnabledToggle.checked = enabled;
+    if (DOM.pushCatVisitor) DOM.pushCatVisitor.checked = pushState.prefs?.categories?.visitor_message !== false;
+    if (DOM.pushCatHandover) DOM.pushCatHandover.checked = pushState.prefs?.categories?.ai_handover !== false;
+    if (DOM.pushCatTeam) DOM.pushCatTeam.checked = pushState.prefs?.categories?.team_message !== false;
+    if (DOM.pushCatSystem) DOM.pushCatSystem.checked = pushState.prefs?.categories?.system_alert !== false;
+    if (DOM.pushQuietEnabled) DOM.pushQuietEnabled.checked = Boolean(pushState.prefs?.quietHours?.enabled);
+    if (DOM.pushQuietStart) DOM.pushQuietStart.value = String(pushState.prefs?.quietHours?.startHourUtc ?? pushState.prefs?.quietHours?.startHour ?? 23);
+    if (DOM.pushQuietEnd) DOM.pushQuietEnd.value = String(pushState.prefs?.quietHours?.endHourUtc ?? pushState.prefs?.quietHours?.endHour ?? 7);
+
+    if (DOM.pushPermissionHint) {
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        DOM.pushPermissionHint.textContent = 'Web Push is not supported in this browser.';
+        if (DOM.pushEnabledToggle) DOM.pushEnabledToggle.disabled = true;
+      } else if (perm === 'denied') {
+        DOM.pushPermissionHint.textContent = 'Notifications are blocked in browser site settings. Re-enable them in your browser bar to receive push alerts.';
+      } else if (enabled) {
+        DOM.pushPermissionHint.textContent = 'Active · Background push alerts enabled for this device.';
+      } else if (hasSub && pushState.prefs?.enabled && !endpointSynced) {
+        DOM.pushPermissionHint.textContent = 'Needs sync · Click Save Preferences to re-register this device with the server.';
+      } else {
+        DOM.pushPermissionHint.textContent = 'Off · Enable to receive real-time push alerts when this tab is inactive or closed.';
+      }
+    }
+  }
+
+  function readPushFormPrefs() {
+    var start = Number(DOM.pushQuietStart ? DOM.pushQuietStart.value : 23);
+    var end = Number(DOM.pushQuietEnd ? DOM.pushQuietEnd.value : 7);
+    return {
+      enabled: Boolean(DOM.pushEnabledToggle && DOM.pushEnabledToggle.checked),
+      categories: {
+        visitor_message: Boolean(!DOM.pushCatVisitor || DOM.pushCatVisitor.checked),
+        ai_handover: Boolean(!DOM.pushCatHandover || DOM.pushCatHandover.checked),
+        team_message: Boolean(!DOM.pushCatTeam || DOM.pushCatTeam.checked),
+        system_alert: Boolean(!DOM.pushCatSystem || DOM.pushCatSystem.checked)
+      },
+      quietHours: {
+        enabled: Boolean(DOM.pushQuietEnabled && DOM.pushQuietEnabled.checked),
+        startHour: start,
+        endHour: end,
+        startHourUtc: start,
+        endHourUtc: end
+      }
+    };
+  }
+
+  async function ensureReadyServiceWorker() {
+    if (!('serviceWorker' in navigator)) return null;
+    var reg = pushState.swReg || await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    try {
+      reg = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise(function (resolve) { setTimeout(function () { resolve(reg); }, 3000); })
+      ]);
+    } catch (_) {}
+    pushState.swReg = reg;
+    return reg;
+  }
+
+  async function refreshPushStateAndReconcile() {
+    if ('serviceWorker' in navigator) {
+      try {
+        var reg = await ensureReadyServiceWorker();
+        if ('PushManager' in window && reg) {
+          pushState.subscription = await reg.pushManager.getSubscription();
+        }
+      } catch (_) {}
+    }
+
+    try {
+      var prefRes = await window.api.getPushPreferences();
+      if (prefRes && prefRes.success) {
+        applyServerPushResponse(prefRes);
+      }
+    } catch (_) {}
+
+    // If user enabled push and browser still holds a valid PushSubscription whose endpoint
+    // is missing from the server store (e.g., server restart/storage reset), sync it back automatically.
+    try {
+      var perm = ('Notification' in window) ? Notification.permission : 'denied';
+      if (
+        perm === 'granted' &&
+        pushState.subscription &&
+        pushState.prefs &&
+        pushState.prefs.enabled &&
+        pushState.serverEndpoints.indexOf(pushState.subscription.endpoint) === -1
+      ) {
+        var subJson = pushState.subscription.toJSON
+          ? pushState.subscription.toJSON()
+          : JSON.parse(JSON.stringify(pushState.subscription));
+        var syncRes = await window.api.subscribePush(subJson, pushState.prefs);
+        if (syncRes && syncRes.success) applyServerPushResponse(syncRes);
+      }
+    } catch (_) {}
+
+    syncPushStatusUi();
+  }
+
+  async function initPushNotificationsUi() {
+    populateQuietHoursSelects();
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.addEventListener('message', function (ev) {
+        var data = ev && ev.data;
+        if (!data || data.type !== 'geeooh:push-navigate') return;
+        try { window.focus(); } catch (_) {}
+        if (data.area === 'team') {
+          switchArea('team');
+          if (data.tid) {
+            if (findTeamConv(data.tid)) openTeamConversation(data.tid);
+            else loadTeamData().then(function () { if (findTeamConv(data.tid)) openTeamConversation(data.tid); });
+          }
+        } else if (data.area === 'notifications') {
+          switchArea('notifications');
+        } else if (data.cid) {
+          switchArea('visitor');
+          if (conversations[data.cid]) openConversation(data.cid);
+          else loadConversations().then(function () { if (conversations[data.cid]) openConversation(data.cid); });
+        }
+      });
+    }
+
+    await refreshPushStateAndReconcile();
+
+    if (DOM.pushSettingsBtn && DOM.pushSettingsModal) {
+      DOM.pushSettingsBtn.addEventListener('click', function () {
+        syncPushStatusUi();
+        DOM.pushSettingsModal.classList.add('open');
+        refreshPushStateAndReconcile().catch(function () {});
+      });
+    }
+    [DOM.closePushSettingsBtn, DOM.cancelPushSettingsBtn].forEach(function (btn) {
+      if (btn && DOM.pushSettingsModal) {
+        btn.addEventListener('click', function () {
+          DOM.pushSettingsModal.classList.remove('open');
+        });
+      }
+    });
+    if (DOM.pushSettingsModal) {
+      DOM.pushSettingsModal.addEventListener('click', function (e) {
+        if (e.target === DOM.pushSettingsModal) DOM.pushSettingsModal.classList.remove('open');
+      });
+    }
+
+    if (DOM.savePushSettingsBtn) {
+      DOM.savePushSettingsBtn.addEventListener('click', async function () {
+        var nextPrefs = readPushFormPrefs();
+        Admin.setButtonBusy(this, true, 'Saving...');
+        try {
+          if (nextPrefs.enabled) {
+            if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+              Admin.showToast('Web Push is not supported in this browser.', 'error');
+              return;
+            }
+            var perm = Notification.permission === 'default'
+              ? await Notification.requestPermission()
+              : Notification.permission;
+            if (perm !== 'granted') {
+              nextPrefs.enabled = false;
+              pushState.prefs = normalizePushPrefsClient(nextPrefs);
+              await window.api.updatePushPreferences(nextPrefs).catch(function () {});
+              Admin.showToast('Notification permission is required to enable push alerts.', 'warning');
+              syncPushStatusUi();
+              return;
+            }
+            var reg = await ensureReadyServiceWorker();
+            if (!reg || !reg.pushManager) {
+              throw new Error('Service Worker is not active yet. Please reload and try again.');
+            }
+            var sub = await reg.pushManager.getSubscription();
+            if (!sub) {
+              var keyRes = await window.api.getPushPublicKey();
+              if (!keyRes || !keyRes.publicKey) {
+                throw new Error('Missing VAPID public key from server');
+              }
+              sub = await reg.pushManager.subscribe({
+                userVisibleOnly: true,
+                applicationServerKey: urlBase64ToUint8Array(keyRes.publicKey)
+              });
+            }
+            pushState.subscription = sub;
+            var subJson = sub.toJSON ? sub.toJSON() : JSON.parse(JSON.stringify(sub));
+            var subRes = await window.api.subscribePush(subJson, nextPrefs);
+            if (!subRes || !subRes.success) {
+              throw new Error((subRes && subRes.message) || 'Could not save push subscription');
+            }
+            applyServerPushResponse(subRes);
+            Admin.showToast('Push notifications enabled and saved', 'success');
+          } else {
+            if (pushState.subscription) {
+              var ep = pushState.subscription.endpoint || '';
+              await window.api.unsubscribePush(ep).catch(function () {});
+              await pushState.subscription.unsubscribe().catch(function () {});
+              pushState.subscription = null;
+            }
+            var upRes = await window.api.updatePushPreferences(nextPrefs);
+            if (upRes && upRes.success) {
+              applyServerPushResponse(upRes);
+            } else {
+              pushState.prefs = normalizePushPrefsClient(nextPrefs);
+              pushState.serverSubscribed = false;
+              pushState.serverEndpoints = [];
+            }
+            Admin.showToast('Push preferences saved', 'success');
+          }
+          syncPushStatusUi();
+          if (DOM.pushSettingsModal) DOM.pushSettingsModal.classList.remove('open');
+        } catch (err) {
+          Admin.showToast((err && err.message) || 'Could not update push preferences', 'error');
+        } finally {
+          Admin.setButtonBusy(this, false);
+        }
+      });
+    }
+
+    if (DOM.sendTestPushBtn) {
+      DOM.sendTestPushBtn.addEventListener('click', async function () {
+        Admin.setButtonBusy(this, true, 'Sending...');
+        try {
+          var res = await window.api.sendTestPush();
+          if (res && res.state) applyServerPushResponse(res.state);
+          else if (res) applyServerPushResponse(res);
+          if (res && res.pruned > 0 && !res.subscribed && pushState.subscription) {
+            await pushState.subscription.unsubscribe().catch(function () {});
+            pushState.subscription = null;
+          }
+          syncPushStatusUi();
+          if (res && res.success) {
+            Admin.showToast(res.message || ('Test notification sent (' + (res.sent || 0) + ' device' + ((res.sent || 0) === 1 ? '' : 's') + ')'), 'success');
+          } else {
+            Admin.showToast((res && res.message) || 'No active push subscription found — enable Push Alerts and Save first.', 'warning');
+          }
+        } catch (err) {
+          Admin.showToast((err && err.message) || 'Could not send test notification', 'error');
+        } finally {
+          Admin.setButtonBusy(this, false);
+        }
+      });
+    }
+  }
+
   document.addEventListener('DOMContentLoaded', async function () {
     var user = null;
     if (window.AdminShell && typeof window.AdminShell.ready === 'function') {
@@ -3543,9 +5313,53 @@
     bindEvents();
     bindRealtimeSubscription();
 
-    var urlArea = new URLSearchParams(window.location.search).get('area');
+    document.addEventListener('visibilitychange', function () {
+      emitCommsFocus();
+      if (isCommsTabVisible()) {
+        markActiveThreadReadIfVisible();
+        deltaSyncActiveThreads().catch(function () {});
+      }
+    });
+    window.addEventListener('focus', function () {
+      emitCommsFocus();
+      markActiveThreadReadIfVisible();
+    });
+    window.addEventListener('blur', function () {
+      emitCommsFocus();
+    });
+
+    // Offline / degraded transport fallback poll: strictly inactive when Socket.IO is healthy
+    setInterval(function () {
+      var sock = getLiveSocket();
+      if ((sock && sock.connected) || !navigator.onLine) return;
+      deltaSyncActiveThreads().catch(function () {});
+      loadConversations().catch(function () {});
+    }, 15000);
+
+    function syncAdminCommsViewport() {
+      var vv = window.visualViewport;
+      var h = Math.round(vv ? vv.height : window.innerHeight);
+      if (h > 0 && document.documentElement) {
+        document.documentElement.style.setProperty('--admin-vvh', h + 'px');
+      }
+    }
+    syncAdminCommsViewport();
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncAdminCommsViewport);
+      window.visualViewport.addEventListener('scroll', syncAdminCommsViewport);
+    }
+    window.addEventListener('resize', syncAdminCommsViewport);
+
+    var urlParams = new URLSearchParams(window.location.search);
+    var urlArea = urlParams.get('area');
+    var urlCid = urlParams.get('cid');
+    var urlTid = urlParams.get('tid');
     if (urlArea && ['visitor', 'team', 'notifications'].indexOf(urlArea) !== -1) {
       switchArea(urlArea);
+    } else if (urlTid) {
+      switchArea('team');
+    } else if (urlCid) {
+      switchArea('visitor');
     }
 
     await Promise.all([
@@ -3554,6 +5368,8 @@
       loadNotifications()
     ]);
 
+    initPushNotificationsUi().catch(function () {});
+    emitCommsFocus();
     updateAllAreaBadges();
   });
 })();

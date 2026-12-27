@@ -484,14 +484,19 @@
       ? window.API_CONFIG.BASE_URL.replace(/\/$/, '')
       : ((window.location.port === '5500') ? 'http://localhost:5000/api/v1' : '/api/v1');
 
-    fetch(apiBase + '/public/themes')
-      .then(function(res) { return res.ok ? res.json() : null; })
+    var themesPromise = (window.api && typeof window.api.getPublicThemes === 'function')
+      ? window.api.getPublicThemes().catch(function() { return null; })
+      : fetch(apiBase + '/public/themes').then(function(res) { return res.ok ? res.json() : null; }).catch(function() { return null; });
+
+    themesPromise
       .then(function(data) {
         if (data && data.success && Array.isArray(data.themes)) {
           applyThemeRegistry(data.themes, data.defaultAccent, data.defaultThemeMode);
-          return null;
         }
-        return fetch(apiBase + '/public/settings').then(function(r) { return r.ok ? r.json() : null; });
+        if (window.api && typeof window.api.getSettings === 'function') {
+          return window.api.getSettings().catch(function() { return null; });
+        }
+        return fetch(apiBase + '/public/settings').then(function(r) { return r.ok ? r.json() : null; }).catch(function() { return null; });
       })
       .then(function(settingsData) {
         if (!settingsData || !settingsData.success || !settingsData.settings) return;

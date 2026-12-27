@@ -3,40 +3,40 @@
  *
  * Frame 0 draws immediately inside start() — zero blank delay.
  * Supports two calibrated modes:
- *  - 'initial' (~5.0s): Full 4-stage particle convergence -> SVG clipPath symbol + orbital sweep -> crossbar beam wordmark -> smooth dissolve
- *  - 'refresh' (~0.88s): Fast internal replay preset if explicitly requested
+ *  - 'initial' (~1.12s): Full 4-stage particle convergence -> SVG clipPath symbol + orbital sweep -> crossbar beam wordmark -> readiness-gated dissolve
+ *  - 'refresh' (~0.76s): Fast internal replay preset if explicitly requested
  */
 (function (window, document) {
   'use strict';
 
   var PROFILES = {
     initial: {
-      STAGE1_END: 450,
-      CORE_START: 450,
-      CORE_DUR: 780,
-      BOWL_START: 1080,
-      BOWL_DUR: 650,
-      ORBIT_SWEEP_START: 1680,
-      SWEEP_DUR: 760,
-      ORBIT_WING_START: 2380,
-      WING_DUR: 560,
-      STAGE2_END: 3000,
-      STAGE3_END: 4000,
-      REVEAL_MS: 4520
+      STAGE1_END: 180,
+      CORE_START: 150,
+      CORE_DUR: 260,
+      BOWL_START: 260,
+      BOWL_DUR: 220,
+      ORBIT_SWEEP_START: 380,
+      SWEEP_DUR: 280,
+      ORBIT_WING_START: 540,
+      WING_DUR: 220,
+      STAGE2_END: 760,
+      STAGE3_END: 980,
+      REVEAL_MS: 1120
     },
     refresh: {
-      STAGE1_END: 180,
-      CORE_START: 140,
-      CORE_DUR: 220,
-      BOWL_START: 220,
-      BOWL_DUR: 180,
-      ORBIT_SWEEP_START: 280,
-      SWEEP_DUR: 240,
+      STAGE1_END: 130,
+      CORE_START: 110,
+      CORE_DUR: 190,
+      BOWL_START: 180,
+      BOWL_DUR: 160,
+      ORBIT_SWEEP_START: 250,
+      SWEEP_DUR: 210,
       ORBIT_WING_START: 340,
-      WING_DUR: 200,
-      STAGE2_END: 460,
-      STAGE3_END: 740,
-      REVEAL_MS: 880
+      WING_DUR: 170,
+      STAGE2_END: 480,
+      STAGE3_END: 640,
+      REVEAL_MS: 760
     }
   };
 

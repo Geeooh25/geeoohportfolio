@@ -946,11 +946,11 @@ router.post('/forgot-password', async (req, res) => {
   }
 
   // Honest delivery availability check BEFORE account lookup so account existence is never leaked
-  if (!emailService.isSmtpConfigured()) {
+  if (!emailService.isEmailConfigured()) {
     return res.status(503).json({
       success: false,
-      code: 'SMTP_NOT_CONFIGURED',
-      message: 'Password reset emails cannot be sent right now because server SMTP email delivery is not configured.'
+      code: 'EMAIL_NOT_CONFIGURED',
+      message: 'Password reset emails cannot be sent right now because server email delivery is not configured.'
     });
   }
 
@@ -983,52 +983,54 @@ router.post('/forgot-password', async (req, res) => {
       securityStore.consumeResetToken(issued.id);
       if (res.locals) res.locals.monitoringCaptured = true;
       res.setHeader('X-Monitoring-Captured', '1');
-      const smtpErrMsg = String(mailRes.error || 'SMTP delivery failed').slice(0, 260);
-      const smtpSummary = mailRes.hint ? `${smtpErrMsg} — ${mailRes.hint}` : smtpErrMsg;
-      console.warn('[auth/forgot-password] SMTP delivery failed:', {
+      const emailErrMsg = String(mailRes.error || 'Email delivery failed').slice(0, 260);
+      const emailSummary = mailRes.hint ? `${emailErrMsg} — ${mailRes.hint}` : emailErrMsg;
+      const provider = mailRes.provider || emailService.getEmailProvider();
+      console.warn('[auth/forgot-password] Email delivery failed:', {
         requestId: req.correlationId || '',
+        provider,
         host: mailRes.host || '',
         port: mailRes.port || '',
         category: mailRes.category || 'delivery',
         code: mailRes.code || '',
         responseCode: mailRes.responseCode || null,
-        error: smtpErrMsg
+        error: emailErrMsg
       });
       try {
         monitoringService.captureError({
           source: 'backend',
           category: 'email',
           severity: 'error',
-          module: 'email-smtp',
+          module: provider === 'smtp' ? 'email-smtp' : 'email-gmail-api',
           route: '/api/v1/auth/forgot-password',
           method: 'POST',
           statusCode: 502,
           requestId: req.correlationId || '',
-          incidentKey: mailRes.incidentKey || `email:smtp_${mailRes.category || 'delivery'}`,
-          errorType: mailRes.code || 'SmtpDeliveryError',
-          message: `Password reset email delivery failed: ${smtpErrMsg}`,
+          incidentKey: mailRes.incidentKey || (provider === 'smtp' ? `email:smtp_${mailRes.category || 'delivery'}` : `email:gmail_${mailRes.category || 'delivery'}`),
+          errorType: mailRes.code || (provider === 'smtp' ? 'SmtpDeliveryError' : 'GmailApiDeliveryError'),
+          message: `Password reset email delivery failed: ${emailErrMsg}`,
           context: {
-            channel: 'smtp',
+            channel: provider,
             action: 'forgot_password',
-            incidentKey: mailRes.incidentKey || `email:smtp_${mailRes.category || 'delivery'}`,
-            smtpHost: mailRes.host || '',
-            smtpPort: mailRes.port || null,
+            incidentKey: mailRes.incidentKey || (provider === 'smtp' ? `email:smtp_${mailRes.category || 'delivery'}` : `email:gmail_${mailRes.category || 'delivery'}`),
+            host: mailRes.host || '',
+            port: mailRes.port || null,
             triedPorts: Array.isArray(mailRes.triedPorts) ? mailRes.triedPorts : [],
             failureCategory: mailRes.category || 'delivery',
             errorCode: mailRes.code || '',
-            smtpResponseCode: mailRes.responseCode || null,
+            responseCode: mailRes.responseCode || null,
             hint: mailRes.hint || ''
           }
         });
         monitoringService.recordServiceHint('notifications', {
           name: 'Notification Channels (Email / Telegram / WhatsApp)',
           status: mailRes.category === 'auth' ? 'down' : 'degraded',
-          error: smtpSummary.slice(0, 260)
+          error: emailSummary.slice(0, 260)
         }, { suppressAlert: true });
       } catch (_) {}
       return res.status(502).json({
         success: false,
-        code: mailRes.category === 'auth' ? 'SMTP_AUTH_FAILED' : 'SMTP_DELIVERY_FAILED',
+        code: mailRes.category === 'auth' ? 'EMAIL_AUTH_FAILED' : 'EMAIL_DELIVERY_FAILED',
         requestId: req.correlationId || undefined,
         message: 'Unable to deliver the reset email right now. Please try again later.'
       });
@@ -1183,6 +1185,19 @@ router.post('/logout', (req, res) => {
   adminAuthService.clearAdminSessionCookie(req, res);
   adminAuthService.clearChallengeCookie(req, res);
   return res.status(200).json({ success: true });
+});
+
+router.use((err, _req, res, _next) => {
+  setAuthNoStore(res);
+  const status = Number(err?.status) || (err?.code === 'PERSISTENCE_WRITE_FAILED' ? 503 : 500);
+  const safeMessage =
+    err?.code === 'PERSISTENCE_WRITE_FAILED'
+      ? 'Unable to save security state right now. Please try again.'
+      : 'Authentication request could not be completed. Please try again.';
+  return res.status(status).json({
+    success: false,
+    message: safeMessage
+  });
 });
 
 module.exports = router;

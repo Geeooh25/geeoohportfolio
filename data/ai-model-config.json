@@ -89,7 +89,7 @@
   },
   "discovery": {
     "gemini": {
-      "lastDiscoveredAt": "2026-12-21T18:21:08.888Z",
+      "lastDiscoveredAt": "2026-12-25T16:01:08.666Z",
       "lastError": null,
       "models": [
         {
@@ -569,37 +569,6 @@
           "modalityCategory": "text"
         },
         {
-          "id": "gemini-2.5-pro",
-          "fullName": "models/gemini-2.5-pro",
-          "provider": "gemini",
-          "displayName": "Gemini 2.5 Pro",
-          "description": "Stable release (June 17th, 2025) of Gemini 2.5 Pro",
-          "inputTokenLimit": 1048576,
-          "outputTokenLimit": 65536,
-          "supportedActions": [
-            "generateContent",
-            "countTokens",
-            "createCachedContent",
-            "batchGenerateContent"
-          ],
-          "apiMethodsSupported": [
-            "generateContent",
-            "interactions"
-          ],
-          "capabilities": {
-            "text": true,
-            "streaming": true,
-            "structuredOutput": true,
-            "toolCalling": true,
-            "multimodal": true,
-            "reasoning": true,
-            "interactionsApi": true
-          },
-          "isDeprecated": false,
-          "usableForCopilot": true,
-          "modalityCategory": "text"
-        },
-        {
           "id": "gemini-helium",
           "fullName": "models/gemini-helium",
           "provider": "gemini",
@@ -942,7 +911,7 @@
             "reasoning": false,
             "interactionsApi": false
           },
-          "isDeprecated": false,
+          "isDeprecated": true,
           "usableForCopilot": false,
           "modalityCategory": "image"
         },
@@ -952,6 +921,36 @@
           "provider": "gemini",
           "displayName": "Gemini 2.5 Flash-Lite",
           "description": "Stable version of Gemini 2.5 Flash-Lite, released in July of 2025",
+          "inputTokenLimit": 1048576,
+          "outputTokenLimit": 65536,
+          "supportedActions": [
+            "generateContent",
+            "countTokens",
+            "createCachedContent",
+            "batchGenerateContent"
+          ],
+          "apiMethodsSupported": [
+            "generateContent"
+          ],
+          "capabilities": {
+            "text": false,
+            "streaming": false,
+            "structuredOutput": false,
+            "toolCalling": false,
+            "multimodal": false,
+            "reasoning": false,
+            "interactionsApi": false
+          },
+          "isDeprecated": true,
+          "usableForCopilot": false,
+          "modalityCategory": "text"
+        },
+        {
+          "id": "gemini-2.5-pro",
+          "fullName": "models/gemini-2.5-pro",
+          "provider": "gemini",
+          "displayName": "Gemini 2.5 Pro",
+          "description": "Stable release (June 17th, 2025) of Gemini 2.5 Pro",
           "inputTokenLimit": 1048576,
           "outputTokenLimit": 65536,
           "supportedActions": [
@@ -1091,7 +1090,7 @@
       ]
     },
     "groq": {
-      "lastDiscoveredAt": "2026-12-21T18:21:09.736Z",
+      "lastDiscoveredAt": "2026-12-25T16:01:09.620Z",
       "lastError": null,
       "models": [
         {
@@ -1384,11 +1383,11 @@
     "gemini:gemini-3.5-flash-lite": {
       "provider": "gemini",
       "model": "gemini-3.5-flash-lite",
-      "status": "unavailable",
+      "status": "degraded",
       "lastSuccessAt": "2026-12-08T09:37:35.852Z",
-      "lastFailureAt": "2026-12-16T21:47:55.169Z",
+      "lastFailureAt": "2026-12-26T19:32:15.654Z",
       "lastErrorCategory": "bad_request",
-      "lastErrorMessage": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\",
+      "lastErrorMessage": "Model temporarily unavailable.",
       "lastLatencyMs": 7299,
       "lastApiMethod": "auto",
       "testedCapabilities": {
@@ -1401,18 +1400,20 @@
       "rateLimits": null,
       "recordAsLastUsed": true,
       "taskKey": "website_inspection",
-      "interactionsCompatible": false
+      "interactionsCompatible": false,
+      "consecutiveFailures": 2,
+      "cooldownUntil": null
     },
     "gemini:gemini-3.1-flash-lite": {
       "provider": "gemini",
       "model": "gemini-3.1-flash-lite",
-      "status": "available",
+      "status": "degraded",
       "lastSuccessAt": "2026-12-17T21:06:18.196Z",
-      "lastFailureAt": "2026-12-16T21:47:54.072Z",
-      "lastErrorCategory": null,
-      "lastErrorMessage": null,
+      "lastFailureAt": "2026-12-26T19:32:14.815Z",
+      "lastErrorCategory": "bad_request",
+      "lastErrorMessage": "Model temporarily unavailable.",
       "lastLatencyMs": 3158,
-      "lastApiMethod": "interactions",
+      "lastApiMethod": "auto",
       "testedCapabilities": {
         "connectivity": true,
         "text": true,
@@ -1423,16 +1424,18 @@
       "interactionsCompatible": true,
       "rateLimits": null,
       "recordAsLastUsed": true,
-      "taskKey": "structured_cms_updates"
+      "taskKey": "structured_cms_updates",
+      "consecutiveFailures": 2,
+      "cooldownUntil": null
     },
     "gemini:gemini-3.5-flash": {
       "provider": "gemini",
       "model": "gemini-3.5-flash",
-      "status": "unavailable",
+      "status": "degraded",
       "lastSuccessAt": "2026-12-08T09:39:37.131Z",
-      "lastFailureAt": "2026-12-16T21:47:59.057Z",
+      "lastFailureAt": "2026-12-26T19:32:16.050Z",
       "lastErrorCategory": "bad_request",
-      "lastErrorMessage": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\",
+      "lastErrorMessage": "Model temporarily unavailable.",
       "lastLatencyMs": 2104,
       "lastApiMethod": "auto",
       "testedCapabilities": {
@@ -1442,16 +1445,18 @@
         "interactionsApi": true,
         "testedAt": "2026-12-08T09:39:37.131Z"
       },
-      "interactionsCompatible": true
+      "interactionsCompatible": true,
+      "consecutiveFailures": 2,
+      "cooldownUntil": null
     },
     "gemini:gemini-3.6-flash": {
       "provider": "gemini",
       "model": "gemini-3.6-flash",
-      "status": "unavailable",
+      "status": "degraded",
       "lastSuccessAt": null,
-      "lastFailureAt": "2026-12-16T21:47:59.808Z",
+      "lastFailureAt": "2026-12-26T19:32:16.673Z",
       "lastErrorCategory": "bad_request",
-      "lastErrorMessage": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\",
+      "lastErrorMessage": "Model temporarily unavailable.",
       "lastLatencyMs": null,
       "lastApiMethod": "auto",
       "testedCapabilities": {
@@ -1461,7 +1466,9 @@
         "interactionsApi": true,
         "testedAt": "2026-12-12T13:32:54.055Z"
       },
-      "interactionsCompatible": true
+      "interactionsCompatible": true,
+      "consecutiveFailures": 2,
+      "cooldownUntil": null
     },
     "groq:whisper-large-v3-turbo": {
       "provider": "groq",
@@ -1504,13 +1511,13 @@
     "groq:openai/gpt-oss-120b": {
       "provider": "groq",
       "model": "openai/gpt-oss-120b",
-      "status": "unavailable",
-      "lastSuccessAt": "2026-12-09T09:59:42.606Z",
+      "status": "available",
+      "lastSuccessAt": "2026-12-26T19:32:19.074Z",
       "lastFailureAt": "2026-12-16T16:39:05.046Z",
-      "lastErrorCategory": "network_error",
-      "lastErrorMessage": "fetch failed",
-      "lastLatencyMs": 2063,
-      "lastApiMethod": "auto",
+      "lastErrorCategory": null,
+      "lastErrorMessage": null,
+      "lastLatencyMs": 1410,
+      "lastApiMethod": "chat_completions",
       "testedCapabilities": null,
       "rateLimits": {
         "remainingRequests": 999,
@@ -1520,16 +1527,18 @@
         "capturedAt": "2026-12-09T09:59:42.593Z"
       },
       "recordAsLastUsed": true,
-      "taskKey": "complex_reasoning"
+      "taskKey": "public_ai",
+      "consecutiveFailures": 0,
+      "cooldownUntil": null
     },
     "gemini:gemini-4-hydrogen": {
       "provider": "gemini",
       "model": "gemini-4-hydrogen",
-      "status": "unavailable",
+      "status": "degraded",
       "lastSuccessAt": "2026-12-12T13:32:36.644Z",
-      "lastFailureAt": "2026-12-16T21:47:54.791Z",
+      "lastFailureAt": "2026-12-26T19:32:15.258Z",
       "lastErrorCategory": "bad_request",
-      "lastErrorMessage": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\",
+      "lastErrorMessage": "Model temporarily unavailable.",
       "lastLatencyMs": 4303,
       "lastApiMethod": "auto",
       "testedCapabilities": {
@@ -1539,7 +1548,9 @@
         "interactionsApi": true,
         "testedAt": "2026-12-12T13:32:36.644Z"
       },
-      "interactionsCompatible": true
+      "interactionsCompatible": true,
+      "consecutiveFailures": 2,
+      "cooldownUntil": null
     },
     "groq:allam-2-7b": {
       "provider": "groq",
@@ -1568,13 +1579,13 @@
     "gemini:gemini-3.8-flash": {
       "provider": "gemini",
       "model": "gemini-3.8-flash",
-      "status": "unavailable",
+      "status": "degraded",
       "lastSuccessAt": null,
-      "lastFailureAt": "2026-12-17T20:10:35.762Z",
-      "lastErrorCategory": "provider_error",
-      "lastErrorMessage": "provider_error: {\"error\":{\"code\":504,\"message\":\"Deadline expired before operation could complete.\",\"status\":\"DEADLINE_EXCEEDED\"}}",
+      "lastFailureAt": "2026-12-26T19:32:17.581Z",
+      "lastErrorCategory": "bad_request",
+      "lastErrorMessage": "Model temporarily unavailable.",
       "lastLatencyMs": null,
-      "lastApiMethod": null,
+      "lastApiMethod": "auto",
       "testedCapabilities": {
         "connectivity": true,
         "text": false,
@@ -1582,18 +1593,20 @@
         "interactionsApi": false,
         "testedAt": "2026-12-17T20:10:35.762Z"
       },
-      "interactionsCompatible": false
+      "interactionsCompatible": false,
+      "consecutiveFailures": 2,
+      "cooldownUntil": null
     },
     "gemini:gemini-4-neon": {
       "provider": "gemini",
       "model": "gemini-4-neon",
-      "status": "unavailable",
+      "status": "available",
       "lastSuccessAt": null,
-      "lastFailureAt": "2026-12-21T18:37:12.339Z",
-      "lastErrorCategory": "rate_limit",
-      "lastErrorMessage": "rate_limit: {\"error\":{\"code\":429,\"message\":\"You exceeded your current quota, please check your plan and billing details. For more information on this error, head to: https://aistudio.google.com/docs/rate-limits. To monitor your current usage, head to: https://aistudio.google.com/rate-limit. \\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-4-neon, description: Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-4-neon, description: Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-4-neon, description: Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\n* Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-4-neon, description: Generate content input tokens per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\\nPlease retry in 13h22m55.532232047s.\",\"status\":\"RESOURCE_EXHAUSTED\",\"details\":[{\"@type\":\"type.googleapis.com/google.rpc.Help\",\"links\":[{\"description\":\"Learn more about Gemini API quotas\",\"url\":\"https://aistudio.google.com/docs/rate-limits\"}]},{\"@type\":\"type.googleapis.com/google.rpc.QuotaFailure\",\"violations\":[{\"description\":\"Generate content input tokens per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_input_token_count\",\"quotaId\":\"GenerateContentInputTokensPerModelPerMinute-FreeTier\",\"quotaDimensions\":{\"model\":\"gemini-4-neon\",\"location\":\"global\"}},{\"description\":\"Generate content requests per minute limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerMinutePerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-4-neon\"}},{\"description\":\"Generate content requests per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_requests\",\"quotaId\":\"GenerateRequestsPerDayPerProjectPerModel-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-4-neon\"}},{\"description\":\"Generate content input tokens per day limit exceeded on Free Tier. See https://aistudio.google.com/docs/rate-limits.\",\"quotaMetric\":\"generativelanguage.googleapis.com/generate_content_free_tier_input_token_count\",\"quotaId\":\"GenerateContentInputTokensPerModelPerDay-FreeTier\",\"quotaDimensions\":{\"location\":\"global\",\"model\":\"gemini-4-neon\"}}]},{\"@type\":\"type.googleapis.com/google.rpc.RetryInfo\",\"retryDelay\":\"48175s\"}]}}",
+      "lastFailureAt": "2026-12-26T19:32:13.898Z",
+      "lastErrorCategory": null,
+      "lastErrorMessage": null,
       "lastLatencyMs": null,
-      "lastApiMethod": null,
+      "lastApiMethod": "auto",
       "testedCapabilities": {
         "connectivity": true,
         "text": false,
@@ -1601,15 +1614,68 @@
         "interactionsApi": false,
         "testedAt": "2026-12-21T18:37:12.339Z"
       },
+      "interactionsCompatible": false,
+      "consecutiveFailures": 0,
+      "cooldownUntil": null
+    },
+    "gemini:antigravity-preview-09-2026": {
+      "provider": "gemini",
+      "model": "antigravity-preview-09-2026",
+      "status": "degraded",
+      "consecutiveFailures": 0,
+      "cooldownUntil": null,
+      "lastSuccessAt": null,
+      "lastFailureAt": "2026-12-24T15:38:00.069Z",
+      "lastErrorCategory": "bad_request",
+      "lastErrorMessage": "Model temporarily unavailable.",
+      "lastLatencyMs": null,
+      "lastApiMethod": null,
+      "testedCapabilities": {
+        "connectivity": true,
+        "text": false,
+        "structuredOutput": false,
+        "interactionsApi": false,
+        "testedAt": "2026-12-24T15:38:00.069Z"
+      },
       "interactionsCompatible": false
+    },
+    "gemini:gemini-3.7-flash": {
+      "provider": "gemini",
+      "model": "gemini-3.7-flash",
+      "status": "degraded",
+      "consecutiveFailures": 2,
+      "cooldownUntil": null,
+      "lastSuccessAt": null,
+      "lastFailureAt": "2026-12-26T19:32:17.131Z",
+      "lastErrorCategory": "bad_request",
+      "lastErrorMessage": "Model temporarily unavailable.",
+      "lastLatencyMs": null,
+      "lastApiMethod": "auto",
+      "testedCapabilities": null
+    },
+    "groq:qwen/qwen3.8-27b": {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "status": "available",
+      "consecutiveFailures": 0,
+      "cooldownUntil": null,
+      "lastSuccessAt": "2026-12-25T08:51:37.198Z",
+      "lastFailureAt": "2026-12-25T08:51:54.381Z",
+      "lastErrorCategory": null,
+      "lastErrorMessage": null,
+      "lastLatencyMs": 2272,
+      "lastApiMethod": "chat_completions",
+      "testedCapabilities": null,
+      "recordAsLastUsed": true,
+      "taskKey": "public_ai"
     }
   },
   "lastUsed": {
-    "provider": "gemini",
-    "model": "gemini-3.1-flash-lite",
-    "apiMethod": "interactions",
-    "taskKey": "structured_cms_updates",
-    "at": "2026-12-17T21:06:18.202Z"
+    "provider": "groq",
+    "model": "openai/gpt-oss-120b",
+    "apiMethod": "chat_completions",
+    "taskKey": "public_ai",
+    "at": "2026-12-26T19:32:19.077Z"
   },
   "updatedAt": "2026-12-12T13:32:50.675Z",
   "updatedBy": "ganiyuusman43@gmail.com"

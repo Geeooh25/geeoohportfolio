@@ -3,9 +3,14 @@ const path = require('path');
 const crypto = require('crypto');
 const cmsStore = require('./cmsStoreService');
 const adminAuthService = require('./adminAuthService');
+const commsPolicy = require('./commsPolicyService');
+
+const TEAM_MESSAGE_EDIT_WINDOW_MS = 15 * 60 * 1000;
 
 const DATA_DIR = path.resolve(__dirname, '../../data');
 const TEAM_CHAT_FILE = path.join(DATA_DIR, 'team-chat.json');
+
+const { writeAtomicSync } = require('./atomicJsonStore');
 
 function ensureDir(dir) {
   if (!fs.existsSync(dir)) {
@@ -14,10 +19,9 @@ function ensureDir(dir) {
 }
 
 function writeJsonAtomic(filePath, data) {
-  ensureDir(path.dirname(filePath));
-  const tmp = `${filePath}.tmp.${process.pid}.${Date.now()}`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmp, filePath);
+  return writeAtomicSync(filePath, data, {
+    publicErrorMessage: 'Unable to save team messaging state right now. Please try again.'
+  });
 }
 
 function getDefaultState() {
@@ -25,6 +29,8 @@ function getDefaultState() {
     version: 1,
     conversations: [],
     messages: [],
+    attachmentOwners: {},
+    revokedTeamFiles: [],
     updatedAt: new Date().toISOString()
   };
 }
@@ -41,12 +47,13 @@ function loadState() {
           conversations: Array.isArray(parsed.conversations) ? parsed.conversations : [],
           messages: Array.isArray(parsed.messages) ? parsed.messages : [],
           attachmentOwners: parsed.attachmentOwners && typeof parsed.attachmentOwners === 'object' ? parsed.attachmentOwners : {},
+          revokedTeamFiles: Array.isArray(parsed.revokedTeamFiles) ? parsed.revokedTeamFiles : [],
           updatedAt: parsed.updatedAt || new Date().toISOString()
         };
       }
     }
   } catch (_) {}
-  const def = { ...getDefaultState(), attachmentOwners: {} };
+  const def = getDefaultState();
   writeJsonAtomic(TEAM_CHAT_FILE, def);
   return def;
 }
@@ -136,7 +143,7 @@ async function hydrateFromMongoIfAvailable() {
     }
 
     if (dirty) {
-      saveState(st, { changedConversations: [conv], changedMessages: [msg] });
+      saveState(st);
     }
     return true;
   } catch (_) {
@@ -162,13 +169,12 @@ function resolveUserEmail(user) {
   return normalizeEmail(user.email || user.sub || '');
 }
 
+function getTeamPermissions() {
+  return commsPolicy.getEffectivePolicies().teamPermissions;
+}
+
 function isSharedCommunicationEnabled() {
-  try {
-    const settings = cmsStore.getSettings({ isAdmin: true });
-    return Boolean(settings?.teamCommunication?.sharedTeamCommunicationEnabled);
-  } catch (_) {
-    return false;
-  }
+  return Boolean(getTeamPermissions().sharedTeamCommunicationEnabled);
 }
 
 function isActiveMemberAccount(acc) {
@@ -179,7 +185,7 @@ function isActiveMemberAccount(acc) {
   return true;
 }
 
-function listDirectoryMembers() {
+function listAllActiveMembers() {
   const users = typeof cmsStore.listUsers === 'function' ? cmsStore.listUsers({ includeExpired: false }) : [];
   const byEmail = new Map();
 
@@ -201,7 +207,9 @@ function listDirectoryMembers() {
 
   // Ensure owner/bootstrap admin configured in auth service is included
   try {
-    const primaryEmail = normalizeEmail(adminAuthService.getPrimaryAdminEmail?.() || '');
+    const primaryEmail = normalizeEmail(
+      adminAuthService.getPrimaryOwnerEmail?.() || adminAuthService.getPrimaryAdminEmail?.() || ''
+    );
     if (primaryEmail && !byEmail.has(primaryEmail)) {
       const owner = adminAuthService.findAccountByEmail(primaryEmail);
       if (owner && isActiveMemberAccount(owner)) {
@@ -228,10 +236,17 @@ function listDirectoryMembers() {
   });
 }
 
+function listDirectoryMembers(viewerActor = null) {
+  const all = listAllActiveMembers();
+  if (!viewerActor) return all;
+  const perms = getTeamPermissions();
+  return all.filter((m) => commsPolicy.isMemberDiscoverable(viewerActor, m, perms));
+}
+
 function findMemberByEmail(email) {
   const clean = normalizeEmail(email);
   if (!clean) return null;
-  const members = listDirectoryMembers();
+  const members = listAllActiveMembers();
   const fromList = members.find((m) => m.email === clean);
   if (fromList) return fromList;
   const live = adminAuthService.findAccountByEmail(clean);
@@ -248,22 +263,63 @@ function findMemberByEmail(email) {
   };
 }
 
-function canAccessConversation(conv, user, sharedEnabled = isSharedCommunicationEnabled()) {
+function resolveTeamPermsArg(permsOrShared) {
+  if (permsOrShared && typeof permsOrShared === 'object') return permsOrShared;
+  const perms = getTeamPermissions();
+  if (typeof permsOrShared === 'boolean') {
+    return { ...perms, sharedTeamCommunicationEnabled: permsOrShared };
+  }
+  return perms;
+}
+
+function canAccessConversation(conv, user, permsOrShared = null) {
   if (!conv || !user) return false;
   const email = resolveUserEmail(user);
   if (!email) return false;
+  const perms = resolveTeamPermsArg(permsOrShared);
   const type = conv.type || 'direct';
+
   if (type === 'shared' || type === 'announcement') {
-    return Boolean(sharedEnabled);
+    return commsPolicy.canMemberJoinOrViewSharedChannel(conv, user, perms);
   }
+
   const participants = Array.isArray(conv.participantEmails) ? conv.participantEmails.map(normalizeEmail) : [];
-  return participants.includes(email);
+  if (!participants.includes(email)) return false;
+
+  if (type === 'direct') {
+    if (commsPolicy.isOwnerActor(user)) return true;
+    const otherEmail = participants.find((e) => e !== email) || '';
+    const peerMember = findMemberByEmail(otherEmail) || { email: otherEmail, role: 'viewer' };
+    if (commsPolicy.isOwnerActor(peerMember)) {
+      if (commsPolicy.normalizeRole(user.role) === 'viewer' && perms.viewerMessagingMode === 'disabled') {
+        return false;
+      }
+      return true;
+    }
+    return commsPolicy.isDirectMessageAllowed(user, peerMember, perms, {
+      isExistingConversation: true,
+      conversationCreatedAt: conv.createdAt
+    });
+  }
+
+  if (type === 'group') {
+    if (commsPolicy.normalizeRole(user.role) === 'viewer' && perms.viewerMessagingMode === 'disabled') {
+      return false;
+    }
+    return true;
+  }
+
+  return true;
 }
 
-function canPostInConversation(conv, user, sharedEnabled = isSharedCommunicationEnabled()) {
-  if (!canAccessConversation(conv, user, sharedEnabled)) return false;
+function canPostInConversation(conv, user, permsOrShared = null) {
+  const perms = resolveTeamPermsArg(permsOrShared);
+  if (!canAccessConversation(conv, user, perms)) return false;
+  const role = commsPolicy.normalizeRole(user.role);
+  if (role === 'viewer' && perms.viewerMessagingMode === 'disabled') {
+    return false;
+  }
   if (conv.type === 'announcement') {
-    const role = String(user.role || '').toLowerCase();
     return role === 'admin' || role === 'editor' || Boolean(user.isOwner);
   }
   return true;
@@ -396,11 +452,12 @@ function listConversationsForUser(user) {
   }
 
   const viewerEmail = resolveUserEmail(user);
-  const members = listDirectoryMembers();
+  const members = listAllActiveMembers();
   const membersMap = new Map(members.map((m) => [m.email, m]));
+  const perms = getTeamPermissions();
 
   const accessible = st.conversations
-    .filter((c) => canAccessConversation(c, user, sharedEnabled))
+    .filter((c) => canAccessConversation(c, user, perms))
     .map((c) => buildConversationView(c, viewerEmail, st.messages, membersMap))
     .sort((a, b) => new Date(b.lastMessageAt || 0) - new Date(a.lastMessageAt || 0));
 
@@ -408,6 +465,7 @@ function listConversationsForUser(user) {
 
   return {
     sharedEnabled,
+    teamPermissions: perms,
     conversations: accessible,
     unreadTotal
   };
@@ -415,27 +473,29 @@ function listConversationsForUser(user) {
 
 function getConversationForUser(conversationId, user) {
   const st = loadState();
-  const sharedEnabled = isSharedCommunicationEnabled();
-  if (sharedEnabled) {
+  const perms = getTeamPermissions();
+  const sharedEnabled = Boolean(perms.sharedTeamCommunicationEnabled);
+  if (sharedEnabled || commsPolicy.isOwnerActor(user)) {
     const added = ensureDefaultSharedChannels(st);
     if (added) saveState(st);
   }
   const conv = st.conversations.find((c) => c._id === conversationId);
   if (!conv) return { status: 404, message: 'Team conversation not found.' };
-  if (!canAccessConversation(conv, user, sharedEnabled)) {
+  if (!canAccessConversation(conv, user, perms)) {
     return {
       status: 403,
       message: (conv.type === 'shared' || conv.type === 'announcement') && !sharedEnabled
         ? 'Shared team communication is currently disabled by the Workspace Owner.'
-        : 'You do not have permission to access this private conversation.'
+        : 'You do not have permission to access this conversation.'
     };
   }
   const viewerEmail = resolveUserEmail(user);
-  const members = listDirectoryMembers();
+  const members = listAllActiveMembers();
   const membersMap = new Map(members.map((m) => [m.email, m]));
   return {
     status: 200,
     sharedEnabled,
+    teamPermissions: perms,
     conversation: buildConversationView(conv, viewerEmail, st.messages, membersMap),
     rawConversation: conv
   };
@@ -445,26 +505,32 @@ function createOrOpenConversation({ type = 'direct', name = '', description = ''
   const actorEmail = resolveUserEmail(actor);
   if (!actorEmail) return { status: 401, message: 'Authentication required.' };
   const cleanType = ['direct', 'group', 'shared', 'announcement'].includes(type) ? type : 'direct';
-  const sharedEnabled = isSharedCommunicationEnabled();
+  const perms = getTeamPermissions();
+  const sharedEnabled = Boolean(perms.sharedTeamCommunicationEnabled);
+  const actorRole = commsPolicy.normalizeRole(actor.role);
 
   if (cleanType === 'shared' || cleanType === 'announcement') {
-    if (!sharedEnabled) {
+    if (!commsPolicy.isOwnerActor(actor) && !sharedEnabled) {
       return { status: 403, message: 'Shared team communication is currently disabled by the Workspace Owner.' };
     }
-    const role = String(actor.role || '').toLowerCase();
-    if (cleanType === 'announcement' && role === 'viewer') {
+    if (!commsPolicy.isOwnerActor(actor) && actorRole === 'viewer') {
+      return { status: 403, message: 'Viewers cannot create shared spaces.' };
+    }
+    if (cleanType === 'announcement' && actorRole === 'viewer') {
       return { status: 403, message: 'Only Admins or Editors can create announcement spaces.' };
     }
   }
 
   const st = loadState();
   const now = new Date().toISOString();
-  const members = listDirectoryMembers();
+  const members = listAllActiveMembers();
   const membersMap = new Map(members.map((m) => [m.email, m]));
 
   if (cleanType === 'direct') {
     const peerEmail = normalizeEmail(targetEmail || participantEmails[0]);
-    if (!peerEmail) return { status: 400, message: 'Please select a team member for direct message.' };
+    if (!peerEmail || peerEmail === actorEmail) {
+      return { status: 400, message: 'Please select another team member for direct message.' };
+    }
     const peerMember = findMemberByEmail(peerEmail);
     if (!peerMember) return { status: 404, message: 'Selected team member was not found or is inactive.' };
 
@@ -475,11 +541,21 @@ function createOrOpenConversation({ type = 'direct', name = '', description = ''
       return p.length === pair.length && p.every((e, i) => e === pair[i]);
     });
     if (existing) {
+      if (!canAccessConversation(existing, actor, perms)) {
+        return { status: 403, message: 'Direct messaging between these team members is disabled by the Workspace Owner.' };
+      }
       return {
         status: 200,
         existing: true,
         conversation: buildConversationView(existing, actorEmail, st.messages, membersMap)
       };
+    }
+
+    if (!commsPolicy.isOwnerActor(actor) && actorRole === 'viewer' && perms.viewerMessagingMode === 'reply_only') {
+      return { status: 403, message: 'Viewer accounts can reply in existing threads but cannot initiate new direct messages.' };
+    }
+    if (!commsPolicy.isDirectMessageAllowed(actor, peerMember, perms, { isExistingConversation: false })) {
+      return { status: 403, message: 'Direct messaging is restricted by Workspace Owner policy.' };
     }
 
     const conv = {
@@ -508,14 +584,25 @@ function createOrOpenConversation({ type = 'direct', name = '', description = ''
   }
 
   if (cleanType === 'group') {
+    if (!commsPolicy.canCreateGroupConversation(actor, perms)) {
+      return { status: 403, message: 'Group chat creation is restricted by the Workspace Owner.' };
+    }
     const cleanName = String(name || '').trim().slice(0, 80);
     if (!cleanName) return { status: 400, message: 'Group name is required.' };
     const list = Array.from(
       new Set([actorEmail, ...(Array.isArray(participantEmails) ? participantEmails.map(normalizeEmail) : [])].filter(Boolean))
     );
-    const validMembers = list.filter((e) => e === actorEmail || Boolean(findMemberByEmail(e)));
+    const validMembers = list.filter((e) => {
+      if (e === actorEmail) return true;
+      const m = findMemberByEmail(e);
+      if (!m) return false;
+      if (commsPolicy.normalizeRole(m.role) === 'viewer' && perms.viewerMessagingMode === 'disabled' && !commsPolicy.isOwnerActor(actor)) {
+        return false;
+      }
+      return true;
+    });
     if (validMembers.length < 2) {
-      return { status: 400, message: 'Please select at least one other active team member for the private group.' };
+      return { status: 400, message: 'Please select at least one other authorized active team member for the private group.' };
     }
     const conv = {
       _id: 'team_grp_' + Date.now() + '_' + crypto.randomBytes(3).toString('hex'),
@@ -617,20 +704,42 @@ function updateGroupConversation(conversationId, { name, addEmail, removeEmail }
   };
 }
 
-function getMessagesForUser(conversationId, user) {
+function sanitizeTeamMessageForViewer(msg, conv, members) {
+  if (!msg) return null;
+  const { editHistory, deletedForEmails, deletedAudit, ...rest } = msg;
+  const deliveryStatus = computeMessageStatusForSender(msg, conv, members);
+  if (rest.deletedForEveryone) {
+    return {
+      ...rest,
+      content: 'This message was deleted',
+      attachments: [],
+      deletedForEveryone: true,
+      deliveryStatus
+    };
+  }
+  return { ...rest, deliveryStatus };
+}
+
+function getMessagesForUser(conversationId, user, { after = '' } = {}) {
   const access = getConversationForUser(conversationId, user);
   if (access.status !== 200) return access;
 
   const st = loadState();
-  const members = listDirectoryMembers();
+  const viewerEmail = resolveUserEmail(user);
+  const members = listAllActiveMembers();
   const rawConv = access.rawConversation;
+  const parsedAfter = after ? Date.parse(String(after)) : NaN;
+  const hasAfter = Number.isFinite(parsedAfter) && parsedAfter > 0;
   const msgs = st.messages
-    .filter((m) => m.conversationId === conversationId)
+    .filter((m) => {
+      if (m.conversationId !== conversationId) return false;
+      if (viewerEmail && Array.isArray(m.deletedForEmails) && m.deletedForEmails.includes(viewerEmail)) return false;
+      if (!hasAfter) return true;
+      return new Date(m.createdAt || 0).getTime() > parsedAfter;
+    })
     .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0))
-    .map((m) => ({
-      ...m,
-      deliveryStatus: computeMessageStatusForSender(m, rawConv, members)
-    }));
+    .map((m) => sanitizeTeamMessageForViewer(m, rawConv, members))
+    .filter(Boolean);
 
   return {
     status: 200,
@@ -718,13 +827,14 @@ function postMessage({ conversationId, content = '', attachments = [], clientMes
   };
   st.messages.push(msg);
 
-  conv.lastMessageText = cleanContent || (safeAttachments[0] ? `[Attachment: ${safeAttachments[0].name}]` : '');
+  const previewText = (cleanContent ? cleanContent.replace(/\s+/g, ' ').trim().slice(0, 220) : '') || (safeAttachments[0] ? `📎 ${safeAttachments[0].name}` : '');
+  conv.lastMessageText = previewText;
   conv.lastMessageSenderName = actor.name || actorEmail;
   conv.lastMessageSenderEmail = actorEmail;
   conv.lastMessageAt = now;
   conv.updatedAt = now;
 
-  saveState(st);
+  saveState(st, { changedConversations: [conv], changedMessages: [msg] });
 
   const members = listDirectoryMembers();
   const membersMap = new Map(members.map((m) => [m.email, m]));
@@ -737,22 +847,191 @@ function postMessage({ conversationId, content = '', attachments = [], clientMes
   };
 }
 
-function getAuthorizedRecipientEmails(conv, members = listDirectoryMembers()) {
+function getAuthorizedRecipientEmails(conv, members = listAllActiveMembers()) {
   if (!conv) return [];
+  const perms = getTeamPermissions();
   if (conv.type === 'direct' || conv.type === 'group') {
     return Array.from(new Set((conv.participantEmails || []).map(normalizeEmail).filter(Boolean)));
   }
-  return Array.from(new Set(members.map((m) => m.email).filter(Boolean)));
+  return Array.from(
+    new Set(
+      members
+        .filter((m) => commsPolicy.canMemberJoinOrViewSharedChannel(conv, m, perms))
+        .map((m) => m.email)
+        .filter(Boolean)
+    )
+  );
+}
+
+function unlinkLocalTeamAttachment(urlStr) {
+  if (!urlStr || typeof urlStr !== 'string') return '';
+  const cleanUrl = urlStr.split('?')[0];
+  const m = cleanUrl.match(/\/(?:api\/v1\/comms\/team\/uploads|uploads\/team)\/([^/?#]+)$/);
+  if (!m) return '';
+  const filename = path.basename(decodeURIComponent(m[1]));
+  if (!filename) return '';
+  const roots = [
+    path.resolve(__dirname, '../../uploads/team'),
+    path.resolve(__dirname, '../uploads/team')
+  ];
+  for (const root of roots) {
+    const candidate = path.resolve(root, filename);
+    if (candidate.startsWith(root + path.sep) && fs.existsSync(candidate)) {
+      try { fs.unlinkSync(candidate); } catch (_) {}
+    }
+  }
+  return filename;
+}
+
+function editMessage({ conversationId, messageId, content = '' } = {}, actor) {
+  const actorEmail = resolveUserEmail(actor);
+  if (!actorEmail) return { status: 401, message: 'Authentication required.' };
+  const cleanContent = String(content || '').trim().slice(0, 5000);
+  if (!cleanContent) return { status: 400, message: 'Message content cannot be empty.' };
+
+  const st = loadState();
+  const conv = st.conversations.find((c) => c._id === conversationId);
+  if (!conv) return { status: 404, message: 'Team conversation not found.' };
+  if (!canAccessConversation(conv, actor)) {
+    return { status: 403, message: 'You do not have permission to access this conversation.' };
+  }
+  const msg = st.messages.find((m) => m.conversationId === conversationId && String(m._id) === String(messageId));
+  if (!msg) return { status: 404, message: 'Message not found.' };
+  if (msg.deletedForEveryone) return { status: 400, message: 'Deleted messages cannot be edited.' };
+  if (normalizeEmail(msg.sender?.email) !== actorEmail) {
+    return { status: 403, message: 'Only the original sender can edit this message.' };
+  }
+  const createdMs = new Date(msg.createdAt || 0).getTime();
+  if (!Number.isFinite(createdMs) || Date.now() - createdMs > TEAM_MESSAGE_EDIT_WINDOW_MS) {
+    return { status: 403, message: 'Messages can only be edited within 15 minutes of sending.' };
+  }
+
+  const nowIso = new Date().toISOString();
+  if (!Array.isArray(msg.editHistory)) msg.editHistory = [];
+  msg.editHistory.push({
+    previousContent: msg.content || '',
+    editedAt: nowIso,
+    editedBy: actorEmail
+  });
+  msg.content = cleanContent;
+  msg.edited = true;
+  msg.editedAt = nowIso;
+
+  const latest = st.messages
+    .filter((m) => m.conversationId === conversationId)
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))[0];
+  if (latest && String(latest._id) === String(msg._id)) {
+    conv.lastMessageText = cleanContent.replace(/\s+/g, ' ').trim().slice(0, 220);
+  }
+  conv.updatedAt = nowIso;
+  saveState(st, { changedConversations: [conv], changedMessages: [msg] });
+
+  const members = listAllActiveMembers();
+  const membersMap = new Map(members.map((m) => [m.email, m]));
+  return {
+    status: 200,
+    message: sanitizeTeamMessageForViewer(msg, conv, members),
+    conversation: buildConversationView(conv, actorEmail, st.messages, membersMap),
+    recipientEmails: getAuthorizedRecipientEmails(conv, members)
+  };
+}
+
+function deleteMessage({ conversationId, messageId, mode = 'me' } = {}, actor) {
+  const actorEmail = resolveUserEmail(actor);
+  if (!actorEmail) return { status: 401, message: 'Authentication required.' };
+  const cleanMode = mode === 'everyone' ? 'everyone' : 'me';
+
+  const st = loadState();
+  const conv = st.conversations.find((c) => c._id === conversationId);
+  if (!conv) return { status: 404, message: 'Team conversation not found.' };
+  if (!canAccessConversation(conv, actor)) {
+    return { status: 403, message: 'You do not have permission to access this conversation.' };
+  }
+  const msg = st.messages.find((m) => m.conversationId === conversationId && String(m._id) === String(messageId));
+  if (!msg) return { status: 404, message: 'Message not found.' };
+
+  if (cleanMode === 'me') {
+    if (!Array.isArray(msg.deletedForEmails)) msg.deletedForEmails = [];
+    if (!msg.deletedForEmails.includes(actorEmail)) {
+      msg.deletedForEmails.push(actorEmail);
+      saveState(st, { changedMessages: [msg] });
+    }
+    return {
+      status: 200,
+      mode: 'me',
+      conversationId,
+      messageId: String(msg._id),
+      actorEmail
+    };
+  }
+
+  if (normalizeEmail(msg.sender?.email) !== actorEmail) {
+    return { status: 403, message: 'Only the original sender can delete a message for everyone.' };
+  }
+  const createdMs = new Date(msg.createdAt || 0).getTime();
+  if (!Number.isFinite(createdMs) || Date.now() - createdMs > TEAM_MESSAGE_EDIT_WINDOW_MS) {
+    return { status: 403, message: 'Messages can only be deleted for everyone within 15 minutes of sending.' };
+  }
+
+  const nowIso = new Date().toISOString();
+  const revokedFiles = [];
+  if (Array.isArray(msg.attachments)) {
+    for (const att of msg.attachments) {
+      if (att?.url) {
+        const f = unlinkLocalTeamAttachment(att.url);
+        if (f) revokedFiles.push(f);
+      }
+    }
+  }
+  if (revokedFiles.length) {
+    if (!Array.isArray(st.revokedTeamFiles)) st.revokedTeamFiles = [];
+    for (const rf of revokedFiles) {
+      if (!st.revokedTeamFiles.includes(rf)) st.revokedTeamFiles.push(rf);
+    }
+  }
+
+  msg.deletedAudit = {
+    previousContent: msg.content || '',
+    previousAttachments: Array.isArray(msg.attachments) ? msg.attachments : [],
+    deletedAt: nowIso,
+    deletedBy: actorEmail
+  };
+  msg.deletedForEveryone = true;
+  msg.deletedAt = nowIso;
+  msg.deletedBy = actorEmail;
+  msg.content = 'This message was deleted';
+  msg.attachments = [];
+
+  const latest = st.messages
+    .filter((m) => m.conversationId === conversationId)
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))[0];
+  if (latest && String(latest._id) === String(msg._id)) {
+    conv.lastMessageText = 'This message was deleted';
+  }
+  conv.updatedAt = nowIso;
+  saveState(st, { changedConversations: [conv], changedMessages: [msg] });
+
+  const members = listAllActiveMembers();
+  const membersMap = new Map(members.map((m) => [m.email, m]));
+  return {
+    status: 200,
+    mode: 'everyone',
+    conversationId,
+    messageId: String(msg._id),
+    message: sanitizeTeamMessageForViewer(msg, conv, members),
+    conversation: buildConversationView(conv, actorEmail, st.messages, membersMap),
+    recipientEmails: getAuthorizedRecipientEmails(conv, members)
+  };
 }
 
 function markReceipt({ conversationId, mode = 'delivered', messageIds = [] } = {}, actor) {
   const actorEmail = resolveUserEmail(actor);
   if (!actorEmail) return { status: 401, message: 'Authentication required.' };
   const st = loadState();
-  const sharedEnabled = isSharedCommunicationEnabled();
+  const perms = getTeamPermissions();
   const conv = st.conversations.find((c) => c._id === conversationId);
   if (!conv) return { status: 404, message: 'Team conversation not found.' };
-  if (!canAccessConversation(conv, actor, sharedEnabled)) {
+  if (!canAccessConversation(conv, actor, perms)) {
     return { status: 403, message: 'Access denied.' };
   }
 
@@ -787,7 +1066,7 @@ function markReceipt({ conversationId, mode = 'delivered', messageIds = [] } = {
     saveState(st, { changedMessages });
   }
 
-  const members = listDirectoryMembers();
+  const members = listAllActiveMembers();
   const updatedMessages = st.messages
     .filter((m) => updatedIds.includes(m._id))
     .map((m) => ({
@@ -828,20 +1107,32 @@ function registerTeamAttachment(filename, user) {
   return true;
 }
 
+function isTeamAttachmentRevoked(filename) {
+  if (!filename) return false;
+  const cleanName = path.basename(String(filename));
+  const st = loadState();
+  return Array.isArray(st.revokedTeamFiles) && st.revokedTeamFiles.includes(cleanName);
+}
+
 function canAccessTeamAttachment(filename, user) {
   if (!filename || !user) return false;
   const cleanName = path.basename(String(filename));
   const actorEmail = resolveUserEmail(user);
   if (!actorEmail) return false;
   const st = loadState();
-  const sharedEnabled = isSharedCommunicationEnabled();
+  if (Array.isArray(st.revokedTeamFiles) && st.revokedTeamFiles.includes(cleanName)) {
+    return false;
+  }
+  const perms = getTeamPermissions();
   const matchingMsgs = st.messages.filter((m) =>
-    Array.isArray(m.attachments) && m.attachments.some((a) => String(a.url || '').endsWith('/' + cleanName))
+    !m.deletedForEveryone &&
+    Array.isArray(m.attachments) &&
+    m.attachments.some((a) => String(a.url || '').endsWith('/' + cleanName))
   );
   if (matchingMsgs.length > 0) {
     return matchingMsgs.some((m) => {
       const conv = st.conversations.find((c) => c._id === m.conversationId);
-      return conv && canAccessConversation(conv, user, sharedEnabled);
+      return conv && canAccessConversation(conv, user, perms);
     });
   }
   const ownerMeta = st.attachmentOwners && st.attachmentOwners[cleanName];
@@ -852,7 +1143,9 @@ function canAccessTeamAttachment(filename, user) {
 }
 
 module.exports = {
+  getTeamPermissions,
   isSharedCommunicationEnabled,
+  listAllActiveMembers,
   listDirectoryMembers,
   findMemberByEmail,
   canAccessConversation,
@@ -863,10 +1156,13 @@ module.exports = {
   updateGroupConversation,
   getMessagesForUser,
   postMessage,
+  editMessage,
+  deleteMessage,
   markReceipt,
   getAuthorizedRecipientEmails,
   getTotalUnreadForUser,
   registerTeamAttachment,
+  isTeamAttachmentRevoked,
   canAccessTeamAttachment,
   hydrateFromMongoIfAvailable
 };

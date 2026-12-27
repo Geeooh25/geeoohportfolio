@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { writeAtomicSync } = require('./atomicJsonStore');
 
 const DATA_DIR = path.resolve(__dirname, '../../data');
 const SECURITY_FILE = path.join(DATA_DIR, 'auth-security.json');
@@ -119,10 +120,10 @@ function loadState() {
 function saveState(state, options = {}) {
   ensureDataDir();
   const pruned = pruneExpiredState(state);
+  writeAtomicSync(SECURITY_FILE, pruned, {
+    publicErrorMessage: 'Unable to save security state right now. Please try again.'
+  });
   cachedSecurityState = pruned;
-  const tmp = `${SECURITY_FILE}.${process.pid}.${Date.now()}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(pruned, null, 2), 'utf8');
-  fs.renameSync(tmp, SECURITY_FILE);
   if (!options.skipMongoSync) {
     syncToMongoAsync(pruned);
   }
@@ -272,10 +273,10 @@ function getOrCreateLocalFallbackKey() {
   ensureDataDir();
   const generated = crypto.randomBytes(32);
   try {
-    const tmp = `${FALLBACK_TOTP_KEY_FILE}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, generated.toString('hex'), { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(tmp, FALLBACK_TOTP_KEY_FILE);
-    try { fs.chmodSync(FALLBACK_TOTP_KEY_FILE, 0o600); } catch (_) {}
+    writeAtomicSync(FALLBACK_TOTP_KEY_FILE, generated.toString('hex'), {
+      raw: true,
+      mode: 0o600
+    });
   } catch (_) {}
   ephemeralTotpKey = generated;
   return ephemeralTotpKey;

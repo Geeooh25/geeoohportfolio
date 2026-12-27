@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const securityStore = require('./authSecurityStore');
+const { writeAtomicSync } = require('./atomicJsonStore');
 
 const DATA_DIR = path.resolve(__dirname, '../../data');
 const AUTH_FILE = path.join(DATA_DIR, 'admin-auth.json');
@@ -36,10 +37,7 @@ function getSigningSecret() {
   ensureDataDir();
   const generated = crypto.randomBytes(32).toString('hex');
   try {
-    const tmp = `${FALLBACK_JWT_KEY_FILE}.${process.pid}.tmp`;
-    fs.writeFileSync(tmp, generated, { encoding: 'utf8', mode: 0o600 });
-    fs.renameSync(tmp, FALLBACK_JWT_KEY_FILE);
-    try { fs.chmodSync(FALLBACK_JWT_KEY_FILE, 0o600); } catch (_) {}
+    writeAtomicSync(FALLBACK_JWT_KEY_FILE, generated, { raw: true, mode: 0o600 });
   } catch (_) {}
   ephemeralSecret = generated;
   return ephemeralSecret;
@@ -99,9 +97,9 @@ function readStoredAuthFile() {
 
 function writeStoredAuthFile(record) {
   ensureDataDir();
-  const tmp = `${AUTH_FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(record, null, 2), 'utf8');
-  fs.renameSync(tmp, AUTH_FILE);
+  writeAtomicSync(AUTH_FILE, record, {
+    publicErrorMessage: 'Unable to save admin credentials right now. Please try again.'
+  });
 }
 
 function loadAdminRecord() {
@@ -1111,6 +1109,49 @@ function enforceUserSocketAccess(email, reason = 'expired', message = '') {
   return disconnected;
 }
 
+function syncUserSocketRole(email, updatedUser = {}) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanEmail) return 0;
+  let updated = 0;
+  try {
+    const monitoringService = require('./monitoringService');
+    const io = typeof monitoringService.getIo === 'function' ? monitoringService.getIo() : null;
+    if (!io || !io.sockets || !io.sockets.sockets) return 0;
+    const isBlocked =
+      updatedUser.active === false ||
+      updatedUser.accessStatus === 'revoked' ||
+      updatedUser.accessStatus === 'expired';
+    if (isBlocked) {
+      return enforceUserSocketAccess(
+        cleanEmail,
+        updatedUser.accessStatus === 'revoked' ? 'revoked' : 'expired'
+      );
+    }
+    const nextRole = VALID_ROLES.includes(updatedUser.role) ? updatedUser.role : 'viewer';
+    const nextIsOwner = Boolean(updatedUser.isOwner && nextRole === 'admin' && !updatedUser.isTemporary);
+    const nextPerms = getUserPermissions(nextRole, nextIsOwner, Boolean(updatedUser.isTemporary));
+    for (const sock of io.sockets.sockets.values()) {
+      if (!sock || !sock.data?.isAdmin) continue;
+      const sockEmail = String(sock.data?.adminEmail || '').trim().toLowerCase();
+      if (sockEmail !== cleanEmail) continue;
+      sock.data.adminRole = nextRole;
+      sock.data.isOwner = nextIsOwner;
+      if (updatedUser.name) sock.data.adminName = updatedUser.name;
+      try {
+        sock.emit('admin:session-updated', {
+          email: cleanEmail,
+          name: updatedUser.name || sock.data.adminName,
+          role: nextRole,
+          isOwner: nextIsOwner,
+          permissions: nextPerms
+        });
+      } catch (_) {}
+      updated++;
+    }
+  } catch (_) {}
+  return updated;
+}
+
 module.exports = {
   VALID_ROLES,
   SESSION_COOKIE_NAME,
@@ -1155,5 +1196,6 @@ module.exports = {
   requireRole,
   requireOwner,
   enforceUserSocketAccess,
+  syncUserSocketRole,
   isPersistentJwtConfigured
 };

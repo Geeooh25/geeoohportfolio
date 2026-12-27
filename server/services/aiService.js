@@ -377,7 +377,7 @@ async function runSingleGeminiModel({ apiKey, model, apiMethod = 'auto', systemI
   return { text, provider: 'gemini', model, apiMethod: 'generateContent', latencyMs };
 }
 
-async function callGemini({ systemInstruction, historyMessages, userMessage, candidateModels = null, onChunk }) {
+async function callGemini({ systemInstruction, historyMessages, userMessage, imageAttachment = null, candidateModels = null, onChunk }) {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     throw Object.assign(new Error('GEMINI_API_KEY not configured'), { status: 401 });
@@ -390,8 +390,17 @@ async function callGemini({ systemInstruction, historyMessages, userMessage, can
     if (!text) continue;
     contents.push({ role, parts: [{ text }] });
   }
+  const hasInlineImage = Boolean(imageAttachment && imageAttachment.base64Data && imageAttachment.mimeType);
   if (!contents.length || contents[contents.length - 1].role !== 'user') {
-    contents.push({ role: 'user', parts: [{ text: String(userMessage || '') }] });
+    const parts = [{ text: String(userMessage || (hasInlineImage ? 'Inspect the attached image and answer helpfully.' : '')) }];
+    if (hasInlineImage) {
+      parts.push({ inlineData: { mimeType: imageAttachment.mimeType, data: imageAttachment.base64Data } });
+    }
+    contents.push({ role: 'user', parts });
+  } else if (hasInlineImage) {
+    contents[contents.length - 1].parts.push({
+      inlineData: { mimeType: imageAttachment.mimeType, data: imageAttachment.base64Data }
+    });
   }
 
   const modelsToTry = Array.isArray(candidateModels) && candidateModels.length
@@ -403,27 +412,57 @@ async function callGemini({ systemInstruction, historyMessages, userMessage, can
       ];
 
   let lastErr = null;
+  let lastClassified = null;
+  let firstCompatibleModel = null;
+  const cfg = aiModelService.loadModelConfig();
   for (const entry of modelsToTry) {
     const model = typeof entry === 'string' ? entry : entry.model;
-    const apiMethod = typeof entry === 'string' ? 'generateContent' : (entry.apiMethod || 'generateContent');
-    if (aiModelService.DEPRECATIONS_BLOCKED_RE.test(model)) continue;
+    const rawMethod = typeof entry === 'string' ? 'generateContent' : (entry.apiMethod || 'generateContent');
+    // Multimodal image bytes require generateContent rather than text-only Interactions adapter
+    const apiMethod = hasInlineImage && rawMethod === 'interactions' ? 'generateContent' : rawMethod;
+    if (!model || aiModelService.DEPRECATIONS_BLOCKED_RE.test(model)) continue;
+    const health = aiModelService.getEffectiveModelHealth(cfg, 'gemini', model);
+    if (health.status === aiModelService.MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED) continue;
+    if (health.status === aiModelService.MODEL_HEALTH_STATES.TEMPORARILY_UNAVAILABLE && health.inCooldown) continue;
+    const compat = aiModelService.isModelCompatibleWithTask(cfg, 'gemini', model, 'public_ai', hasInlineImage ? ['multimodal'] : ['text']);
+    if (!compat.ok) continue;
+    if (!firstCompatibleModel) firstCompatibleModel = model;
     try {
-      return await runSingleGeminiModel({ apiKey, model, apiMethod, systemInstruction, contents, historyMessages, userMessage, onChunk });
+      const result = await runSingleGeminiModel({ apiKey, model, apiMethod, systemInstruction, contents, historyMessages, userMessage, onChunk });
+      if (firstCompatibleModel && model !== firstCompatibleModel) {
+        return {
+          ...result,
+          usedFallback: true,
+          fallbackInfo: {
+            usedFallback: true,
+            originalProvider: 'gemini',
+            originalModel: firstCompatibleModel,
+            activeProvider: 'gemini',
+            activeModel: model
+          }
+        };
+      }
+      return result;
     } catch (err) {
       lastErr = err;
-      const cls = aiModelService.classifyProviderError(err, err?.status);
-      aiModelService.updateModelTelemetry('gemini', model, {
-        status: 'unavailable',
-        lastFailureAt: new Date().toISOString(),
-        lastErrorCategory: cls.category,
-        lastErrorMessage: aiModelService.redactSecretText(err.message).slice(0, 200),
-        lastApiMethod: apiMethod
-      });
-      recordModelMetrics({ provider: 'gemini', model, taskKey: 'public_ai', apiMethod, ok: false, errorCategory: cls.category });
-      if (!cls.retryableSameProvider) break;
+      const recorded = aiModelService.classifyAndRecordModelHealth(
+        'gemini',
+        model,
+        err,
+        err?.status,
+        err?.rateLimits || err?.headers,
+        { apiMethod, taskKey: 'public_ai' }
+      );
+      lastClassified = recorded.classified;
+      if (!lastClassified.retryableSameProvider) break;
     }
   }
-  throw lastErr || new Error('Gemini unavailable');
+  const finalErr = lastErr || new Error('Gemini unavailable');
+  if (lastClassified) {
+    finalErr.errorCategory = lastClassified.category;
+    finalErr.httpStatus = lastClassified.httpStatus;
+  }
+  throw finalErr;
 }
 
 async function discoverGroqModels(apiKey) {
@@ -451,6 +490,7 @@ async function discoverGroqModels(apiKey) {
 }
 
 async function runSingleGroqModel({ apiKey, model, messages, onChunk }) {
+  const start = Date.now();
   const wantStream = typeof onChunk === 'function';
   const res = await fetchWithTimeout('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
@@ -469,7 +509,10 @@ async function runSingleGroqModel({ apiKey, model, messages, onChunk }) {
 
   if (!res.ok) {
     const errData = await res.json().catch(() => ({}));
-    throw new Error(errData?.error?.message || `Groq HTTP ${res.status}`);
+    const err = new Error(errData?.error?.message || `Groq HTTP ${res.status}`);
+    err.status = res.status;
+    err.headers = res.headers;
+    throw err;
   }
 
   if (wantStream && res.body && typeof res.body.getReader === 'function') {
@@ -501,67 +544,153 @@ async function runSingleGroqModel({ apiKey, model, messages, onChunk }) {
     }
     const cleaned = fullText.trim();
     if (!cleaned) throw new Error('Empty Groq stream response');
-    return { text: cleaned, provider: 'groq', model };
+    const latencyMs = Date.now() - start;
+    aiModelService.updateModelTelemetry('groq', model, { status: 'available', lastSuccessAt: new Date().toISOString(), lastLatencyMs: latencyMs, lastApiMethod: 'chat_completions', recordAsLastUsed: true, taskKey: 'public_ai' });
+    return { text: cleaned, provider: 'groq', model, apiMethod: 'chat_completions', latencyMs };
   }
 
   const data = await res.json();
   const text = (data?.choices?.[0]?.message?.content || '').trim();
   if (!text) throw new Error('Empty Groq response');
-  return { text, provider: 'groq', model };
+  const latencyMs = Date.now() - start;
+  const u = data?.usage || {};
+  aiModelService.updateModelTelemetry('groq', model, { status: 'available', lastSuccessAt: new Date().toISOString(), lastLatencyMs: latencyMs, lastApiMethod: 'chat_completions', recordAsLastUsed: true, taskKey: 'public_ai' });
+  recordModelMetrics({
+    provider: 'groq',
+    model,
+    taskKey: 'public_ai',
+    apiMethod: 'chat_completions',
+    ok: true,
+    latencyMs,
+    inputTokens: Number(u.prompt_tokens || 0),
+    outputTokens: Number(u.completion_tokens || 0),
+    totalTokens: Number(u.total_tokens || 0)
+  });
+  return { text, provider: 'groq', model, apiMethod: 'chat_completions', latencyMs };
 }
 
-async function callGroq({ systemInstruction, historyMessages, userMessage, onChunk }) {
+const GROQ_VISION_RE = /vision|llama-4-scout|llama-4-maverick/i;
+const GROQ_VISION_MODELS = [
+  'meta-llama/llama-4-scout-17b-16e-instruct',
+  'meta-llama/llama-4-maverick-17b-128e-instruct'
+];
+
+async function callGroq({ systemInstruction, historyMessages, userMessage, imageAttachment = null, candidateModels = null, onChunk }) {
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) {
-    throw new Error('GROQ_API_KEY not configured');
+    throw Object.assign(new Error('GROQ_API_KEY not configured'), { status: 401 });
   }
 
+  const hasInlineImage = Boolean(imageAttachment && imageAttachment.base64Data && imageAttachment.mimeType);
   const messages = [{ role: 'system', content: systemInstruction }];
   for (const m of historyMessages) {
     const role = m.senderType === 'visitor' || m.type === 'visitor' ? 'user' : 'assistant';
     const content = String(m.content || '').trim();
     if (content) messages.push({ role, content });
   }
-  if (messages[messages.length - 1]?.role !== 'user' && userMessage) {
+  if (hasInlineImage) {
+    const promptPart = String(userMessage || 'Inspect the attached image and answer helpfully.');
+    const imageUrl = `data:${imageAttachment.mimeType};base64,${imageAttachment.base64Data}`;
+    const multimodalContent = [
+      { type: 'text', text: promptPart },
+      { type: 'image_url', image_url: { url: imageUrl } }
+    ];
+    if (messages[messages.length - 1]?.role === 'user') {
+      messages[messages.length - 1] = { role: 'user', content: multimodalContent };
+    } else {
+      messages.push({ role: 'user', content: multimodalContent });
+    }
+  } else if (messages[messages.length - 1]?.role !== 'user' && userMessage) {
     messages.push({ role: 'user', content: String(userMessage) });
   }
 
-  const orderedCandidates = cachedWorkingGroqModel
-    ? [cachedWorkingGroqModel, ...GROQ_CANDIDATE_MODELS.filter((m) => m !== cachedWorkingGroqModel)]
-    : GROQ_CANDIDATE_MODELS;
+  const cfg = aiModelService.loadModelConfig();
+  const baseTextCandidates =
+    Array.isArray(candidateModels) && candidateModels.length
+      ? candidateModels
+      : cachedWorkingGroqModel
+        ? [cachedWorkingGroqModel, ...GROQ_CANDIDATE_MODELS.filter((m) => m !== cachedWorkingGroqModel)]
+        : GROQ_CANDIDATE_MODELS;
+
+  const orderedCandidates = hasInlineImage ? GROQ_VISION_MODELS : baseTextCandidates;
 
   const tried = new Set();
   let lastErr = null;
+  let lastClassified = null;
+  let firstCompatibleModel = null;
+
+  const tryGroqModel = async (candidate) => {
+    const modelId = typeof candidate === 'string' ? candidate : candidate?.model;
+    if (!modelId || tried.has(modelId) || aiModelService.DEPRECATIONS_BLOCKED_RE.test(modelId)) return null;
+    tried.add(modelId);
+
+    const health = aiModelService.getEffectiveModelHealth(aiModelService.loadModelConfig(), 'groq', modelId);
+    if (health.status === aiModelService.MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED) return null;
+    if (health.status === aiModelService.MODEL_HEALTH_STATES.TEMPORARILY_UNAVAILABLE && health.inCooldown) return null;
+    const compat = aiModelService.isModelCompatibleWithTask(cfg, 'groq', modelId, 'public_ai', hasInlineImage ? ['multimodal'] : ['text']);
+    if (!compat.ok) return null;
+    if (!firstCompatibleModel) firstCompatibleModel = modelId;
+
+    try {
+      const result = await runSingleGroqModel({ apiKey, model: modelId, messages, onChunk });
+      if (!hasInlineImage) cachedWorkingGroqModel = modelId;
+      if (firstCompatibleModel && modelId !== firstCompatibleModel) {
+        return {
+          ...result,
+          usedFallback: true,
+          fallbackInfo: {
+            usedFallback: true,
+            originalProvider: 'groq',
+            originalModel: firstCompatibleModel,
+            activeProvider: 'groq',
+            activeModel: modelId
+          }
+        };
+      }
+      return result;
+    } catch (err) {
+      if (!hasInlineImage && modelId === cachedWorkingGroqModel) cachedWorkingGroqModel = null;
+      lastErr = err;
+      const recorded = aiModelService.classifyAndRecordModelHealth(
+        'groq',
+        modelId,
+        err,
+        err?.status,
+        err?.headers || err?.rateLimits,
+        { apiMethod: 'chat_completions', taskKey: 'public_ai' }
+      );
+      lastClassified = recorded.classified;
+      return undefined; // signal try next
+    }
+  };
+
   for (const candidate of orderedCandidates) {
-    tried.add(candidate);
-    try {
-      const result = await runSingleGroqModel({ apiKey, model: candidate, messages, onChunk });
-      cachedWorkingGroqModel = candidate;
-      return result;
-    } catch (err) {
-      if (candidate === cachedWorkingGroqModel) cachedWorkingGroqModel = null;
-      lastErr = err;
+    const res = await tryGroqModel(candidate);
+    if (res) return res;
+    if (lastClassified && !lastClassified.retryableSameProvider) break;
+  }
+
+  if (!lastClassified || lastClassified.retryableSameProvider) {
+    const discovered = await discoverGroqModels(apiKey);
+    const discoveredFiltered = hasInlineImage ? discovered.filter((m) => GROQ_VISION_RE.test(m)) : discovered;
+    for (const candidate of discoveredFiltered) {
+      const res = await tryGroqModel(candidate);
+      if (res) return res;
+      if (lastClassified && !lastClassified.retryableSameProvider) break;
     }
   }
 
-  const discovered = await discoverGroqModels(apiKey);
-  for (const candidate of discovered) {
-    if (tried.has(candidate)) continue;
-    tried.add(candidate);
-    try {
-      const result = await runSingleGroqModel({ apiKey, model: candidate, messages, onChunk });
-      cachedWorkingGroqModel = candidate;
-      return result;
-    } catch (err) {
-      lastErr = err;
-    }
+  const finalErr = lastErr || new Error(hasInlineImage ? 'No vision-capable Groq model available' : 'No accessible Groq models found');
+  if (lastClassified) {
+    finalErr.errorCategory = lastClassified.category;
+    finalErr.httpStatus = lastClassified.httpStatus;
   }
-
-  throw lastErr || new Error('No accessible Groq models found');
+  throw finalErr;
 }
 
-async function executePublicCandidates({ systemInstruction, historyMessages, userMessage, onChunk }) {
-  const { candidates } = await aiModelService.getPublicAiCandidateChain();
+async function executePublicCandidates({ systemInstruction, historyMessages, userMessage, imageAttachment = null, onChunk }) {
+  const hasInlineImage = Boolean(imageAttachment && imageAttachment.base64Data && imageAttachment.mimeType);
+  const { candidates } = await aiModelService.getPublicAiCandidateChain(hasInlineImage ? ['multimodal'] : ['text']);
   const ordered = candidates && candidates.length
     ? candidates
     : [
@@ -572,44 +701,81 @@ async function executePublicCandidates({ systemInstruction, historyMessages, use
 
   const geminiEntries = ordered.filter((c) => c.provider === 'gemini');
   const groqEntries = ordered.filter((c) => c.provider === 'groq').map((c) => c.model);
-  const firstIsGroq = ordered[0]?.provider === 'groq';
+  const firstIsGroq = !hasInlineImage && ordered[0]?.provider === 'groq';
 
   const runGeminiChain = () =>
-    callGemini({ systemInstruction, historyMessages, userMessage, candidateModels: geminiEntries, onChunk });
-  const runGroqChain = async () => {
-    const res = await callGroq({
+    callGemini({ systemInstruction, historyMessages, userMessage, imageAttachment, candidateModels: geminiEntries, onChunk });
+  const runGroqChain = () =>
+    callGroq({
       systemInstruction,
       historyMessages,
       userMessage,
+      imageAttachment,
       candidateModels: groqEntries.length ? groqEntries : undefined,
       onChunk
     });
-    recordModelMetrics({ provider: 'groq', model: res.model, taskKey: 'public_ai', apiMethod: 'chat_completions', ok: true });
-    return res;
-  };
 
   const primaryFn = firstIsGroq ? runGroqChain : runGeminiChain;
   const secondaryFn = firstIsGroq ? runGeminiChain : runGroqChain;
   const primaryName = firstIsGroq ? 'groq_text' : 'gemini_text';
   const secondaryName = firstIsGroq ? 'gemini_text' : 'groq_text';
 
+  const primaryEntry = ordered[0] || {};
   try {
-    return await primaryFn();
+    const primaryRes = await primaryFn();
+    if (!primaryRes.usedFallback && primaryEntry.model && primaryRes.model && primaryRes.model !== primaryEntry.model) {
+      return {
+        ...primaryRes,
+        usedFallback: true,
+        fallbackInfo: {
+          usedFallback: true,
+          originalProvider: primaryEntry.provider || (firstIsGroq ? 'groq' : 'gemini'),
+          originalModel: primaryEntry.model,
+          activeProvider: primaryRes.provider,
+          activeModel: primaryRes.model
+        }
+      };
+    }
+    return primaryRes;
   } catch (primaryErr) {
     console.warn(`[aiService] Primary public AI (${primaryName}) failed, attempting fallback:`, aiModelService.redactSecretText(primaryErr.message));
     recordError(primaryName, primaryErr.message);
     try {
-      return await secondaryFn();
+      const res = await secondaryFn();
+      return {
+        ...res,
+        usedFallback: true,
+        fallbackInfo: {
+          usedFallback: true,
+          originalProvider: primaryEntry.provider || (firstIsGroq ? 'groq' : 'gemini'),
+          originalModel: primaryEntry.model || null,
+          activeProvider: res.provider,
+          activeModel: res.model
+        }
+      };
     } catch (secondaryErr) {
       recordError(secondaryName, secondaryErr.message);
-      const error = new Error(`AI providers unavailable (${primaryName}: ${primaryErr.message}; ${secondaryName}: ${secondaryErr.message})`);
+      if (imageAttachment) {
+        return {
+          text: 'I received your image, but my active vision model cannot inspect image pixels right now. Could you describe what you shared or click **Connect directly with Ganiyu** so he can review the image himself?',
+          provider: 'system',
+          model: 'vision_fallback'
+        };
+      }
+      const errCat = secondaryErr?.errorCategory || primaryErr?.errorCategory || 'no_compatible_model';
+      const httpStatus = secondaryErr?.httpStatus || primaryErr?.httpStatus || 503;
+      const safeMsg = aiModelService.normalizeUserFacingAiError({ errorCategory: errCat, httpStatus });
+      const error = new Error(safeMsg);
       error.code = 'AI_UNAVAILABLE';
+      error.errorCategory = errCat;
+      error.httpStatus = httpStatus;
+      error.isAiProviderFailure = true;
       throw error;
     }
   }
 }
 
-async function generateAssistantReply({ conversationId, userMessage, preferredLanguage = 'auto', onChunk }) {
+async function generateAssistantReply({ conversationId, userMessage, imageAttachment = null, preferredLanguage = 'auto', onChunk }) {
   const historyPromise = isMongoReady() && Message
     ? Message.find({ conversationId, senderType: { $ne: 'system' } }).sort({ createdAt: -1 }).limit(12).lean()
     : Promise.resolve(
@@ -648,6 +814,7 @@ async function generateAssistantReply({ conversationId, userMessage, preferredLa
     systemInstruction,
     historyMessages: orderedHistory,
     userMessage,
+    imageAttachment,
     onChunk: safeOnChunk
   });
   return { ...res, text: sanitizeChatAiMarkdown(res.text), history: orderedHistory };

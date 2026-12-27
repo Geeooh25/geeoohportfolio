@@ -16,6 +16,10 @@ function setIo(io) {
   ioRef = io || null;
 }
 
+const { writeAtomicSync } = require('./atomicJsonStore');
+const commsPolicy = require('./commsPolicyService');
+const chatFallbackStore = require('./chatFallbackStore');
+
 function ensureDir(dir) {
   if (!fs.existsSync(dir)) {
     fs.mkdirSync(dir, { recursive: true });
@@ -23,10 +27,9 @@ function ensureDir(dir) {
 }
 
 function writeJsonAtomic(filePath, data) {
-  ensureDir(path.dirname(filePath));
-  const tmp = `${filePath}.tmp.${process.pid}.${Date.now()}`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmp, filePath);
+  return writeAtomicSync(filePath, data, {
+    publicErrorMessage: 'Unable to save notifications right now.'
+  });
 }
 
 function loadState() {
@@ -98,7 +101,7 @@ async function hydrateFromMongoIfAvailable() {
       st.notifications = Array.from(byId.values())
         .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
         .slice(0, MAX_NOTIFICATIONS);
-      saveState(st, { changedNotifications: [item] });
+      saveState(st);
     } else if (st.notifications.length) {
       st.notifications.forEach(syncNotificationToMongoAsync);
     }
@@ -207,7 +210,27 @@ function createNotification(payload = {}) {
 
   try {
     if (ioRef) {
-      ioRef.to('admin-room').emit('comms:notification', item);
+      commsPolicy.emitNotificationAuthorized(ioRef, item, 'comms:notification');
+    }
+  } catch (_) {}
+
+  try {
+    if (['ai_handover', 'security', 'system_error', 'delivery_failure'].includes(category)) {
+      const pushService = require('./pushService');
+      const pushCat = category === 'ai_handover' ? 'ai_handover' : 'system_alert';
+      const targetUrl = item.conversationId
+        ? `/pages/admin/messages?cid=${encodeURIComponent(item.conversationId)}`
+        : '/pages/admin/messages?area=notifications';
+      pushService.sendPushToUsers({
+        io: ioRef,
+        category: pushCat,
+        title: item.title,
+        body: item.message || 'Workspace notification requires review.',
+        url: targetUrl,
+        tag: `geeooh_${category}_${item.conversationId || item._id}`,
+        area: item.conversationId ? 'visitor' : 'notifications',
+        visitorCid: item.conversationId || ''
+      }).catch(() => {});
     }
   } catch (_) {}
 
@@ -237,19 +260,27 @@ function computeCounts(items) {
   return counts;
 }
 
-function listNotifications({ category = 'all', status = 'all', search = '', limit = 150 } = {}) {
+function listNotifications({ category = 'all', status = 'all', search = '', limit = 150, actor = null } = {}) {
   const st = loadState();
   const sorted = st.notifications
     .slice()
     .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
-  const counts = computeCounts(sorted);
+  const visibleBase = actor
+    ? sorted.filter((n) => {
+        const cid = String(n.conversationId || '').trim();
+        const linkedConv = cid ? chatFallbackStore.getConversation(cid) : null;
+        return commsPolicy.canAccessNotification(n, actor, linkedConv);
+      })
+    : sorted;
+
+  const counts = computeCounts(visibleBase);
 
   const cat = String(category || 'all').toLowerCase();
   const stat = String(status || 'all').toLowerCase();
   const q = String(search || '').trim().toLowerCase();
 
-  let items = sorted;
+  let items = visibleBase;
   if (cat !== 'all' && VALID_CATEGORIES.includes(cat)) {
     items = items.filter((n) => n.category === cat);
   }
@@ -285,6 +316,13 @@ function updateNotificationStatus(id, nextStatus, actor = null) {
   const st = loadState();
   const item = st.notifications.find((n) => String(n._id) === String(id));
   if (!item) return { status: 404, message: 'Notification not found.' };
+  if (actor) {
+    const cid = String(item.conversationId || '').trim();
+    const linkedConv = cid ? chatFallbackStore.getConversation(cid) : null;
+    if (!commsPolicy.canAccessNotification(item, actor, linkedConv)) {
+      return { status: 403, message: 'You are not authorized to manage this notification.' };
+    }
+  }
 
   const nowIso = new Date().toISOString();
   const actorInfo = actor
@@ -309,15 +347,19 @@ function updateNotificationStatus(id, nextStatus, actor = null) {
     item.dismissedBy = null;
   }
 
-  saveState(st);
+  saveState(st, { changedNotifications: [item] });
 
   try {
     if (ioRef) {
-      ioRef.to('admin-room').emit('comms:notification-updated', item);
+      commsPolicy.emitNotificationAuthorized(ioRef, item, 'comms:notification-updated');
     }
   } catch (_) {}
 
-  return { status: 200, notification: item, counts: computeCounts(st.notifications) };
+  const visibleForActor = actor
+    ? st.notifications.filter((n) => commsPolicy.canAccessNotification(n, actor, n.conversationId ? chatFallbackStore.getConversation(n.conversationId) : null))
+    : st.notifications;
+
+  return { status: 200, notification: item, counts: computeCounts(visibleForActor) };
 }
 
 function bulkUpdateStatus({ category = 'all', nextStatus = 'acknowledged' } = {}, actor = null) {
@@ -335,6 +377,11 @@ function bulkUpdateStatus({ category = 'all', nextStatus = 'acknowledged' } = {}
   for (const n of st.notifications) {
     if (n.status !== 'new') continue;
     if (cat !== 'all' && n.category !== cat) continue;
+    if (actor) {
+      const cid = String(n.conversationId || '').trim();
+      const linkedConv = cid ? chatFallbackStore.getConversation(cid) : null;
+      if (!commsPolicy.canAccessNotification(n, actor, linkedConv)) continue;
+    }
     n.status = nextStatus;
     n.updatedAt = nowIso;
     if (nextStatus === 'acknowledged') {
@@ -357,12 +404,22 @@ function bulkUpdateStatus({ category = 'all', nextStatus = 'acknowledged' } = {}
     }
   } catch (_) {}
 
-  return { status: 200, changed, counts: computeCounts(st.notifications) };
+  const visibleForActor = actor
+    ? st.notifications.filter((n) => commsPolicy.canAccessNotification(n, actor, n.conversationId ? chatFallbackStore.getConversation(n.conversationId) : null))
+    : st.notifications;
+
+  return { status: 200, changed, counts: computeCounts(visibleForActor) };
 }
 
-function getNewNotificationCount() {
+function getNewNotificationCount(actor = null) {
   const st = loadState();
-  return st.notifications.filter((n) => n.status === 'new').length;
+  return st.notifications.filter((n) => {
+    if (n.status !== 'new') return false;
+    if (!actor) return true;
+    const cid = String(n.conversationId || '').trim();
+    const linkedConv = cid ? chatFallbackStore.getConversation(cid) : null;
+    return commsPolicy.canAccessNotification(n, actor, linkedConv);
+  }).length;
 }
 
 module.exports = {

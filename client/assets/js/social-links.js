@@ -88,13 +88,16 @@
     anchor.setAttribute('rel', 'noopener noreferrer');
     anchor.setAttribute('data-social', p.key);
     anchor.setAttribute('aria-label', p.ariaLabel);
+    if (!anchor.getAttribute('title')) {
+      anchor.setAttribute('title', p.label);
+    }
     if (anchor.hasAttribute('data-tooltip')) {
       anchor.setAttribute('data-tooltip', p.label);
     }
 
     anchor.textContent = '';
     anchor.appendChild(createSvgNode(p, size));
-    if (includeLabel) {
+    if (includeLabel && p.key !== 'x') {
       var span = document.createElement('span');
       span.textContent = p.label;
       anchor.appendChild(span);

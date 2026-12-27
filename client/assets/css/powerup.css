@@ -209,13 +209,13 @@ body.boot-active .chat-widget {
   color: inherit;
   transform: translate3d(var(--boot-center-shift, 0px), 0, 0);
   transition-property: transform;
-  transition-duration: 0.46s;
+  transition-duration: 0.32s;
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform;
 }
 
 #loadingScreen.powerup-screen[data-boot-mode="refresh"] .geeooh-boot-symbol-wrap {
-  transition-duration: 0.28s;
+  transition-duration: 0.22s;
 }
 
 #loadingScreen.powerup-screen[data-boot-stage="3"] .geeooh-boot-symbol-wrap,
@@ -235,7 +235,7 @@ body.boot-active .chat-widget {
 #loadingScreen.powerup-screen .boot-frag {
   opacity: 0;
   transition-property: opacity;
-  transition-duration: 0.12s;
+  transition-duration: 0.1s;
   transition-timing-function: ease-out;
 }
 
@@ -273,13 +273,13 @@ body.boot-active .chat-widget {
   color: inherit;
   transform: translate3d(-10px, 0, 0);
   transition-property: opacity, transform;
-  transition-duration: 0.28s, 0.42s;
+  transition-duration: 0.22s, 0.28s;
   transition-timing-function: ease, cubic-bezier(0.16, 1, 0.3, 1);
   will-change: transform, opacity;
 }
 
 #loadingScreen.powerup-screen[data-boot-mode="refresh"] .geeooh-boot-wordmark {
-  transition-duration: 0.18s, 0.26s;
+  transition-duration: 0.16s, 0.2s;
 }
 
 #loadingScreen.powerup-screen[data-boot-stage="3"] .geeooh-boot-wordmark,
@@ -292,17 +292,17 @@ body.boot-active .chat-widget {
   display: inline-block;
   color: inherit;
   opacity: 0;
-  transform: translate3d(-12px, 0, 0) scale(0.95);
+  transform: translate3d(-10px, 0, 0) scale(0.95);
   transition-property: opacity, transform;
-  transition-duration: 0.28s, 0.34s;
+  transition-duration: 0.22s, 0.24s;
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1), cubic-bezier(0.16, 1, 0.3, 1);
-  transition-delay: calc(0.06s + var(--li, 0) * 44ms);
+  transition-delay: calc(0.02s + var(--li, 0) * 26ms);
   will-change: transform, opacity;
 }
 
 #loadingScreen.powerup-screen[data-boot-mode="refresh"] .boot-letter {
-  transition-duration: 0.18s, 0.22s;
-  transition-delay: calc(0.02s + var(--li, 0) * 24ms);
+  transition-duration: 0.14s, 0.18s;
+  transition-delay: calc(0.01s + var(--li, 0) * 18ms);
 }
 
 #loadingScreen.powerup-screen[data-boot-stage="3"] .boot-letter,
@@ -318,6 +318,77 @@ body.boot-active .chat-widget {
   overflow: hidden;
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
+}
+
+#loadingScreen.powerup-screen .powerup-status-hint {
+  position: relative;
+  z-index: 5;
+  margin-top: clamp(18px, 3vh, 32px);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-body, 'Inter', sans-serif);
+  font-size: 0.82rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary, rgba(226, 232, 240, 0.78));
+  opacity: 0;
+  transition: opacity 0.24s ease;
+}
+#loadingScreen.powerup-screen .powerup-status-hint.is-visible {
+  opacity: 1;
+}
+#loadingScreen.powerup-screen .powerup-status-hint[hidden] {
+  display: none;
+}
+
+#loadingScreen.powerup-screen .powerup-recovery {
+  position: relative;
+  z-index: 6;
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--accent-border, rgba(255, 107, 0, 0.32));
+  background: var(--bg-card, rgba(15, 23, 42, 0.86));
+  pointer-events: auto;
+  max-width: min(360px, 92vw);
+  text-align: center;
+}
+#loadingScreen.powerup-screen .powerup-recovery[hidden] {
+  display: none;
+}
+#loadingScreen.powerup-screen .powerup-recovery-msg {
+  font-family: var(--font-body, 'Inter', sans-serif);
+  font-size: 0.8rem;
+  color: var(--text-secondary, #cbd5e1);
+}
+#loadingScreen.powerup-screen .powerup-recovery-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+#loadingScreen.powerup-screen .powerup-rec-btn {
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--border-color, rgba(255, 255, 255, 0.16));
+  background: transparent;
+  color: inherit;
+  font-family: var(--font-body, 'Inter', sans-serif);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+}
+#loadingScreen.powerup-screen .powerup-rec-btn.is-primary {
+  background: var(--accent-primary, #FF6B00);
+  border-color: transparent;
+  color: #ffffff;
 }
 
 @media (max-width: 480px) {

@@ -146,13 +146,15 @@
       aiDetail = aiSvc.error || aiSvc.summary || 'AI provider degraded';
     }
 
+    const emailDiag = integrations.emailSmtp || {};
+    const emailProviderLabel = emailDiag.provider === 'smtp' ? 'SMTP' : 'Gmail API';
     let smtpState = smtpOk ? 'online' : 'offline';
-    let smtpDetail = smtpOk ? 'Configured' : 'Not configured in env';
+    let smtpDetail = smtpOk ? `Configured (${emailProviderLabel})` : 'Not configured in env';
     if (smtpOk && notifSvc && (notifSvc.status === 'down' || notifSvc.status === 'degraded')) {
-      const mentionsSmtp = /smtp|email|535|auth|econnrefused|etimedout/i.test(notifErr) || !/telegram/i.test(notifErr);
+      const mentionsSmtp = /smtp|gmail|email|oauth|invalid_grant|535|auth|econnrefused|etimedout/i.test(notifErr) || !/telegram/i.test(notifErr);
       if (mentionsSmtp) {
         smtpState = notifSvc.status === 'down' ? 'offline' : 'warning';
-        smtpDetail = notifErr || notifSvc.summary || 'SMTP delivery check failed';
+        smtpDetail = notifErr || notifSvc.summary || 'Email delivery check failed';
       }
     }
 
@@ -166,7 +168,7 @@
     const rows = [
       { label: 'Portfolio CMS & Themes', state: dbState, detail: dbDetail },
       { label: 'Public & Private AI Providers', state: aiState, detail: aiDetail },
-      { label: 'Email (SMTP)', state: smtpState, detail: smtpDetail },
+      { label: `Email (${emailProviderLabel})`, state: smtpState, detail: smtpDetail },
       { label: 'Telegram Bridge', state: tgState, detail: tgDetail },
       { label: 'WhatsApp Bridge', state: waOk ? 'online' : 'offline', detail: waOk ? 'Connected' : 'Not configured in env' }
     ];

@@ -156,6 +156,15 @@
         <span class="material-symbols-outlined">neurology</span>
         <span>AI Console</span>
       </button>
+      <button type="button" class="comms-permissions-trigger is-hidden" id="commsPermissionsBtn" title="Manage Visitor & Team Communication Permissions">
+        <span class="material-symbols-outlined">admin_panel_settings</span>
+        <span>Permissions</span>
+      </button>
+      <button type="button" class="comms-push-btn" id="pushSettingsBtn" title="Browser Push Notification Settings">
+        <span class="push-status-dot" id="pushStatusDot"></span>
+        <span class="material-symbols-outlined">notifications</span>
+        <span>Push Alerts</span>
+      </button>
     </div>
 
     <!-- AREA A: VISITOR CONVERSATIONS -->
@@ -165,10 +174,15 @@
           <div class="chat-sidebar-header">
             <div class="chat-sidebar-title-row">
               <h2>Visitor Conversations</h2>
-              <span class="online-count" id="onlineCountDesk" style="display:none;">
-                <span class="online-dot"></span>
-                <span id="onlineCountDeskText">0</span> online
-              </span>
+              <div class="admin-row-wrap" style="gap:6px;align-items:center;">
+                <span class="online-count" id="onlineCountDesk" style="display:none;">
+                  <span class="online-dot"></span>
+                  <span id="onlineCountDeskText">0</span> online
+                </span>
+                <button type="button" class="chat-action-btn chat-desktop-sidebar-toggle" id="visitorSidebarCloseBtn" title="Collapse conversation list (Ctrl+\)" aria-label="Collapse conversation list" aria-expanded="true">
+                  <span class="material-symbols-outlined">left_panel_close</span>
+                </button>
+              </div>
             </div>
             <div class="chat-sidebar-actions">
               <div class="search-wrapper" style="flex:1;">
@@ -206,6 +220,10 @@
               </div>
               <h3>Select a visitor conversation</h3>
               <p>Choose a thread on the left to inspect shared handover context, assign a responder, or reply in real time.</p>
+              <button type="button" class="admin-action-chip chat-empty-expand-btn" id="visitorSidebarExpandEmptyBtn">
+                <span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle;">left_panel_open</span>
+                Show Conversation List
+              </button>
             </div>
           </div>
 
@@ -213,6 +231,9 @@
             <div class="chat-active-header">
               <button type="button" class="chat-back-btn" id="chatBackBtn" aria-label="Back to visitor list">
                 <span class="material-symbols-outlined">arrow_back</span>
+              </button>
+              <button type="button" class="chat-action-btn chat-desktop-sidebar-toggle" id="visitorSidebarToggleBtn" title="Toggle conversation list (Ctrl+\)" aria-label="Toggle conversation list" aria-expanded="true">
+                <span class="material-symbols-outlined">left_panel_close</span>
               </button>
               <div class="chat-active-user">
                 <div class="chat-active-avatar" id="chatActiveAvatar">?</div>
@@ -365,10 +386,15 @@
                 <h2>Team Messages</h2>
                 <span class="team-visibility-pill" id="teamVisibilityPill">Private DMs &amp; Groups</span>
               </div>
-              <button type="button" class="admin-action-chip" id="newTeamChatBtn">
-                <span class="material-symbols-outlined" style="font-size:15px;vertical-align:middle;">add_comment</span>
-                New Chat
-              </button>
+              <div class="admin-row-wrap" style="gap:6px;align-items:center;">
+                <button type="button" class="admin-action-chip" id="newTeamChatBtn">
+                  <span class="material-symbols-outlined" style="font-size:15px;vertical-align:middle;">add_comment</span>
+                  New Chat
+                </button>
+                <button type="button" class="chat-action-btn chat-desktop-sidebar-toggle" id="teamSidebarCloseBtn" title="Collapse team list (Ctrl+\)" aria-label="Collapse team list" aria-expanded="true">
+                  <span class="material-symbols-outlined">left_panel_close</span>
+                </button>
+              </div>
             </div>
             <div class="chat-sidebar-actions">
               <div class="search-wrapper" style="flex:1;">
@@ -393,10 +419,16 @@
               </div>
               <h3>Internal Team Messaging</h3>
               <p>Start a private 1-to-1 DM or private group chat with authenticated GEEOOH team members across Admin, Editor, and Viewer roles.</p>
-              <button type="button" class="btn-admin-primary" id="teamEmptyNewBtn" style="margin-top:14px;">
-                <span class="material-symbols-outlined">add_comment</span>
-                <span>Start Team Conversation</span>
-              </button>
+              <div class="admin-row-wrap" style="justify-content:center;gap:8px;margin-top:14px;">
+                <button type="button" class="btn-admin-primary" id="teamEmptyNewBtn">
+                  <span class="material-symbols-outlined">add_comment</span>
+                  <span>Start Team Conversation</span>
+                </button>
+                <button type="button" class="admin-action-chip chat-empty-expand-btn" id="teamSidebarExpandEmptyBtn">
+                  <span class="material-symbols-outlined" style="font-size:16px;vertical-align:middle;">left_panel_open</span>
+                  Show Team List
+                </button>
+              </div>
             </div>
           </div>
 
@@ -404,6 +436,9 @@
             <div class="chat-active-header">
               <button type="button" class="chat-back-btn" id="teamBackBtn" aria-label="Back to team list">
                 <span class="material-symbols-outlined">arrow_back</span>
+              </button>
+              <button type="button" class="chat-action-btn chat-desktop-sidebar-toggle" id="teamSidebarToggleBtn" title="Toggle team list (Ctrl+\)" aria-label="Toggle team list" aria-expanded="true">
+                <span class="material-symbols-outlined">left_panel_close</span>
               </button>
               <div class="chat-active-user">
                 <div class="chat-active-avatar" id="teamThreadAvatar">T</div>
@@ -583,6 +618,224 @@
       <div class="admin-console-body" id="aiConsoleBody">
         <div class="activity-empty">Loading console...</div>
       </div>
+    </div>
+  </div>
+
+  <!-- Push Notification Preferences Modal -->
+  <div class="admin-console-backdrop" id="pushSettingsModal" role="dialog" aria-modal="true" aria-label="Browser Push Notification Settings">
+    <div class="admin-console-card push-settings-card">
+      <div class="admin-console-head">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="material-symbols-outlined" style="color:var(--admin-accent,#FF6B00);">notifications_active</span>
+          <h3 style="margin:0;font-size:1rem;">Push Notification Preferences</h3>
+        </div>
+        <button type="button" class="vn-preview-btn" id="closePushSettingsBtn" aria-label="Close push settings">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="admin-console-body">
+        <div class="console-box push-toggle-row">
+          <div>
+            <strong>Browser Push Notifications</strong>
+            <div id="pushPermissionHint" style="font-size:0.76rem;opacity:0.78;margin-top:3px;">Checking browser push status…</div>
+          </div>
+          <label class="push-switch">
+            <input type="checkbox" id="pushEnabledToggle" />
+            <span class="push-switch-slider"></span>
+          </label>
+        </div>
+
+        <div class="console-box">
+          <strong style="display:block;margin-bottom:8px;">Notification Categories</strong>
+          <div class="console-field-grid">
+            <label><input type="checkbox" id="pushCatVisitor" checked /> Visitor Messages</label>
+            <label><input type="checkbox" id="pushCatHandover" checked /> AI Handover Alerts</label>
+            <label><input type="checkbox" id="pushCatTeam" checked /> Team Messages</label>
+            <label><input type="checkbox" id="pushCatSystem" checked /> System &amp; Delivery Alerts</label>
+          </div>
+        </div>
+
+        <div class="console-box">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;flex-wrap:wrap;">
+            <strong>Quiet Hours (UTC)</strong>
+            <label style="font-size:0.8rem;display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="pushQuietEnabled" /> Enable Quiet Hours
+            </label>
+          </div>
+          <div class="console-field-grid">
+            <div>
+              <label for="pushQuietStart" style="font-size:0.75rem;display:block;margin-bottom:4px;">Start Hour (UTC, 0–23)</label>
+              <select id="pushQuietStart" class="console-select"></select>
+            </div>
+            <div>
+              <label for="pushQuietEnd" style="font-size:0.75rem;display:block;margin-bottom:4px;">End Hour (UTC, 0–23)</label>
+              <select id="pushQuietEnd" class="console-select"></select>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="filter-tab" id="sendTestPushBtn">Send Test Notification</button>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn-admin-secondary" id="cancelPushSettingsBtn">Close</button>
+            <button type="button" class="admin-action-chip" id="savePushSettingsBtn">Save Preferences</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Owner Communication & Privacy Permissions Modal -->
+  <div class="admin-console-backdrop" id="commsPermissionsModal" role="dialog" aria-modal="true" aria-label="Workspace Communication Permissions">
+    <div class="admin-console-card comms-perm-card">
+      <div class="admin-console-head">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <span class="material-symbols-outlined" style="color:var(--admin-accent,#FF6B00);">admin_panel_settings</span>
+          <h3 style="margin:0;font-size:1rem;">Communication &amp; Privacy Permissions</h3>
+        </div>
+        <button type="button" class="vn-preview-btn" id="closeCommsPermBtn" aria-label="Close permissions">
+          <span class="material-symbols-outlined">close</span>
+        </button>
+      </div>
+      <div class="admin-console-body">
+        <div class="console-box">
+          <strong style="display:block;margin-bottom:8px;">Visitor Conversations Access Policy</strong>
+          <div class="comms-perm-toggle-list">
+            <label class="comms-perm-toggle-row">
+              <div class="comms-perm-toggle-copy">
+                <strong>Restrict Non-Owners to Assigned Threads</strong>
+                <span>When enabled, team members other than the Owner only see visitor conversations assigned or shared with them.</span>
+              </div>
+              <input type="checkbox" id="permAssignedOnly" checked />
+            </label>
+            <label class="comms-perm-toggle-row">
+              <div class="comms-perm-toggle-copy">
+                <strong>Allow Editors to View Unassigned Visitor Threads</strong>
+                <span>Grants Editors visibility into unassigned incoming visitor requests even without assignment.</span>
+              </div>
+              <input type="checkbox" id="permEditorUnassigned" />
+            </label>
+            <label class="comms-perm-toggle-row">
+              <div class="comms-perm-toggle-copy">
+                <strong>Allow Viewers Read-Only Access to Assigned Visitor Threads</strong>
+                <span>Allows Viewers to inspect visitor threads explicitly assigned to them.</span>
+              </div>
+              <input type="checkbox" id="permViewerVisitor" />
+            </label>
+            <label class="comms-perm-toggle-row">
+              <div class="comms-perm-toggle-copy">
+                <strong>Allow Authorized Admins/Editors to Reassign Visitor Threads</strong>
+                <span>Permits non-Owner Admins and Editors to reassign threads they already have access to.</span>
+              </div>
+              <input type="checkbox" id="permNonOwnerReassign" />
+            </label>
+          </div>
+          <div style="margin-top:10px;">
+            <div style="font-size:0.76rem;font-weight:700;">Shared Visitor Inbox Access (specific members)</div>
+            <div class="comms-perm-checklist" id="permSharedInboxList"></div>
+          </div>
+          <div style="margin-top:10px;">
+            <div style="font-size:0.76rem;font-weight:700;">AI Handover / Takeover Explicit Grants</div>
+            <div class="comms-perm-checklist" id="permTakeoverList"></div>
+          </div>
+        </div>
+
+        <div class="console-box">
+          <strong style="display:block;margin-bottom:8px;">Team Communication &amp; Privacy Policy</strong>
+          <div class="comms-perm-toggle-list">
+            <label class="comms-perm-toggle-row">
+              <div class="comms-perm-toggle-copy">
+                <strong>Team Directory Visibility</strong>
+                <span>Allow non-Owner members to browse active teammates when starting chats.</span>
+              </div>
+              <input type="checkbox" id="permDirectoryVisibility" />
+            </label>
+            <label class="comms-perm-toggle-row">
+              <div class="comms-perm-toggle-copy">
+                <strong>Allow Direct Messages (1-to-1)</strong>
+                <span>Permit direct peer messaging across approved members when off by default only Owner or explicit pairs apply.</span>
+              </div>
+              <input type="checkbox" id="permAllowDirectMessages" />
+            </label>
+            <label class="comms-perm-toggle-row">
+              <div class="comms-perm-toggle-copy">
+                <strong>Allow Editor-to-Editor Messaging</strong>
+                <span>Let Editors DM each other directly when Direct Messages are enabled.</span>
+              </div>
+              <input type="checkbox" id="permAllowEditorToEditor" />
+            </label>
+            <label class="comms-perm-toggle-row">
+              <div class="comms-perm-toggle-copy">
+                <strong>Allow Team Group Creation</strong>
+                <span>Allow non-Owner Admins and Editors to create multi-member private group chats.</span>
+              </div>
+              <input type="checkbox" id="permAllowGroupCreation" />
+            </label>
+            <label class="comms-perm-toggle-row">
+              <div class="comms-perm-toggle-copy">
+                <strong>Shared Team Spaces &amp; Announcements</strong>
+                <span>Enable shared team spaces and announcement channels inside Team Messages.</span>
+              </div>
+              <input type="checkbox" id="permSharedTeamEnabled" />
+            </label>
+          </div>
+          <div class="console-field-grid" style="margin-top:10px;">
+            <div>
+              <label for="permViewerMessagingMode" style="font-size:0.75rem;display:block;margin-bottom:4px;">Viewer Messaging Mode</label>
+              <select id="permViewerMessagingMode" class="console-select">
+                <option value="disabled">Disabled (Strict)</option>
+                <option value="reply_only">Reply Only (when messaged)</option>
+                <option value="full">Enabled</option>
+              </select>
+            </div>
+            <div>
+              <label for="permSharedChannelMode" style="font-size:0.75rem;display:block;margin-bottom:4px;">Shared Channel Access Mode</label>
+              <select id="permSharedChannelMode" class="console-select">
+                <option value="designated">Designated Members Only</option>
+                <option value="all">All Active Members</option>
+              </select>
+            </div>
+          </div>
+          <div style="margin-top:10px;">
+            <div style="font-size:0.76rem;font-weight:700;">Designated Shared Channel Members</div>
+            <div class="comms-perm-checklist" id="permSharedChanUsersList"></div>
+          </div>
+          <div style="margin-top:10px;">
+            <div style="font-size:0.76rem;font-weight:700;">Explicit Authorized DM Pairs</div>
+            <div class="comms-perm-pair-controls">
+              <select id="permPairUserA" class="console-select" style="flex:1;min-width:140px;"></select>
+              <select id="permPairUserB" class="console-select" style="flex:1;min-width:140px;"></select>
+              <button type="button" class="filter-tab" id="permAddPairBtn">Add Pair</button>
+            </div>
+            <div class="comms-perm-pairs-list" id="permPairsList"></div>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button type="button" class="btn-admin-secondary" id="cancelCommsPermBtn">Cancel</button>
+          <button type="button" class="admin-action-chip" id="saveCommsPermBtn">Save Permissions</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Theme-Aware Image Lightbox Modal -->
+  <div class="chat-lightbox is-hidden" id="commsLightboxModal" role="dialog" aria-modal="true" aria-label="Image Attachment Preview">
+    <div class="chat-lightbox-toolbar">
+      <span class="chat-lightbox-caption" id="commsLightboxTitle">Image preview</span>
+      <div class="chat-lightbox-actions">
+        <button type="button" class="chat-lightbox-btn is-primary" id="commsLightboxDownload">
+          <span class="material-symbols-outlined">download</span>
+          <span>Save</span>
+        </button>
+        <button type="button" class="chat-lightbox-btn" id="commsLightboxClose" aria-label="Close image preview">
+          <span class="material-symbols-outlined">close</span>
+          <span>Close</span>
+        </button>
+      </div>
+    </div>
+    <div class="chat-lightbox-stage">
+      <img id="commsLightboxImg" src="" alt="Image attachment preview" />
     </div>
   </div>
 

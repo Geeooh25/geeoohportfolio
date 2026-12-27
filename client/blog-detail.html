@@ -10,6 +10,7 @@
   <meta property="og:url" content="https://geeoohdev.netlify.app/blog" />
   <meta property="og:title" content="Article · GEEOOH Journal" />
   <meta property="og:description" content="Engineering article on GEEOOH Portfolio." />
+  <meta property="og:logo" content="https://geeoohdev.netlify.app/assets/images/apple-touch-icon.png" />
   <meta property="og:image" content="https://geeoohdev.netlify.app/assets/images/og-preview.jpg?v=202612" />
   <meta property="og:image:secure_url" content="https://geeoohdev.netlify.app/assets/images/og-preview.jpg?v=202612" />
   <meta property="og:image:type" content="image/jpeg" />
@@ -17,11 +18,10 @@
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="GEEOOH Journal Article" />
   <meta name="twitter:card" content="summary_large_image" />
-  <meta property="twitter:card" content="summary_large_image" />
-  <meta property="twitter:url" content="https://geeoohdev.netlify.app/blog" />
-  <meta property="twitter:title" content="Article · GEEOOH Journal" />
-  <meta property="twitter:description" content="Engineering article on GEEOOH Portfolio." />
-  <meta property="twitter:image" content="https://geeoohdev.netlify.app/assets/images/og-preview.jpg?v=202612" />
+  <meta name="twitter:url" content="https://geeoohdev.netlify.app/blog" />
+  <meta name="twitter:title" content="Article · GEEOOH Journal" />
+  <meta name="twitter:description" content="Engineering article on GEEOOH Portfolio." />
+  <meta name="twitter:image" content="https://geeoohdev.netlify.app/assets/images/og-preview.jpg?v=202612" />
   <meta name="twitter:image:alt" content="GEEOOH Journal Article" />
   <link rel="canonical" href="https://geeoohdev.netlify.app/blog" />
   <link rel="icon" type="image/svg+xml" href="/assets/images/geeooh-symbol.svg" />
@@ -155,14 +155,17 @@
     html[data-theme="light"].geeooh-boot-pending #loadingScreen { background: var(--bg-primary, #f8fafc); color: #0f172a; }
     html.geeooh-boot-pending body > *:not(#loadingScreen) { opacity: 0 !important; pointer-events: none !important; }
   </style>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&family=Sora:wght@600;700&family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&display=swap" />
   <link rel="stylesheet" href="/assets/css/main.css" />
   <link rel="stylesheet" href="/assets/css/powerup.css" />
   <link rel="stylesheet" href="/assets/css/theme.css" />
   <link rel="stylesheet" href="/assets/css/blog.css" />
   <link rel="stylesheet" href="/assets/css/blog-detail.css" />
-  <link rel="stylesheet" href="/assets/css/chat.css" />
+  <link rel="stylesheet" href="/assets/css/chat.css" media="print" onload="this.media='all'" />
+  <noscript><link rel="stylesheet" href="/assets/css/chat.css" /></noscript>
 </head>
 <body>
   <div class="reading-progress"><div class="reading-progress-bar" id="readingProgressBar"></div></div>
@@ -343,17 +346,53 @@
     </div>
   </div>
 
-  <script src="/socket.io/socket.io.js"></script>
-  <script src="/assets/js/api.js"></script>
-  <script src="/assets/js/nav-intent.js"></script>
-  <script src="/assets/js/theme.js"></script>
-  <script src="/assets/js/brand-symbol.js"></script>
-  <script src="/assets/js/social-links.js"></script>
-  <script src="/assets/js/powerup-engine.js"></script>
-  <script src="/assets/js/boot.js"></script>
-  <script src="/assets/js/chat-markdown.js"></script>
-  <script src="/assets/js/blog-renderer.js"></script>
-  <script src="/assets/js/chat-widget.js"></script>
-  <script src="/assets/js/blog-detail.js"></script>
+  <script src="/assets/js/api.js" defer></script>
+  <script src="/assets/js/nav-intent.js" defer></script>
+  <script src="/assets/js/theme.js" defer></script>
+  <script src="/assets/js/brand-symbol.js" defer></script>
+  <script src="/assets/js/social-links.js" defer></script>
+  <script src="/assets/js/powerup-engine.js" defer></script>
+  <script src="/assets/js/boot.js" defer></script>
+  <script src="/assets/js/blog-renderer.js" defer></script>
+  <script src="/assets/js/blog-detail.js" defer></script>
+  <script>
+    (function () {
+      var loaded = false;
+      var loading = false;
+      function loadScript(src) {
+        return new Promise(function (resolve) {
+          var s = document.createElement('script');
+          s.src = src;
+          s.async = false;
+          s.onload = s.onerror = resolve;
+          document.body.appendChild(s);
+        });
+      }
+      function ensureChatLoaded() {
+        if (loaded || loading) return;
+        loading = true;
+        loadScript('/socket.io/socket.io.js')
+          .then(function () { return loadScript('/assets/js/chat-markdown.js'); })
+          .then(function () { return loadScript('/assets/js/chat-widget.js'); })
+          .then(function () { loaded = true; loading = false; });
+      }
+      window.__geeoohLoadChatWidget = ensureChatLoaded;
+      var toggle = document.getElementById('chatToggle');
+      if (toggle) {
+        ['pointerenter', 'focus', 'click'].forEach(function (ev) {
+          toggle.addEventListener(ev, ensureChatLoaded, { once: true, passive: true });
+        });
+      }
+      function scheduleIdle() {
+        if ('requestIdleCallback' in window) {
+          window.requestIdleCallback(ensureChatLoaded, { timeout: 3500 });
+        } else {
+          setTimeout(ensureChatLoaded, 1600);
+        }
+      }
+      if (document.readyState === 'complete') scheduleIdle();
+      else window.addEventListener('load', scheduleIdle, { once: true });
+    })();
+  </script>
 </body>
 </html>

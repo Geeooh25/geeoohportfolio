@@ -16,6 +16,7 @@
   <meta property="og:url" content="https://geeoohdev.netlify.app" />
   <meta property="og:title" content="Ganiyu Usman · Fullstack Developer Portfolio" />
   <meta property="og:description" content="Full-stack developer crafting fast, scalable web apps with premium digital experiences." />
+  <meta property="og:logo" content="https://geeoohdev.netlify.app/assets/images/apple-touch-icon.png" />
   <meta property="og:image" content="https://geeoohdev.netlify.app/assets/images/og-preview.jpg?v=202612" />
   <meta property="og:image:secure_url" content="https://geeoohdev.netlify.app/assets/images/og-preview.jpg?v=202612" />
   <meta property="og:image:type" content="image/jpeg" />
@@ -25,11 +26,10 @@
   
   <!-- Twitter Card -->
   <meta name="twitter:card" content="summary_large_image" />
-  <meta property="twitter:card" content="summary_large_image" />
-  <meta property="twitter:url" content="https://geeoohdev.netlify.app" />
-  <meta property="twitter:title" content="Ganiyu Usman · Fullstack Developer Portfolio" />
-  <meta property="twitter:description" content="Full-stack developer crafting fast, scalable web apps with premium digital experiences." />
-  <meta property="twitter:image" content="https://geeoohdev.netlify.app/assets/images/og-preview.jpg?v=202612" />
+  <meta name="twitter:url" content="https://geeoohdev.netlify.app" />
+  <meta name="twitter:title" content="Ganiyu Usman · Fullstack Developer Portfolio" />
+  <meta name="twitter:description" content="Full-stack developer crafting fast, scalable web apps with premium digital experiences." />
+  <meta name="twitter:image" content="https://geeoohdev.netlify.app/assets/images/og-preview.jpg?v=202612" />
   <meta name="twitter:image:alt" content="Ganiyu Usman · GEEOOH Fullstack Developer Portfolio" />
   
   <link rel="canonical" href="https://geeoohdev.netlify.app" />
@@ -165,19 +165,29 @@
     html.geeooh-boot-pending body > *:not(#loadingScreen) { opacity: 0 !important; pointer-events: none !important; }
   </style>
   <!-- Fonts -->
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Sora:wght@600;700&family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined" />
-  <!-- Styles -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Sora:wght@600;700&family=Space+Grotesk:wght@400;500;600;700&family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;1,9..144,300;1,9..144,400&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined&display=swap" />
+  <!-- Critical Styles -->
   <link rel="stylesheet" href="/assets/css/main.css" />
   <link rel="stylesheet" href="/assets/css/powerup.css" />
   <link rel="stylesheet" href="/assets/css/theme.css" />
   <link rel="stylesheet" href="/assets/css/identity-reveal.css" />
   <link rel="stylesheet" href="/assets/css/animations.css" />
-  <link rel="stylesheet" href="/assets/css/3d-effects.css" />
-  <link rel="stylesheet" href="/assets/css/chat.css" />
-  <link rel="stylesheet" href="/assets/css/experience.css" />
-  <link rel="stylesheet" href="/assets/css/testimonials.css" />
-  <link rel="stylesheet" href="/assets/css/blog.css" />
+  <!-- Non-blocking Secondary / Below-the-Fold Styles -->
+  <link rel="stylesheet" href="/assets/css/3d-effects.css" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="/assets/css/chat.css" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="/assets/css/experience.css" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="/assets/css/testimonials.css" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="/assets/css/blog.css" media="print" onload="this.media='all'" />
+  <noscript>
+    <link rel="stylesheet" href="/assets/css/3d-effects.css" />
+    <link rel="stylesheet" href="/assets/css/chat.css" />
+    <link rel="stylesheet" href="/assets/css/experience.css" />
+    <link rel="stylesheet" href="/assets/css/testimonials.css" />
+    <link rel="stylesheet" href="/assets/css/blog.css" />
+  </noscript>
 </head>
 <body>
 
@@ -222,7 +232,14 @@
         <span class="boot-letter" style="--li:0">G</span><span class="boot-letter" style="--li:1">E</span><span class="boot-letter" style="--li:2">E</span><span class="boot-letter" style="--li:3">O</span><span class="boot-letter" style="--li:4">O</span><span class="boot-letter" style="--li:5">H</span>
       </div>
     </div>
-    <div class="powerup-status-sr" id="powerupStatus" aria-live="polite">Entering GEEOOH…</div>
+    <div class="powerup-status-hint" id="powerupStatus" aria-live="polite" hidden>Preparing portfolio…</div>
+    <div class="powerup-recovery" id="powerupRecovery" hidden>
+      <span class="powerup-recovery-msg" id="powerupRecoveryMsg">Loading content is taking longer than expected.</span>
+      <div class="powerup-recovery-actions">
+        <button type="button" class="powerup-rec-btn" id="powerupRetryBtn">Retry</button>
+        <button type="button" class="powerup-rec-btn is-primary" id="powerupContinueBtn">Continue</button>
+      </div>
+    </div>
   </div>
 
 
@@ -327,7 +344,10 @@
               <svg class="id-constellation-svg" id="idConstellationSvg" viewBox="-220 -220 440 440" aria-hidden="true"></svg>
 
               <button type="button" class="id-photo profile-image-container" id="idPhoto" aria-expanded="false" aria-controls="idOrbitPanel" aria-label="Enter GEEOOH The Unknown interactive discovery ring">
-                <img src="./assets/images/ganiyu usman.png" alt="Ganiyu Usman" class="profile-image" />
+                <picture class="profile-picture-wrap">
+                  <source srcset="/assets/images/ganiyu-usman.webp" type="image/webp" />
+                  <img src="/assets/images/ganiyu usman.png" alt="Ganiyu Usman" width="800" height="800" decoding="async" fetchpriority="high" class="profile-image" />
+                </picture>
                 <span class="id-photo-overlay" aria-hidden="true">
                   <span class="material-symbols-outlined">explore</span>
                   <span id="idPhotoLabel">Enter The Unknown</span>
@@ -443,7 +463,10 @@
       <!-- Living Portrait — Sticky -->
       <div class="about-image-column">
         <div class="about-image-wrapper" id="aboutImageWrapper" data-phase="1">
-          <img src="./assets/images/ganiyu worplace.png" alt="Ganiyu Usman" class="about-image" id="aboutImage" />
+          <picture class="about-picture-wrap">
+            <source srcset="/assets/images/ganiyu-worplace.webp" type="image/webp" />
+            <img src="/assets/images/ganiyu worplace.png" alt="Ganiyu Usman workplace" width="800" height="800" loading="lazy" decoding="async" class="about-image" id="aboutImage" />
+          </picture>
           <div class="about-image-glow"></div>
           <div class="about-image-hover-reveal" id="aboutImageReveal">Geeooh's workspace.</div>
         </div>
@@ -808,9 +831,8 @@
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false" class="social-icon-svg social-icon-linkedin"><path d="M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"/></svg>
                   <span>LinkedIn</span>
                 </a>
-                <a href="https://twitter.com/geeooh_dev" target="_blank" rel="noopener noreferrer" class="contact-social-link" data-social="x" aria-label="X profile (opens in new tab)">
+                <a href="https://twitter.com/geeooh_dev" target="_blank" rel="noopener noreferrer" class="contact-social-link" data-social="x" title="X" aria-label="X profile (opens in new tab)">
                   <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true" focusable="false" class="social-icon-svg social-icon-x"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
-                  <span>X</span>
                 </a>
               </div>
             </div>
@@ -941,21 +963,79 @@
       </div>
     </div>
   </div>
-  <script src="/socket.io/socket.io.js"></script>
-  <!-- Scripts -->
-  <script src="/assets/js/api.js"></script>
-  <script src="/assets/js/nav-intent.js"></script>
-  <script src="/assets/js/theme.js"></script>
-  <script src="/assets/js/brand-symbol.js"></script>
-  <script src="/assets/js/social-links.js"></script>
-  <script src="/assets/js/identity-orbit.js"></script>
-  <script src="/assets/js/powerup-engine.js"></script>
-  <script src="/assets/js/boot.js"></script>
-  <script src="/assets/js/animations.js"></script>
-  <script src="/assets/js/chat-markdown.js"></script>
-  <script src="/assets/js/chat-widget.js"></script>
-  <script src="/assets/js/main.js"></script>
-  <script src="/assets/js/about.js"></script>
- 
+  <!-- Core Deferred Scripts (non-render-blocking) -->
+  <script defer src="/assets/js/api.js"></script>
+  <script defer src="/assets/js/nav-intent.js"></script>
+  <script defer src="/assets/js/theme.js"></script>
+  <script defer src="/assets/js/brand-symbol.js"></script>
+  <script defer src="/assets/js/social-links.js"></script>
+  <script defer src="/assets/js/identity-orbit.js"></script>
+  <script defer src="/assets/js/powerup-engine.js"></script>
+  <script defer src="/assets/js/boot.js"></script>
+  <script defer src="/assets/js/animations.js"></script>
+  <script defer src="/assets/js/main.js"></script>
+  <script defer src="/assets/js/about.js"></script>
+  <!-- Lazy Chat Widget & Socket.IO Loader (loads on interaction or post-boot idle) -->
+  <script>
+    (function () {
+      var loaded = false;
+      var loadingPromise = null;
+      function injectScript(src) {
+        return new Promise(function (resolve, reject) {
+          var s = document.createElement('script');
+          s.src = src;
+          s.async = false;
+          s.onload = resolve;
+          s.onerror = reject;
+          document.body.appendChild(s);
+        });
+      }
+      function ensureChatWidgetLoaded(openAfterLoad) {
+        if (loaded) {
+          if (openAfterLoad && window.chatWidget && !window.chatWidget.isOpen && typeof window.chatWidget.openChat === 'function') {
+            window.chatWidget.openChat();
+          }
+          return loadingPromise || Promise.resolve();
+        }
+        if (loadingPromise) return loadingPromise;
+        loadingPromise = injectScript('/socket.io/socket.io.js')
+          .catch(function () {})
+          .then(function () { return injectScript('/assets/js/chat-markdown.js').catch(function () {}); })
+          .then(function () { return injectScript('/assets/js/chat-widget.js'); })
+          .then(function () {
+            loaded = true;
+            if (openAfterLoad && window.chatWidget && !window.chatWidget.isOpen && typeof window.chatWidget.openChat === 'function') {
+              window.chatWidget.openChat();
+            }
+          })
+          .catch(function () { loadingPromise = null; });
+        return loadingPromise;
+      }
+      window.__geeoohLoadChatWidget = ensureChatWidgetLoaded;
+      document.addEventListener('DOMContentLoaded', function () {
+        var toggleBtn = document.getElementById('chatToggle');
+        if (toggleBtn) {
+          toggleBtn.addEventListener('pointerenter', function () { ensureChatWidgetLoaded(false); }, { once: true, passive: true });
+          toggleBtn.addEventListener('focus', function () { ensureChatWidgetLoaded(false); }, { once: true });
+          toggleBtn.addEventListener('click', function () {
+            if (!loaded) ensureChatWidgetLoaded(true);
+          }, { once: true });
+        }
+        var scheduleIdleChat = function () {
+          if (typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(function () { ensureChatWidgetLoaded(false); }, { timeout: 2200 });
+          } else {
+            setTimeout(function () { ensureChatWidgetLoaded(false); }, 1200);
+          }
+        };
+        if (window.__geeoohBootDone || document.documentElement.classList.contains('geeooh-boot-done')) {
+          scheduleIdleChat();
+        } else {
+          window.addEventListener('boot-complete', scheduleIdleChat, { once: true });
+        }
+      });
+    })();
+  </script>
+
 </body>
 </html>

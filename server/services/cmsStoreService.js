@@ -70,10 +70,11 @@ function sanitizeUrl(url, allowRelative = true) {
   return '';
 }
 
-function validateOptionalUrl(raw, label, allowRelative = true) {
+function validateOptionalUrl(raw, label, allowRelative = true, allowHash = false) {
   if (raw === undefined || raw === null) return '';
   const s = String(raw).trim();
-  if (!s || s === '#') return '';
+  if (!s) return '';
+  if (s === '#') return allowHash ? '#' : '';
   const cleaned = sanitizeUrl(s, allowRelative);
   if (!cleaned) {
     const err = new Error(`${label} must start with https://, http://${allowRelative ? ', or /' : ''}.`);
@@ -81,6 +82,18 @@ function validateOptionalUrl(raw, label, allowRelative = true) {
     throw err;
   }
   return cleaned;
+}
+
+function validateOptionalEmail(raw, label) {
+  if (raw === undefined || raw === null) return '';
+  const s = String(raw).trim();
+  if (!s) return '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)) {
+    const err = new Error(`${label} must be a valid email address.`);
+    err.status = 400;
+    throw err;
+  }
+  return s;
 }
 
 function sanitizeHex(val, fallback = '') {
@@ -330,6 +343,128 @@ function normalizeEmailBranding(raw = {}, current = DEFAULT_EMAIL_BRANDING) {
     supportEmail,
     supportNote,
     footerText
+  };
+}
+
+function normalizeEmailListField(list) {
+  if (!Array.isArray(list)) return [];
+  return Array.from(new Set(list.map((e) => String(e || '').trim().toLowerCase()).filter((e) => e && e.includes('@'))));
+}
+
+function normalizePairListField(list) {
+  if (!Array.isArray(list)) return [];
+  const out = new Set();
+  for (const item of list) {
+    let a = '';
+    let b = '';
+    if (typeof item === 'string' && item.includes('|')) {
+      const parts = item.split('|');
+      a = parts[0];
+      b = parts[1];
+    } else if (Array.isArray(item) && item.length >= 2) {
+      a = item[0];
+      b = item[1];
+    } else if (item && typeof item === 'object' && ((item.a && item.b) || (item.userA && item.userB))) {
+      a = item.a || item.userA;
+      b = item.b || item.userB;
+    }
+    const cleanA = String(a || '').trim().toLowerCase();
+    const cleanB = String(b || '').trim().toLowerCase();
+    if (cleanA && cleanB && cleanA !== cleanB) {
+      out.add([cleanA, cleanB].sort().join('|'));
+    }
+  }
+  return Array.from(out);
+}
+
+const DEFAULT_VISITOR_ACCESS_POLICY = {
+  assignedOnlyForNonOwners: true,
+  editorCanViewUnassigned: false,
+  viewerCanViewVisitor: false,
+  sharedInboxEmails: [],
+  takeoverRoles: ['owner', 'admin', 'editor'],
+  takeoverAllowedEmails: [],
+  nonOwnerCanReassign: false,
+  updatedAt: null,
+  updatedBy: null
+};
+
+function normalizeVisitorAccessPolicy(raw = {}, current = DEFAULT_VISITOR_ACCESS_POLICY) {
+  const base = { ...DEFAULT_VISITOR_ACCESS_POLICY, ...(current && typeof current === 'object' ? current : {}) };
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const assignedFlag = parseOptionalBoolean(src.assignedOnlyForNonOwners);
+  const editorFlag = parseOptionalBoolean(src.editorCanViewUnassigned);
+  const viewerFlag = parseOptionalBoolean(src.viewerCanViewVisitor);
+  const reassignFlag = parseOptionalBoolean(src.nonOwnerCanReassign);
+
+  let takeoverRoles = Array.isArray(src.takeoverRoles)
+    ? Array.from(new Set(src.takeoverRoles.map((r) => String(r || '').trim().toLowerCase()).filter((r) => ['owner', 'admin', 'editor'].includes(r))))
+    : (Array.isArray(base.takeoverRoles) ? base.takeoverRoles.slice() : ['owner', 'admin', 'editor']);
+  if (!takeoverRoles.includes('owner')) takeoverRoles.unshift('owner');
+
+  return {
+    assignedOnlyForNonOwners: assignedFlag !== undefined ? assignedFlag : Boolean(base.assignedOnlyForNonOwners),
+    editorCanViewUnassigned: editorFlag !== undefined ? editorFlag : Boolean(base.editorCanViewUnassigned),
+    viewerCanViewVisitor: viewerFlag !== undefined ? viewerFlag : Boolean(base.viewerCanViewVisitor),
+    sharedInboxEmails: src.sharedInboxEmails !== undefined ? normalizeEmailListField(src.sharedInboxEmails) : normalizeEmailListField(base.sharedInboxEmails),
+    takeoverRoles,
+    takeoverAllowedEmails: src.takeoverAllowedEmails !== undefined ? normalizeEmailListField(src.takeoverAllowedEmails) : normalizeEmailListField(base.takeoverAllowedEmails),
+    nonOwnerCanReassign: reassignFlag !== undefined ? reassignFlag : Boolean(base.nonOwnerCanReassign),
+    updatedAt: src.updatedAt || base.updatedAt || null,
+    updatedBy: src.updatedBy || base.updatedBy || null
+  };
+}
+
+const DEFAULT_TEAM_COMMUNICATION = {
+  sharedTeamCommunicationEnabled: false,
+  directoryVisibility: false,
+  allowDirectMessages: false,
+  allowEditorToEditor: false,
+  viewerMessagingMode: 'disabled',
+  allowGroupCreation: false,
+  sharedChannelAccessMode: 'designated',
+  sharedChannelAllowedEmails: [],
+  channelParticipantsById: {},
+  authorizedPairs: [],
+  updatedAt: null,
+  updatedBy: null
+};
+
+function normalizeTeamCommunication(raw = {}, current = DEFAULT_TEAM_COMMUNICATION) {
+  const base = { ...DEFAULT_TEAM_COMMUNICATION, ...(current && typeof current === 'object' ? current : {}) };
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const parsedFlag = parseOptionalBoolean(src.sharedTeamCommunicationEnabled);
+  const dirFlag = parseOptionalBoolean(src.directoryVisibility);
+  const dmFlag = parseOptionalBoolean(src.allowDirectMessages);
+  const e2eFlag = parseOptionalBoolean(src.allowEditorToEditor);
+  const groupFlag = parseOptionalBoolean(src.allowGroupCreation);
+  const viewerModeRaw = String(src.viewerMessagingMode ?? base.viewerMessagingMode ?? 'disabled').trim().toLowerCase();
+  const viewerMessagingMode = ['disabled', 'reply_only', 'full'].includes(viewerModeRaw) ? viewerModeRaw : 'disabled';
+  const sharedModeRaw = String(src.sharedChannelAccessMode ?? base.sharedChannelAccessMode ?? 'designated').trim().toLowerCase();
+  const sharedChannelAccessMode = ['all', 'designated'].includes(sharedModeRaw) ? sharedModeRaw : 'designated';
+
+  const rawChanMap = src.channelParticipantsById !== undefined ? src.channelParticipantsById : base.channelParticipantsById;
+  const channelParticipantsById = {};
+  if (rawChanMap && typeof rawChanMap === 'object') {
+    for (const [cid, list] of Object.entries(rawChanMap)) {
+      const cleanCid = String(cid || '').trim();
+      if (cleanCid) channelParticipantsById[cleanCid] = normalizeEmailListField(list);
+    }
+  }
+
+  return {
+    sharedTeamCommunicationEnabled: parsedFlag !== undefined ? parsedFlag : Boolean(base.sharedTeamCommunicationEnabled),
+    directoryVisibility: dirFlag !== undefined ? dirFlag : Boolean(base.directoryVisibility),
+    allowDirectMessages: dmFlag !== undefined ? dmFlag : Boolean(base.allowDirectMessages),
+    allowEditorToEditor: e2eFlag !== undefined ? e2eFlag : Boolean(base.allowEditorToEditor),
+    viewerMessagingMode,
+    allowGroupCreation: groupFlag !== undefined ? groupFlag : Boolean(base.allowGroupCreation),
+    sharedChannelAccessMode,
+    sharedChannelAllowedEmails: src.sharedChannelAllowedEmails !== undefined ? normalizeEmailListField(src.sharedChannelAllowedEmails) : normalizeEmailListField(base.sharedChannelAllowedEmails),
+    channelParticipantsById,
+    authorizedPairs: src.authorizedPairs !== undefined ? normalizePairListField(src.authorizedPairs) : normalizePairListField(base.authorizedPairs),
+    updatedAt: src.updatedAt || base.updatedAt || null,
+    updatedBy: src.updatedBy || base.updatedBy || null
   };
 }
 
@@ -645,6 +780,8 @@ function createInitialSeedData() {
         copyrightText: '© Ganiyu Usman (GEEOOH). Built with precision.'
       },
       emailBranding: { ...DEFAULT_EMAIL_BRANDING },
+      visitorAccessPolicy: { ...DEFAULT_VISITOR_ACCESS_POLICY },
+      teamCommunication: { ...DEFAULT_TEAM_COMMUNICATION },
       maintenance: { ...DEFAULT_MAINTENANCE_SETTINGS },
       updatedAt: now
     },
@@ -681,6 +818,8 @@ function loadStore() {
           discoveryRing: { ...seed.settings.discoveryRing, ...(parsed.settings?.discoveryRing || {}) },
           footerSection: { ...seed.settings.footerSection, ...(parsed.settings?.footerSection || {}) },
           emailBranding: normalizeEmailBranding(parsed.settings?.emailBranding || {}, seed.settings.emailBranding),
+          visitorAccessPolicy: normalizeVisitorAccessPolicy(parsed.settings?.visitorAccessPolicy || {}, seed.settings.visitorAccessPolicy),
+          teamCommunication: normalizeTeamCommunication(parsed.settings?.teamCommunication || {}, seed.settings.teamCommunication),
           maintenance: normalizeMaintenanceSettings(
             parsed.settings?.maintenance || {},
             parsed.settings?.maintenance || {},
@@ -734,21 +873,14 @@ function loadStore() {
   return initial;
 }
 
+const { writeAtomicSync } = require('./atomicJsonStore');
+
 function saveStore(data) {
   ensureDir(DATA_DIR);
-  const payload = JSON.stringify(data, null, 2);
-  const tmp = `${CMS_FILE}.${process.pid}.tmp`;
   try {
-    fs.writeFileSync(tmp, payload, 'utf8');
-    try {
-      fs.renameSync(tmp, CMS_FILE);
-    } catch (renameErr) {
-      if (renameErr && ['EPERM', 'EBUSY', 'EXDEV', 'EACCES'].includes(renameErr.code)) {
-        fs.writeFileSync(CMS_FILE, payload, 'utf8');
-      } else {
-        throw renameErr;
-      }
-    }
+    writeAtomicSync(CMS_FILE, data, {
+      publicErrorMessage: 'Unable to save workspace data right now. Please try again.'
+    });
   } catch (writeErr) {
     try {
       require('./monitoringService').captureError({
@@ -756,16 +888,12 @@ function saveStore(data) {
         category: 'database',
         severity: 'critical',
         module: 'cms-store',
-        errorType: writeErr?.code || writeErr?.name || 'CmsStoreWriteError',
+        errorType: writeErr?.originalCode || writeErr?.code || writeErr?.name || 'CmsStoreWriteError',
         message: writeErr?.message || 'Failed writing CMS store file',
         stack: writeErr?.stack || ''
       });
     } catch (_) {}
     throw writeErr;
-  } finally {
-    try {
-      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
-    } catch (_) {}
   }
   return data;
 }
@@ -3427,7 +3555,7 @@ function resetThemeToDefault(idOrSlug = 'all', actor = null) {
 function getSettings({ isAdmin = false } = {}) {
   const store = loadStore();
   if (isAdmin) return store.settings;
-  const { maintenance: _rawMaint, emailBranding: _rawEmailBranding, ...rest } = store.settings;
+  const { maintenance: _rawMaint, emailBranding: _rawEmailBranding, teamCommunication: _rawTeamComm, visitorAccessPolicy: _rawVisitorPolicy, ...rest } = store.settings;
   return {
     ...rest,
     maintenance: getPublicMaintenanceView(store.settings)
@@ -3441,6 +3569,25 @@ function updateSettings(patch = {}, actor = null) {
   const nowIso = new Date(nowMs).toISOString();
   const actorLabel = actor ? String(actor.name || actor.email || actor.sub || 'Admin').slice(0, 120) : 'Admin';
 
+  if (
+    !patch.forceOverwrite &&
+    patch.expectedUpdatedAt &&
+    cur.updatedAt &&
+    String(patch.expectedUpdatedAt) !== String(cur.updatedAt)
+  ) {
+    const err = new Error('Settings were updated elsewhere since this page loaded. Reload the latest values or confirm overwrite.');
+    err.status = 409;
+    err.code = 'SETTINGS_CONFLICT';
+    err.latestSettings = cur;
+    throw err;
+  }
+
+  if (Object.prototype.hasOwnProperty.call(patch, 'siteName') && !String(patch.siteName || '').trim()) {
+    const err = new Error('Site Name cannot be empty.');
+    err.status = 400;
+    throw err;
+  }
+
   const validAccents = Array.from(
     new Set(['orange', 'blue', 'purple', 'emerald', 'rose', 'cyan', ...(store.themes || []).map((t) => t.slug)])
   );
@@ -3451,6 +3598,46 @@ function updateSettings(patch = {}, actor = null) {
     ...cur.contactInfo,
     ...(patch.contactInfo && typeof patch.contactInfo === 'object' ? patch.contactInfo : {})
   };
+  if (patch.contactInfo && Object.prototype.hasOwnProperty.call(patch.contactInfo, 'email')) {
+    nextContactInfo.email = validateOptionalEmail(patch.contactInfo.email, 'Contact Email');
+  }
+  if (patch.emailBranding && Object.prototype.hasOwnProperty.call(patch.emailBranding, 'supportEmail')) {
+    validateOptionalEmail(patch.emailBranding.supportEmail, 'Email Branding Support Email');
+  }
+  if (patch.maintenance && Object.prototype.hasOwnProperty.call(patch.maintenance, 'contactEmail')) {
+    validateOptionalEmail(patch.maintenance.contactEmail, 'Maintenance Contact Email');
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'logoUrl')) {
+    validateOptionalUrl(patch.logoUrl, 'Logo URL', true, false);
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'faviconUrl')) {
+    validateOptionalUrl(patch.faviconUrl, 'Favicon URL', true, false);
+  }
+  if (patch.heroSection && Object.prototype.hasOwnProperty.call(patch.heroSection, 'profileImage')) {
+    validateOptionalUrl(patch.heroSection.profileImage, 'Hero Profile Image URL', true, false);
+  }
+  if (patch.seo && Object.prototype.hasOwnProperty.call(patch.seo, 'canonicalBase')) {
+    validateOptionalUrl(patch.seo.canonicalBase, 'SEO Canonical Base URL', false, false);
+  }
+  if (patch.socialLinks && typeof patch.socialLinks === 'object') {
+    if (Object.prototype.hasOwnProperty.call(patch.socialLinks, 'github')) {
+      validateOptionalUrl(patch.socialLinks.github, 'GitHub URL', false, true);
+    }
+    if (Object.prototype.hasOwnProperty.call(patch.socialLinks, 'linkedin')) {
+      validateOptionalUrl(patch.socialLinks.linkedin, 'LinkedIn URL', false, true);
+    }
+    if (Object.prototype.hasOwnProperty.call(patch.socialLinks, 'twitter')) {
+      validateOptionalUrl(patch.socialLinks.twitter, 'Twitter/X URL', false, true);
+    }
+  }
+  if (patch.maintenance && typeof patch.maintenance === 'object') {
+    if (Object.prototype.hasOwnProperty.call(patch.maintenance, 'illustrationUrl')) {
+      validateOptionalUrl(patch.maintenance.illustrationUrl, 'Maintenance Illustration URL', true, false);
+    }
+    if (Object.prototype.hasOwnProperty.call(patch.maintenance, 'contactLink')) {
+      validateOptionalUrl(patch.maintenance.contactLink, 'Maintenance Contact Link', true, true);
+    }
+  }
 
   const curMaint = normalizeMaintenanceSettings({}, cur.maintenance, {
     strict: false,
@@ -3517,6 +3704,28 @@ function updateSettings(patch = {}, actor = null) {
     });
   }
 
+  const nextVisitorPolicy = patch.visitorAccessPolicy && typeof patch.visitorAccessPolicy === 'object'
+    ? normalizeVisitorAccessPolicy(
+        {
+          ...patch.visitorAccessPolicy,
+          updatedAt: nowIso,
+          updatedBy: actorLabel
+        },
+        cur.visitorAccessPolicy || DEFAULT_VISITOR_ACCESS_POLICY
+      )
+    : normalizeVisitorAccessPolicy({}, cur.visitorAccessPolicy || DEFAULT_VISITOR_ACCESS_POLICY);
+
+  const nextTeamComm = patch.teamCommunication && typeof patch.teamCommunication === 'object'
+    ? normalizeTeamCommunication(
+        {
+          ...patch.teamCommunication,
+          updatedAt: nowIso,
+          updatedBy: actorLabel
+        },
+        cur.teamCommunication || DEFAULT_TEAM_COMMUNICATION
+      )
+    : normalizeTeamCommunication({}, cur.teamCommunication || DEFAULT_TEAM_COMMUNICATION);
+
   const next = {
     ...cur,
     ...(typeof patch.siteName === 'string' && patch.siteName.trim() ? { siteName: patch.siteName.trim().slice(0, 80) } : {}),
@@ -3535,6 +3744,8 @@ function updateSettings(patch = {}, actor = null) {
     discoveryRing: { ...cur.discoveryRing, ...(patch.discoveryRing && typeof patch.discoveryRing === 'object' ? patch.discoveryRing : {}) },
     footerSection: { ...cur.footerSection, ...(patch.footerSection && typeof patch.footerSection === 'object' ? patch.footerSection : {}) },
     emailBranding: normalizeEmailBranding(patch.emailBranding || {}, cur.emailBranding || DEFAULT_EMAIL_BRANDING),
+    visitorAccessPolicy: nextVisitorPolicy,
+    teamCommunication: nextTeamComm,
     maintenance: nextMaintenance,
     updatedAt: nowIso
   };
@@ -3623,7 +3834,16 @@ function resetSettings(section = 'all', actor = null) {
   let next;
 
   if (sec === 'all') {
-    next = { ...seedSettings, updatedAt: now };
+    next = {
+      ...seedSettings,
+      visitorAccessPolicy: actor?.isOwner
+        ? { ...DEFAULT_VISITOR_ACCESS_POLICY, updatedAt: now, updatedBy: actorLabel }
+        : normalizeVisitorAccessPolicy({}, cur.visitorAccessPolicy || DEFAULT_VISITOR_ACCESS_POLICY),
+      teamCommunication: actor?.isOwner
+        ? { ...DEFAULT_TEAM_COMMUNICATION, updatedAt: now, updatedBy: actorLabel }
+        : normalizeTeamCommunication({}, cur.teamCommunication || DEFAULT_TEAM_COMMUNICATION),
+      updatedAt: now
+    };
     if (Array.isArray(store.themes)) {
       store.themes.forEach((t) => {
         t.isDefault = t.slug === next.accentColor;
@@ -3671,6 +3891,18 @@ function resetSettings(section = 'all', actor = null) {
     next = {
       ...cur,
       emailBranding: { ...DEFAULT_EMAIL_BRANDING },
+      updatedAt: now
+    };
+  } else if (sec === 'visitorAccessPolicy') {
+    next = {
+      ...cur,
+      visitorAccessPolicy: { ...DEFAULT_VISITOR_ACCESS_POLICY },
+      updatedAt: now
+    };
+  } else if (sec === 'teamCommunication') {
+    next = {
+      ...cur,
+      teamCommunication: { ...DEFAULT_TEAM_COMMUNICATION },
       updatedAt: now
     };
   } else if (Object.prototype.hasOwnProperty.call(seedSettings, sec) && typeof seedSettings[sec] === 'object') {

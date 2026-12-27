@@ -2,7 +2,7 @@ const crypto = require('crypto');
 const Contact = require('../models/Contact');
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
-const { isMongoReady, loadState, saveState } = require('./chatFallbackStore');
+const { isMongoReady, loadState, saveState, deriveShortRef } = require('./chatFallbackStore');
 
 const WELCOME_MESSAGE =
   "Hey! Welcome to GEEOOH. Curious about something I've built, exploring an idea, or just want to talk? I'm here to help you find your way around.";
@@ -46,8 +46,13 @@ function sanitizeConversation(conv) {
     guestId: conv.guestId,
     channel: conv.channel,
     status: conv.status,
+    workflowStatus: conv.workflowStatus || (conv.status === 'resolved' ? 'resolved' : conv.status === 'waiting' ? 'waiting_team' : conv.status === 'human_active' ? 'waiting_visitor' : 'active'),
     handoverState: conv.handoverState,
     consentMode: conv.consentMode,
+    isPrivacyDeclined: Boolean(conv.consentRevokedAt || conv.consentMode === 'declined'),
+    hasHumanHandover: Boolean(conv.hasHumanHandover || conv.metadata?.hasHumanHandover),
+    isContactForm: Boolean(conv.isContactForm || conv.metadata?.isContactForm || conv.channel === 'email'),
+    assignedTo: conv.assignedTo || null,
     visitorName: conv.visitorName,
     unreadCount: conv.unreadCount || 0,
     lastMessageText: conv.lastMessageText || '',
@@ -69,11 +74,15 @@ function sanitizeMessage(msg) {
     content: plain.content || '',
     fileUrl: plain.fileUrl,
     fileName: plain.fileName,
+    mimeType: plain.mimeType,
     source: plain.source || 'website',
     clientMessageId: plain.clientMessageId,
     read: !!plain.read,
     delivered: !!plain.delivered,
     deliveryStatus: plain.deliveryStatus || (plain.read ? 'read' : plain.delivered ? 'delivered' : 'sent'),
+    sentAt: plain.sentAt || plain.createdAt,
+    deliveredAt: plain.deliveredAt || (plain.delivered ? plain.createdAt : undefined),
+    readAt: plain.readAt || undefined,
     createdAt: plain.createdAt
   };
 }
@@ -373,20 +382,34 @@ async function startNewConversation({ guestId, guestToken, name, pageUrl, userAg
   return session;
 }
 
-async function getConversationHistory({ conversationId, guestToken, limit = 150 }) {
+async function getConversationHistory({ conversationId, guestToken, limit = 150, after = '' }) {
   const access = await verifyGuestAccess({ conversationId, guestToken });
   if (!access.ok) return access;
 
   await ensureWelcomeMessage(access.conversation);
   const maxItems = Math.min(Number(limit) || 150, 300);
-  const messages = isMongoReady()
-    ? await Message.find({ conversationId: access.conversation.conversationId })
-        .sort({ createdAt: 1 })
-        .limit(maxItems)
-    : loadState()
-        .messages.filter((m) => m.conversationId === access.conversation.conversationId)
-        .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0))
-        .slice(0, maxItems);
+  const parsedAfter = after ? Date.parse(String(after)) : NaN;
+  const hasAfter = Number.isFinite(parsedAfter) && parsedAfter > 0;
+
+  let messages;
+  if (isMongoReady()) {
+    const query = { conversationId: access.conversation.conversationId };
+    if (hasAfter) {
+      query.createdAt = { $gt: new Date(parsedAfter) };
+    }
+    messages = await Message.find(query)
+      .sort({ createdAt: 1 })
+      .limit(maxItems);
+  } else {
+    messages = loadState()
+      .messages.filter((m) => {
+        if (m.conversationId !== access.conversation.conversationId) return false;
+        if (!hasAfter) return true;
+        return new Date(m.createdAt || 0).getTime() > parsedAfter;
+      })
+      .sort((a, b) => new Date(a.createdAt || 0) - new Date(b.createdAt || 0))
+      .slice(0, maxItems);
+  }
 
   return {
     ok: true,
@@ -404,6 +427,7 @@ async function saveMessage({
   content = '',
   fileUrl,
   fileName,
+  mimeType,
   source = 'website',
   clientMessageId,
   providerMessageId,
@@ -470,53 +494,86 @@ async function saveMessage({
       content: trimmedContent || (fileName ? '📎 ' + fileName : ''),
       fileUrl: safeFileUrl || undefined,
       fileName: fileName || undefined,
+      mimeType: mimeType || undefined,
       source,
       clientMessageId: clientMessageId || undefined,
       providerMessageId: providerMessageId || undefined,
-      delivered: !!delivered,
-      deliveryStatus: delivered ? 'delivered' : 'sent',
-      read: resolvedSenderType === 'ai' || resolvedSenderType === 'system',
+      delivered: delivered === true,
+      deliveryStatus: delivered === true ? 'delivered' : 'sent',
+      sentAt: now,
+      deliveredAt: delivered === true ? now : undefined,
+      read: resolvedSenderType === 'system',
+      readAt: resolvedSenderType === 'system' ? now : undefined,
       metadata: metadata || undefined,
       createdAt: now
     };
     st.messages.push(doc);
 
-    const previewText = trimmedContent || (fileName ? '📎 ' + fileName : '📎 Attachment');
+    const previewText = (trimmedContent ? trimmedContent.replace(/^\s*\[([^\]\n]+)\]\s*\n+/, '$1 — ').replace(/\s+/g, ' ').trim() : '') || (fileName ? '📎 ' + fileName : '📎 Attachment');
     conversation.lastMessageText = previewText.slice(0, 240);
     conversation.lastMessageSender = resolvedSenderType;
     conversation.lastMessageAt = now;
     conversation.updatedAt = now;
     if (resolvedSenderType === 'visitor') {
       conversation.unreadCount = (conversation.unreadCount || 0) + 1;
+      if (['waiting', 'human_active', 'requested'].includes(conversation.status)) {
+        conversation.workflowStatus = 'waiting_team';
+      }
       if (sender && sender.name && sender.name !== 'Visitor' && sender.name !== 'Website Visitor') {
         conversation.visitorName = sender.name;
       }
+    } else if (resolvedSenderType === 'admin') {
+      conversation.unreadCount = 0;
+      conversation.status = 'human_active';
+      conversation.workflowStatus = 'waiting_visitor';
+      conversation.handoverState = 'active';
+      conversation.hasHumanHandover = true;
+      conversation.metadata = {
+        ...(conversation.metadata || {}),
+        shortRef: conversation.metadata?.shortRef || deriveShortRef(conversationId),
+        hasHumanHandover: true
+      };
     }
     saveState(st);
-    return { message: sanitizeMessage(doc), duplicate: false, conversation };
+    return { message: sanitizeMessage(doc), duplicate: false, conversation: sanitizeConversation(conversation) };
   }
 
   // Idempotency checks
   if (clientMessageId) {
     const existingByClient = await Message.findOne({ conversationId, clientMessageId });
     if (existingByClient) {
-      return { message: sanitizeMessage(existingByClient), duplicate: true };
+      const existingConv = await Conversation.findOne({ conversationId }).lean();
+      return { message: sanitizeMessage(existingByClient), duplicate: true, conversation: sanitizeConversation(existingConv) };
     }
   }
   if (providerMessageId && source) {
     const existingByProvider = await Message.findOne({ source, providerMessageId });
     if (existingByProvider) {
-      return { message: sanitizeMessage(existingByProvider), duplicate: true };
+      const existingConv = await Conversation.findOne({ conversationId }).lean();
+      return { message: sanitizeMessage(existingByProvider), duplicate: true, conversation: sanitizeConversation(existingConv) };
     }
   }
 
   let conversation = await Conversation.findOne({ conversationId });
   if (!conversation) {
+    const safeChannel = ['whatsapp', 'telegram', 'email', 'dashboard', 'contact', 'contact_form'].includes(source)
+      ? source
+      : 'website';
     conversation = await Conversation.create({
       conversationId,
-      channel: source === 'whatsapp' || source === 'telegram' ? source : 'website',
-      status: 'ai_active',
-      visitorName: (sender && sender.name) || 'Website Visitor'
+      channel: safeChannel,
+      status: resolvedSenderType === 'admin' ? 'human_active' : 'ai_active',
+      workflowStatus: resolvedSenderType === 'admin' ? 'waiting_visitor' : 'active',
+      handoverState: resolvedSenderType === 'admin' ? 'active' : 'none',
+      hasHumanHandover: resolvedSenderType === 'admin' || source === 'contact' || source === 'contact_form',
+      visitorName: resolvedSenderType === 'admin'
+        ? ('Visitor #' + String(conversationId || '0000').slice(-4))
+        : ((sender && sender.name) || 'Website Visitor'),
+      metadata: {
+        shortRef: deriveShortRef(conversationId),
+        hasHumanHandover: resolvedSenderType === 'admin' || source === 'contact' || source === 'contact_form',
+        isContactForm: source === 'contact' || source === 'contact_form'
+      }
     });
   }
 
@@ -534,16 +591,20 @@ async function saveMessage({
     content: trimmedContent || (fileName ? '📎 ' + fileName : ''),
     fileUrl: safeFileUrl || undefined,
     fileName: fileName || undefined,
+    mimeType: mimeType || undefined,
     source,
     clientMessageId: clientMessageId || undefined,
     providerMessageId: providerMessageId || undefined,
-    delivered: !!delivered,
-    deliveryStatus: delivered ? 'delivered' : 'sent',
-    read: resolvedSenderType === 'ai' || resolvedSenderType === 'system',
+    delivered: delivered === true,
+    deliveryStatus: delivered === true ? 'delivered' : 'sent',
+    sentAt: new Date(),
+    deliveredAt: delivered === true ? new Date() : undefined,
+    read: resolvedSenderType === 'system',
+    readAt: resolvedSenderType === 'system' ? new Date() : undefined,
     metadata: metadata || undefined
   });
 
-  const previewText = trimmedContent || (fileName ? '📎 ' + fileName : '📎 Attachment');
+  const previewText = (trimmedContent ? trimmedContent.replace(/^\s*\[([^\]\n]+)\]\s*\n+/, '$1 — ').replace(/\s+/g, ' ').trim() : '') || (fileName ? '📎 ' + fileName : '📎 Attachment');
   const convUpdate = {
     $set: {
       lastMessageText: previewText.slice(0, 240),
@@ -553,13 +614,24 @@ async function saveMessage({
   };
   if (resolvedSenderType === 'visitor') {
     convUpdate.$inc = { unreadCount: 1 };
+    if (['waiting', 'human_active', 'requested'].includes(conversation.status)) {
+      convUpdate.$set.workflowStatus = 'waiting_team';
+    }
     if (sender && sender.name && sender.name !== 'Visitor' && sender.name !== 'Website Visitor') {
       convUpdate.$set.visitorName = sender.name;
     }
+  } else if (resolvedSenderType === 'admin') {
+    convUpdate.$set.status = 'human_active';
+    convUpdate.$set.workflowStatus = 'waiting_visitor';
+    convUpdate.$set.handoverState = 'active';
+    convUpdate.$set.hasHumanHandover = true;
+    convUpdate.$set.unreadCount = 0;
+    convUpdate.$set['metadata.hasHumanHandover'] = true;
   }
   await Conversation.updateOne({ _id: conversation._id }, convUpdate);
+  const refreshedConversation = await Conversation.findById(conversation._id).lean();
 
-  return { message: sanitizeMessage(doc), duplicate: false, conversation };
+  return { message: sanitizeMessage(doc), duplicate: false, conversation: sanitizeConversation(refreshedConversation || conversation) };
 }
 
 module.exports = {

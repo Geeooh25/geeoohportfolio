@@ -71,6 +71,24 @@
     el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
   }
 
+  function renderTickSVG(state) {
+    if (state === 'pending') {
+      return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<circle cx="8" cy="8" r="5.8"></circle><polyline points="8 4.8 8 8 10.2 9.4"></polyline></svg>';
+    }
+    if (state === 'failed') {
+      return '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<circle cx="8" cy="8" r="5.8"></circle><line x1="8" y1="5" x2="8" y2="8.5"></line><circle cx="8" cy="11" r="0.6" fill="currentColor"></circle></svg>';
+    }
+    if (state === 'delivered' || state === 'read') {
+      return '<svg viewBox="0 0 20 14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<polyline points="1.5 7.5 5.2 11.2 12.2 3.2"></polyline>' +
+        '<polyline points="6.8 7.5 10.5 11.2 17.5 3.2"></polyline></svg>';
+    }
+    return '<svg viewBox="0 0 16 14" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<polyline points="2.2 7.5 5.8 11.2 13.4 3.2"></polyline></svg>';
+  }
+
   function buildVoiceNoteHTML(fileUrl, isOwnBubble) {
     var uid = 'v_' + Math.random().toString(36).slice(2, 10);
     var textColor = isOwnBubble ? '#ffffff' : 'var(--chat-text, #f8fafc)';
@@ -194,6 +212,7 @@
       this.renderedClientIds = new Set();
       this.sessionMessages = [];
       this.offlineQueue = [];
+      this._uploadTasks = [];
       this.conversationStatus = 'ai_active';
       this.consentMode = 'none';
       this.quickActions = DEFAULT_QUICK_ACTIONS.slice();
@@ -201,6 +220,8 @@
       this._lastTypingEmitAt = 0;
       this._sessionReadyPromise = null;
       this._backendReachable = false;
+      this._lastSyncedAt = '';
+      this._readObserver = null;
 
       this.buildUI();
       this.init();
@@ -404,16 +425,63 @@
         window.GeeoohMarkdown.wireInteractive(this.messagesContainer);
       }
 
+      this.setupReadObserver();
+      if (this.messagesContainer) {
+        this.messagesContainer.addEventListener('scroll', () => {
+          this.scanVisibleMessagesForRead();
+        }, { passive: true });
+      }
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('.chat-msg-actions-wrap')) {
+          this.closeAllMessageMenus();
+        }
+      });
+
       window.addEventListener('online', () => {
         this.setConnectionState('connecting');
+        var needsBootstrap = !this.conversationId || !this.guestToken || !this._backendReachable;
+        if (needsBootstrap) {
+          this._sessionReadyPromise = Promise.allSettled([
+            this.loadPublicConfig(),
+            this.bootstrapSession()
+          ]).then(() => {
+            this.initSocket();
+            this.flushOfflineQueue();
+          });
+          return;
+        }
         this.flushOfflineQueue();
         if (this.socket && !this.socket.connected) {
           this.socket.connect();
+        } else {
+          this.initSocket();
+          this.syncMissedMessages();
         }
       });
       window.addEventListener('offline', () => {
         this.setConnectionState('offline');
       });
+
+      document.addEventListener('visibilitychange', () => {
+        this.emitVisitorFocus();
+        if (this.canMarkVisibleRead()) {
+          this.scanVisibleMessagesForRead();
+          if (!this.socket || !this.socket.connected) {
+            this.syncMissedMessages();
+          }
+        }
+      });
+      window.addEventListener('focus', () => {
+        this.emitVisitorFocus();
+        this.scanVisibleMessagesForRead();
+      });
+      window.addEventListener('blur', () => this.emitVisitorFocus());
+
+      // Offline / degraded socket fallback poll: inactive whenever Socket.IO is connected
+      setInterval(() => {
+        if ((this.socket && this.socket.connected) || !navigator.onLine) return;
+        this.syncMissedMessages();
+      }, 15000);
 
       this.renderQuickActions();
       this._sessionReadyPromise = Promise.allSettled([
@@ -760,12 +828,31 @@
     }
 
     async syncMissedMessages() {
-      if (!this.conversationId || !this.guestToken) return;
+      if (!this._backendReachable || !this.conversationId || !this.guestToken) return;
+      if (/^conv_/.test(String(this.conversationId)) && !this.guestToken) return;
       try {
-        var r = await fetch(this.apiBase + '/public/chat/history?conversationId=' + encodeURIComponent(this.conversationId), {
+        var qs = 'conversationId=' + encodeURIComponent(this.conversationId);
+        if (this._lastSyncedAt) {
+          qs += '&after=' + encodeURIComponent(this._lastSyncedAt);
+        }
+        var r = await fetch(this.apiBase + '/public/chat/history?' + qs, {
           headers: this.getGuestHeaders(),
           cache: 'no-store'
         });
+        if (r.status === 404 || r.status === 401) {
+          try { localStorage.removeItem('chat_conversation_id'); } catch (_) {}
+          this.conversationId = '';
+          this._lastSyncedAt = null;
+          if (!this._rebootstrappingSession) {
+            this._rebootstrappingSession = true;
+            await this.bootstrapSession().catch(() => {});
+            this._rebootstrappingSession = false;
+            if (this._backendReachable && (!this.socket || !this.socket.connected)) {
+              this.initSocket();
+            }
+          }
+          return;
+        }
         if (!r.ok) return;
         var d = await r.json();
         if (!d || !d.success || !Array.isArray(d.messages)) return;
@@ -773,7 +860,11 @@
           this.updateModeBadge(d.conversation.status, d.conversation.consentMode || 'none');
         }
         var added = 0;
+        var deliveredBatch = [];
         d.messages.forEach((m) => {
+          if (m.createdAt && (!this._lastSyncedAt || new Date(m.createdAt) > new Date(this._lastSyncedAt))) {
+            this._lastSyncedAt = m.createdAt;
+          }
           if (this.hasAlreadyRendered(m)) {
             this.syncExistingMessageDOM(m);
             return;
@@ -781,15 +872,36 @@
           var side = (m.senderType === 'visitor' || m.type === 'visitor') ? 'user' : 'admin';
           this.renderMessage(m, side);
           added++;
-          if (side === 'admin' && !this.isOpen) {
+          if (side === 'admin' && m._id && !m.delivered && String(m._id).indexOf('welcome_local_') !== 0) {
+            deliveredBatch.push(String(m._id));
+          }
+          if (side === 'admin' && !this.canMarkVisibleRead()) {
             this.unreadCount++;
           }
         });
+        if (deliveredBatch.length && this.socket && this.socket.connected) {
+          this.socket.emit('message-delivered', {
+            conversationId: this.conversationId,
+            guestToken: this.guestToken,
+            messageIds: deliveredBatch
+          });
+        }
         if (added > 0) {
           this.updateBadge();
           this.scrollToBottom();
+          this.scanVisibleMessagesForRead();
         }
       } catch (_) {}
+    }
+
+    emitVisitorFocus() {
+      if (!this.socket || !this.socket.connected || !this.conversationId) return;
+      var tabVisible = typeof document === 'undefined' || document.visibilityState === 'visible';
+      this.socket.emit('visitor:focus', {
+        conversationId: this.conversationId,
+        open: Boolean(this.isOpen),
+        visible: Boolean(this.isOpen && tabVisible)
+      });
     }
 
     initSocket() {
@@ -821,9 +933,10 @@
         transports: pollingOnly ? ['polling'] : ['polling', 'websocket'],
         upgrade: !pollingOnly,
         reconnection: true,
-        reconnectionAttempts: 8,
-        reconnectionDelay: 1500,
-        reconnectionDelayMax: 10000
+        reconnectionAttempts: 12,
+        reconnectionDelay: 1200,
+        reconnectionDelayMax: 12000,
+        randomizationFactor: 0.45
       });
 
       this.socket.on('connect', () => {
@@ -834,6 +947,7 @@
           guestToken: this.guestToken,
           name: this.userName || 'Website Visitor'
         });
+        this.emitVisitorFocus();
         this.flushOfflineQueue();
         if (hasConnectedOnce) {
           this.syncMissedMessages();
@@ -910,12 +1024,23 @@
 
       this.socket.on('new-message', (msg) => {
         if (!msg || msg.conversationId !== this.conversationId) return;
+        if (msg.createdAt && (!this._lastSyncedAt || new Date(msg.createdAt) > new Date(this._lastSyncedAt))) {
+          this._lastSyncedAt = msg.createdAt;
+        }
         var side = (msg.senderType === 'visitor' || msg.type === 'visitor') ? 'user' : 'admin';
         if (side === 'admin') {
           this.hideTyping();
         }
         var streamId = msg.metadata && msg.metadata.streamId;
         if (streamId && this.finalizeStreamBubble(streamId, msg)) {
+          if (side === 'admin' && this.socket && this.socket.connected && msg._id) {
+            this.socket.emit('message-delivered', {
+              conversationId: this.conversationId,
+              guestToken: this.guestToken,
+              messageIds: [msg._id]
+            });
+          }
+          this.scanVisibleMessagesForRead();
           return;
         }
         if (this.hasAlreadyRendered(msg)) {
@@ -923,53 +1048,95 @@
           return;
         }
         this.renderMessage(msg, side);
-        if (side === 'admin' && !this.isOpen) {
-          this.unreadCount++;
-          this.updateBadge();
-        }
-        if (side === 'admin' && this.isOpen && this.socket && this.socket.connected) {
-          this.socket.emit('mark-read', { conversationId: this.conversationId });
+        if (side === 'admin') {
+          if (this.socket && this.socket.connected && msg._id && String(msg._id).indexOf('welcome_local_') !== 0) {
+            this.socket.emit('message-delivered', {
+              conversationId: this.conversationId,
+              guestToken: this.guestToken,
+              messageId: msg._id,
+              messageIds: [msg._id],
+              clientMessageId: msg.clientMessageId
+            });
+          }
+          if (!this.canMarkVisibleRead()) {
+            this.unreadCount++;
+            this.updateBadge();
+          } else {
+            this.scanVisibleMessagesForRead();
+          }
         }
       });
 
       this.socket.on('admin-reply', (msg) => {
         if (!msg || msg.conversationId !== this.conversationId) return;
+        if (msg.createdAt && (!this._lastSyncedAt || new Date(msg.createdAt) > new Date(this._lastSyncedAt))) {
+          this._lastSyncedAt = msg.createdAt;
+        }
         this.hideTyping();
-        if (this.hasAlreadyRendered(msg)) return;
+        if (this.hasAlreadyRendered(msg)) {
+          this.syncExistingMessageDOM(msg);
+          return;
+        }
         this.renderMessage(msg, 'admin');
-        if (!this.isOpen) {
+        if (this.socket && this.socket.connected && msg._id) {
+          this.socket.emit('message-delivered', {
+            conversationId: this.conversationId,
+            guestToken: this.guestToken,
+            messageId: msg._id,
+            messageIds: [msg._id],
+            clientMessageId: msg.clientMessageId
+          });
+        }
+        if (!this.canMarkVisibleRead()) {
           this.unreadCount++;
           this.updateBadge();
-        }
-        if (this.isOpen && this.socket && this.socket.connected) {
-          this.socket.emit('mark-read', { conversationId: this.conversationId });
+        } else {
+          this.scanVisibleMessagesForRead();
         }
       });
 
       this.socket.on('message-status', (data) => {
         if (!data) return;
-        if (data.messageId) {
-          var el = document.getElementById('msg-' + data.messageId) || (data.clientMessageId && document.getElementById('msg-' + data.clientMessageId));
-          if (el) {
-            var s = el.querySelector('.msg-status');
-            if (s) {
-              if (data.status === 'delivered') {
-                s.textContent = '✓✓';
-                s.style.opacity = '1';
-              } else if (data.status === 'sent') {
-                s.textContent = '✓';
-                s.style.opacity = '0.7';
-              }
-            }
-          }
+        var ids = Array.isArray(data.messageIds) ? data.messageIds : [];
+        if (data.messageId && ids.indexOf(data.messageId) === -1) ids.push(data.messageId);
+        if (data.clientMessageId && ids.indexOf(data.clientMessageId) === -1) ids.push(data.clientMessageId);
+
+        if (ids.length) {
+          ids.forEach((id) => {
+            var el = document.getElementById('msg-' + id);
+            if (!el) return;
+            if (data.status === 'read' || data.status === 'read-all') this.markNodeRead(el);
+            else if (data.status === 'delivered' || data.status === 'delivered-all') this.markNodeDelivered(el);
+            else if (data.status === 'sent') this.markNodeSent(el);
+          });
+          return;
         }
-        if (data.status === 'read-all') {
-          document.querySelectorAll('.chat-message.user .msg-status').forEach((s) => {
-            s.textContent = '✓✓';
-            s.style.color = '#3b82f6';
-            s.style.opacity = '1';
+        if (data.status === 'delivered-all') {
+          this.messagesContainer.querySelectorAll('.chat-message.user').forEach((node) => {
+            var s = node.querySelector('.msg-status');
+            if (s && !s.classList.contains('read') && !s.classList.contains('pending') && !s.classList.contains('failed')) {
+              this.markNodeDelivered(node);
+            }
           });
         }
+        if (data.status === 'read-all') {
+          this.messagesContainer.querySelectorAll('.chat-message.user').forEach((node) => {
+            var s = node.querySelector('.msg-status');
+            if (s && !s.classList.contains('pending') && !s.classList.contains('failed')) {
+              this.markNodeRead(node);
+            }
+          });
+        }
+      });
+
+      this.socket.on('message-updated', (payload) => {
+        if (!payload || payload.conversationId !== this.conversationId || !payload.message) return;
+        this.applyRemoteMessageUpdate(payload.message);
+      });
+
+      this.socket.on('message-deleted', (payload) => {
+        if (!payload || payload.conversationId !== this.conversationId) return;
+        this.applyRemoteMessageDelete(payload);
       });
     }
 
@@ -981,12 +1148,30 @@
     }
 
     syncExistingMessageDOM(msg) {
-      if (!msg || !msg.clientMessageId) return;
-      var node = document.getElementById('msg-' + msg.clientMessageId);
-      if (node && msg._id) {
-        node.id = 'msg-' + msg._id;
-        this.renderedIds.add(String(msg._id));
-        this.markNodeSent(node);
+      if (!msg) return;
+      var existing = this.sessionMessages.find((x) => {
+        return (x._id && msg._id && String(x._id) === String(msg._id)) ||
+          (x.clientMessageId && msg.clientMessageId && String(x.clientMessageId) === String(msg.clientMessageId));
+      });
+      if (existing) Object.assign(existing, msg, { pending: false, failed: false });
+      var node = (msg.clientMessageId && document.getElementById('msg-' + msg.clientMessageId)) ||
+        (msg._id && document.getElementById('msg-' + msg._id));
+      if (node) {
+        if (msg._id) {
+          node.id = 'msg-' + msg._id;
+          node.dataset.msgId = String(msg._id);
+          this.renderedIds.add(String(msg._id));
+        }
+        if (msg.deletedForEveryone) {
+          this.applyRemoteMessageDelete({ messageId: msg._id, message: msg });
+        } else if (msg.editedAt) {
+          this.applyRemoteMessageUpdate(msg);
+        } else if (msg.type === 'visitor' || msg.senderType === 'visitor') {
+          this.ensureVisitorMessageActions(node, existing || msg);
+        }
+        if (msg.read) this.markNodeRead(node);
+        else if (msg.delivered) this.markNodeDelivered(node);
+        else this.markNodeSent(node);
       }
     }
 
@@ -1020,14 +1205,14 @@
         setTimeout(() => this.input && this.input.focus(), 250);
       }
       this.scrollToBottom();
-      if (this.socket && this.socket.connected && this.conversationId) {
-        this.socket.emit('mark-read', { conversationId: this.conversationId });
-      }
+      this.emitVisitorFocus();
+      setTimeout(() => this.scanVisibleMessagesForRead(), 100);
     }
 
     closeChat() {
       this.window.classList.remove('open', 'chat-keyboard-open');
       this.isOpen = false;
+      this.emitVisitorFocus();
       if (this.isMaximized) this.toggleMaximize();
       if (typeof this._updateViewportSizing === 'function') this._updateViewportSizing();
     }
@@ -1118,13 +1303,31 @@
         if (settled) return;
         settled = true;
         var resolvedId = serverId || (serverMessage && serverMessage._id);
+        var localEntry = self.sessionMessages.find((x) => {
+          return (x.clientMessageId && x.clientMessageId === clientMessageId) ||
+            (resolvedId && x._id && String(x._id) === String(resolvedId));
+        });
+        if (localEntry && serverMessage) {
+          Object.assign(localEntry, serverMessage, { pending: false, failed: false });
+        } else if (localEntry && resolvedId) {
+          localEntry._id = resolvedId;
+          localEntry.pending = false;
+        }
         var node = document.getElementById('msg-' + clientMessageId);
         if (node) {
           if (resolvedId) {
             node.id = 'msg-' + resolvedId;
+            node.dataset.msgId = String(resolvedId);
             self.renderedIds.add(String(resolvedId));
           }
-          self.markNodeSent(node);
+          self.ensureVisitorMessageActions(node, localEntry || Object.assign({}, msg, serverMessage || {}, { _id: resolvedId, pending: false }));
+          if (serverMessage && serverMessage.read) {
+            self.markNodeRead(node);
+          } else if (serverMessage && serverMessage.delivered) {
+            self.markNodeDelivered(node);
+          } else {
+            self.markNodeSent(node);
+          }
         }
       }
 
@@ -1555,7 +1758,10 @@
         var node = document.getElementById('msg-' + msg.clientMessageId);
         if (node) {
           var s = node.querySelector('.msg-status');
-          if (s) s.textContent = '🕐';
+          if (s) {
+            s.className = 'msg-status pending';
+            s.innerHTML = renderTickSVG('pending');
+          }
           var retryBtn = node.querySelector('.chat-msg-retry');
           if (retryBtn) retryBtn.remove();
         }
@@ -1565,11 +1771,38 @@
 
     markNodeSent(node) {
       var s = node.querySelector('.msg-status');
-      if (s) {
+      if (s && !s.classList.contains('read') && !s.classList.contains('delivered')) {
         s.className = 'msg-status sent';
-        s.textContent = '✓';
+        s.title = 'Sent';
+        s.innerHTML = renderTickSVG('sent');
         s.style.color = '';
-        s.style.opacity = '0.75';
+        s.style.opacity = '';
+      }
+      var retryBtn = node.querySelector('.chat-msg-retry');
+      if (retryBtn) retryBtn.remove();
+    }
+
+    markNodeDelivered(node) {
+      var s = node.querySelector('.msg-status');
+      if (s && !s.classList.contains('read')) {
+        s.className = 'msg-status delivered';
+        s.title = 'Delivered';
+        s.innerHTML = renderTickSVG('delivered');
+        s.style.color = '';
+        s.style.opacity = '';
+      }
+      var retryBtn = node.querySelector('.chat-msg-retry');
+      if (retryBtn) retryBtn.remove();
+    }
+
+    markNodeRead(node) {
+      var s = node.querySelector('.msg-status');
+      if (s) {
+        s.className = 'msg-status read';
+        s.title = 'Read';
+        s.innerHTML = renderTickSVG('read');
+        s.style.color = '';
+        s.style.opacity = '';
       }
       var retryBtn = node.querySelector('.chat-msg-retry');
       if (retryBtn) retryBtn.remove();
@@ -1579,7 +1812,8 @@
       var s = node.querySelector('.msg-status');
       if (s) {
         s.className = 'msg-status failed';
-        s.textContent = '❌';
+        s.title = 'Failed to send';
+        s.innerHTML = renderTickSVG('failed');
         s.style.color = '#ef4444';
         s.style.opacity = '1';
       }
@@ -1593,7 +1827,8 @@
           retry.remove();
           if (s) {
             s.className = 'msg-status pending';
-            s.textContent = '🕐';
+            s.title = 'Sending…';
+            s.innerHTML = renderTickSVG('pending');
             s.style.color = '';
           }
           this.transmitMessage(msg);
@@ -1681,55 +1916,118 @@
       }, 50);
     }
 
-    async handleFiles(files) {
+    isAllowedAttachmentFile(file) {
+      if (!file) return { ok: false, error: 'Empty file' };
       var maxSize = 10 * 1024 * 1024;
-      for (var i = 0; i < files.length; i++) {
-        if (files[i].size > maxSize) {
-          this.showError('File "' + files[i].name + '" exceeds the 10MB limit.');
+      if (file.size > maxSize) {
+        return { ok: false, error: 'File "' + file.name + '" exceeds the 10MB limit.' };
+      }
+      var ext = (file.name || '').split('.').pop().toLowerCase();
+      var mime = String(file.type || '').toLowerCase();
+      var okMime = /^image\//.test(mime) || /^audio\//.test(mime) ||
+        ['application/pdf', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain'].indexOf(mime) !== -1;
+      var okExt = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg', 'pdf', 'doc', 'docx', 'txt', 'mp3', 'wav', 'ogg', 'webm', 'm4a'].indexOf(ext) !== -1;
+      if (!okMime && !okExt) {
+        return { ok: false, error: 'Unsupported file type "' + (ext || mime || file.name) + '".' };
+      }
+      return { ok: true };
+    }
+
+    async handleFiles(files) {
+      var list = Array.from(files || []);
+      for (var i = 0; i < list.length; i++) {
+        var file = list[i];
+        var check = this.isAllowedAttachmentFile(file);
+        if (!check.ok) {
+          this.showError(check.error);
           continue;
         }
-        var uploaded = await this.uploadFile(files[i]);
-        if (uploaded && uploaded.url) {
-          this.uploadedFiles.push({
-            url: uploaded.url,
-            name: files[i].name,
-            type: uploaded.mimeType || files[i].type || ''
-          });
-        } else {
-          this.showError('Failed to upload "' + files[i].name + '".');
-        }
+        var task = {
+          id: 'up_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+          file: file,
+          name: file.name,
+          progress: 0,
+          status: 'uploading',
+          error: ''
+        };
+        this._uploadTasks.push(task);
+        this.renderUploadPreviews();
+        await this.runUploadTask(task);
+      }
+    }
+
+    async runUploadTask(task) {
+      if (!task || !task.file) return;
+      task.status = 'uploading';
+      task.progress = 0;
+      task.error = '';
+      this.renderUploadPreviews();
+
+      var uploaded = await this.uploadFile(task.file, (pct) => {
+        task.progress = pct;
+        this.renderUploadPreviews();
+      });
+
+      if (uploaded && uploaded.url) {
+        this._uploadTasks = this._uploadTasks.filter((t) => t.id !== task.id);
+        this.uploadedFiles.push({
+          url: uploaded.url,
+          name: task.file.name,
+          type: uploaded.mimeType || task.file.type || ''
+        });
+      } else {
+        task.status = 'error';
+        task.error = 'Upload failed';
+        this.showError('Failed to upload "' + task.name + '". Tap Retry to try again.');
       }
       this.renderUploadPreviews();
     }
 
-    async uploadFile(file) {
-      var fd = new FormData();
-      fd.append('file', file);
-      try {
-        var r = await fetch(this.apiBase + '/upload/public', { method: 'POST', body: fd });
-        var d = await r.json();
-        if (r.ok && d && d.success && d.url) {
-          return {
-            url: d.url,
-            mimeType: d.mimeType || file.type || '',
-            name: d.filename || file.name
-          };
+    uploadFile(file, onProgress) {
+      return new Promise((resolve) => {
+        var fd = new FormData();
+        fd.append('file', file);
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', this.apiBase + '/upload/public', true);
+        if (xhr.upload && typeof onProgress === 'function') {
+          xhr.upload.addEventListener('progress', (ev) => {
+            if (ev.lengthComputable && ev.total > 0) {
+              onProgress(Math.min(100, Math.round((ev.loaded / ev.total) * 100)));
+            }
+          });
         }
-        return null;
-      } catch (e) {
-        return null;
-      }
+        xhr.addEventListener('load', () => {
+          try {
+            var d = xhr.responseText ? JSON.parse(xhr.responseText) : {};
+            if (xhr.status >= 200 && xhr.status < 300 && d && d.success && d.url) {
+              if (typeof onProgress === 'function') onProgress(100);
+              resolve({
+                url: d.url,
+                mimeType: d.mimeType || file.type || '',
+                name: d.filename || file.name
+              });
+              return;
+            }
+          } catch (_) {}
+          resolve(null);
+        });
+        xhr.addEventListener('error', () => resolve(null));
+        xhr.addEventListener('abort', () => resolve(null));
+        xhr.send(fd);
+      });
     }
 
     renderUploadPreviews() {
       var bar = document.getElementById('uploadPreviewBar');
       var list = document.getElementById('uploadPreviewList');
-      if (!this.uploadedFiles.length) {
+      if (!bar || !list) return;
+      if (!this.uploadedFiles.length && !this._uploadTasks.length) {
         bar.style.display = 'none';
+        list.innerHTML = '';
         return;
       }
       bar.style.display = 'flex';
-      list.innerHTML = this.uploadedFiles
+      var uploadedHtml = this.uploadedFiles
         .map((f, i) => {
           var isImg = f.type && f.type.startsWith('image/');
           if (isImg) {
@@ -1739,11 +2037,50 @@
         })
         .join('');
 
+      var tasksHtml = this._uploadTasks
+        .map((t) => {
+          if (t.status === 'error') {
+            return (
+              '<div class="chat-upload-progress-item is-error" data-task-id="' + escapeHTML(t.id) + '">' +
+                '<span class="chat-upload-progress-name">' + escapeHTML(t.name) + '</span>' +
+                '<button type="button" class="chat-upload-retry-btn" data-retry-task="' + escapeHTML(t.id) + '">Retry</button>' +
+                '<button type="button" class="chat-upload-remove" data-dismiss-task="' + escapeHTML(t.id) + '">×</button>' +
+              '</div>'
+            );
+          }
+          return (
+            '<div class="chat-upload-progress-item" data-task-id="' + escapeHTML(t.id) + '">' +
+              '<div class="chat-upload-progress-meta">' +
+                '<span class="chat-upload-progress-name">' + escapeHTML(t.name) + ' (' + t.progress + '%)</span>' +
+                '<div class="chat-upload-progress-track"><div class="chat-upload-progress-fill" style="width:' + t.progress + '%;"></div></div>' +
+              '</div>' +
+            '</div>'
+          );
+        })
+        .join('');
+
+      list.innerHTML = uploadedHtml + tasksHtml;
+
       var self = this;
-      list.querySelectorAll('.chat-upload-remove').forEach((b) => {
+      list.querySelectorAll('.chat-upload-remove[data-idx]').forEach((b) => {
         b.addEventListener('click', function (e) {
           e.stopPropagation();
           self.uploadedFiles.splice(parseInt(this.dataset.idx, 10), 1);
+          self.renderUploadPreviews();
+        });
+      });
+      list.querySelectorAll('[data-retry-task]').forEach((b) => {
+        b.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var task = self._uploadTasks.find((x) => x.id === this.dataset.retryTask);
+          if (task) self.runUploadTask(task);
+        });
+      });
+      list.querySelectorAll('[data-dismiss-task]').forEach((b) => {
+        b.addEventListener('click', function (e) {
+          e.stopPropagation();
+          var tid = this.dataset.dismissTask;
+          self._uploadTasks = self._uploadTasks.filter((x) => x.id !== tid);
           self.renderUploadPreviews();
         });
       });
@@ -1751,6 +2088,7 @@
 
     clearUploads() {
       this.uploadedFiles = [];
+      this._uploadTasks = [];
       this.renderUploadPreviews();
       var fi = document.getElementById('chatFileInput');
       if (fi) fi.value = '';
@@ -2289,6 +2627,293 @@
       bubble.parentNode.insertBefore(tools, bubble.nextSibling);
     }
 
+    canMarkVisibleRead() {
+      var tabVis = typeof document === 'undefined' || document.visibilityState === 'visible';
+      if (!this.isOpen || !tabVis || !this.conversationId || !this.messagesContainer) return false;
+      var rect = this.messagesContainer.getBoundingClientRect ? this.messagesContainer.getBoundingClientRect() : null;
+      return Boolean(!rect || (rect.width > 0 && rect.height > 0));
+    }
+
+    setupReadObserver() {
+      if (typeof IntersectionObserver !== 'function' || !this.messagesContainer) return;
+      if (this._readObserver) this._readObserver.disconnect();
+      this._readObserver = new IntersectionObserver((entries) => {
+        if (!this.canMarkVisibleRead()) return;
+        var visibleIds = [];
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting || entry.intersectionRatio < 0.35) return;
+          var el = entry.target;
+          var mid = el && el.dataset ? el.dataset.msgId : '';
+          if (mid && el.dataset.read !== '1' && mid.indexOf('welcome_local_') !== 0) {
+            visibleIds.push(mid);
+          }
+        });
+        if (visibleIds.length) {
+          this.emitReadAckIds(visibleIds);
+        }
+      }, { root: this.messagesContainer, threshold: 0.35 });
+    }
+
+    scanVisibleMessagesForRead() {
+      if (!this.canMarkVisibleRead() || !this.messagesContainer) return;
+      var rootRect = this.messagesContainer.getBoundingClientRect();
+      if (!rootRect || rootRect.height <= 0) return;
+      var visibleIds = [];
+      this.messagesContainer.querySelectorAll('.chat-message.admin[data-msg-id]:not([data-read="1"])').forEach((el) => {
+        var mid = el.dataset.msgId || '';
+        if (!mid || mid.indexOf('welcome_local_') === 0) return;
+        var r = el.getBoundingClientRect();
+        if (r.height > 0 && r.bottom >= rootRect.top + 8 && r.top <= rootRect.bottom - 8) {
+          visibleIds.push(mid);
+        }
+      });
+      if (visibleIds.length) {
+        this.emitReadAckIds(visibleIds);
+      }
+    }
+
+    emitReadAckIds(messageIds) {
+      if (!Array.isArray(messageIds) || !messageIds.length || !this.canMarkVisibleRead()) return;
+      var cleanIds = [];
+      messageIds.forEach((id) => {
+        var sid = String(id || '').trim();
+        if (!sid || sid.indexOf('welcome_local_') === 0) return;
+        var node = document.getElementById('msg-' + sid);
+        if (node) {
+          if (node.dataset.read === '1') return;
+          node.dataset.read = '1';
+        }
+        cleanIds.push(sid);
+      });
+      if (!cleanIds.length) return;
+      this.unreadCount = Math.max(0, this.unreadCount - cleanIds.length);
+      this.updateBadge();
+      if (this.socket && this.socket.connected && this.conversationId) {
+        this.socket.emit('mark-read', {
+          conversationId: this.conversationId,
+          guestToken: this.guestToken,
+          messageIds: cleanIds
+        });
+      }
+    }
+
+    canEditOrDeleteForEveryone(msg) {
+      if (!msg || msg.deletedForEveryone || msg.pending || msg.failed) return false;
+      var id = String(msg._id || '');
+      if (!id || id.indexOf('cmsg_') === 0 || id.indexOf('welcome_local_') === 0) return false;
+      var created = msg.createdAt ? new Date(msg.createdAt).getTime() : 0;
+      if (!created) return false;
+      return (Date.now() - created) <= 15 * 60 * 1000;
+    }
+
+    closeAllMessageMenus() {
+      if (!this.messagesContainer) return;
+      this.messagesContainer.querySelectorAll('.chat-msg-actions-wrap.is-open').forEach((wrap) => {
+        wrap.classList.remove('is-open');
+        var menu = wrap.querySelector('.chat-msg-context-menu');
+        if (menu) menu.remove();
+      });
+    }
+
+    ensureVisitorMessageActions(node, msg) {
+      if (!node || !msg) return;
+      var row = node.querySelector('.chat-msg-body-row');
+      if (!row) return;
+      var existing = row.querySelector('.chat-msg-actions-wrap');
+      var isEligible = !msg.pending && !msg.failed && !msg.deletedForEveryone &&
+        msg._id && String(msg._id).indexOf('cmsg_') !== 0 && String(msg._id).indexOf('welcome_local_') !== 0;
+      if (!isEligible) {
+        if (existing) existing.remove();
+        return;
+      }
+      if (existing) return;
+
+      var wrap = document.createElement('div');
+      wrap.className = 'chat-msg-actions-wrap';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'chat-msg-more-btn';
+      btn.title = 'Message actions';
+      btn.setAttribute('aria-label', 'Message actions');
+      btn.innerHTML = '<span class="material-symbols-outlined">more_vert</span>';
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        var wasOpen = wrap.classList.contains('is-open');
+        this.closeAllMessageMenus();
+        if (wasOpen) return;
+        wrap.classList.add('is-open');
+        var menu = document.createElement('div');
+        menu.className = 'chat-msg-context-menu';
+        var canWindow = this.canEditOrDeleteForEveryone(msg);
+        if (canWindow && !msg.fileUrl) {
+          var editBtn = document.createElement('button');
+          editBtn.type = 'button';
+          editBtn.className = 'chat-msg-context-item';
+          editBtn.innerHTML = '<span class="material-symbols-outlined">edit</span><span>Edit</span>';
+          editBtn.addEventListener('click', () => {
+            this.closeAllMessageMenus();
+            this.startInlineEdit(node, msg);
+          });
+          menu.appendChild(editBtn);
+        }
+        var delMeBtn = document.createElement('button');
+        delMeBtn.type = 'button';
+        delMeBtn.className = 'chat-msg-context-item';
+        delMeBtn.innerHTML = '<span class="material-symbols-outlined">visibility_off</span><span>Delete for me</span>';
+        delMeBtn.addEventListener('click', () => {
+          this.closeAllMessageMenus();
+          this.deleteVisitorMessageAction(node, msg, 'me');
+        });
+        menu.appendChild(delMeBtn);
+
+        if (canWindow) {
+          var delAllBtn = document.createElement('button');
+          delAllBtn.type = 'button';
+          delAllBtn.className = 'chat-msg-context-item is-danger';
+          delAllBtn.innerHTML = '<span class="material-symbols-outlined">delete_forever</span><span>Delete for everyone</span>';
+          delAllBtn.addEventListener('click', () => {
+            this.closeAllMessageMenus();
+            this.deleteVisitorMessageAction(node, msg, 'everyone');
+          });
+          menu.appendChild(delAllBtn);
+        }
+        wrap.appendChild(menu);
+      });
+      wrap.appendChild(btn);
+      row.appendChild(wrap);
+    }
+
+    startInlineEdit(node, msg) {
+      if (!node || !msg || !msg._id) return;
+      var contentEl = node.querySelector('.message-content');
+      if (!contentEl) return;
+      var originalContent = String(msg.content || '');
+      contentEl.innerHTML = '';
+      var box = document.createElement('div');
+      box.className = 'chat-msg-edit-box';
+      var ta = document.createElement('textarea');
+      ta.className = 'chat-msg-edit-input';
+      ta.value = originalContent;
+      var actions = document.createElement('div');
+      actions.className = 'chat-msg-edit-actions';
+      var cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'chat-msg-edit-btn';
+      cancelBtn.textContent = 'Cancel';
+      var saveBtn = document.createElement('button');
+      saveBtn.type = 'button';
+      saveBtn.className = 'chat-msg-edit-btn is-save';
+      saveBtn.textContent = 'Save';
+      actions.appendChild(cancelBtn);
+      actions.appendChild(saveBtn);
+      box.appendChild(ta);
+      box.appendChild(actions);
+      contentEl.appendChild(box);
+      ta.focus();
+
+      cancelBtn.addEventListener('click', () => {
+        contentEl.innerHTML = this.formatMsg(originalContent);
+      });
+      saveBtn.addEventListener('click', async () => {
+        var nextText = ta.value.trim();
+        if (!nextText) {
+          this.showError('Message cannot be empty.');
+          return;
+        }
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Saving...';
+        try {
+          var r = await fetch(this.apiBase + '/public/chat/messages/' + encodeURIComponent(msg._id), {
+            method: 'PATCH',
+            headers: this.getGuestHeaders(),
+            body: JSON.stringify({ conversationId: this.conversationId, guestToken: this.guestToken, content: nextText })
+          });
+          var d = await r.json();
+          if (!r.ok || !d.success || !d.message) {
+            throw new Error((d && d.message) || 'Could not edit message.');
+          }
+          this.applyRemoteMessageUpdate(d.message);
+        } catch (err) {
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Save';
+          this.showError(err.message || 'Could not edit message.');
+        }
+      });
+    }
+
+    async deleteVisitorMessageAction(node, msg, mode) {
+      if (!msg || !msg._id) return;
+      try {
+        var url = this.apiBase + '/public/chat/messages/' + encodeURIComponent(msg._id) +
+          '?mode=' + encodeURIComponent(mode) + '&conversationId=' + encodeURIComponent(this.conversationId);
+        var r = await fetch(url, {
+          method: 'DELETE',
+          headers: this.getGuestHeaders(),
+          body: JSON.stringify({ conversationId: this.conversationId, guestToken: this.guestToken, mode: mode })
+        });
+        var d = await r.json();
+        if (!r.ok || !d.success) {
+          throw new Error((d && d.message) || 'Could not delete message.');
+        }
+        if (mode === 'me') {
+          this.sessionMessages = this.sessionMessages.filter((x) => String(x._id) !== String(msg._id));
+          if (node) node.remove();
+        } else {
+          this.applyRemoteMessageDelete({ messageId: msg._id, message: d.message });
+        }
+      } catch (err) {
+        this.showError(err.message || 'Could not delete message.');
+      }
+    }
+
+    applyRemoteMessageUpdate(updated) {
+      if (!updated || !updated._id) return;
+      var entry = this.sessionMessages.find((x) => String(x._id) === String(updated._id));
+      if (entry) Object.assign(entry, updated);
+      var node = document.getElementById('msg-' + updated._id);
+      if (!node) return;
+      var contentEl = node.querySelector('.message-content');
+      if (contentEl && !updated.deletedForEveryone) {
+        contentEl.innerHTML = this.formatMsg(updated.content || '');
+      }
+      var timeEl = node.querySelector('.message-time');
+      if (timeEl && updated.editedAt) {
+        var edTag = timeEl.querySelector('.chat-msg-edited-tag');
+        if (!edTag) {
+          edTag = document.createElement('span');
+          edTag.className = 'chat-msg-edited-tag';
+          timeEl.insertBefore(edTag, timeEl.querySelector('.msg-status'));
+        }
+        edTag.textContent = 'Edited';
+        edTag.title = 'Edited at ' + new Date(updated.editedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+    }
+
+    applyRemoteMessageDelete(payload) {
+      var id = (payload && (payload.messageId || payload.message?._id)) || '';
+      if (!id) return;
+      var entry = this.sessionMessages.find((x) => String(x._id) === String(id));
+      if (entry) {
+        entry.deletedForEveryone = true;
+        entry.content = 'This message was deleted';
+        entry.fileUrl = null;
+        entry.fileName = null;
+        entry.mimeType = null;
+      }
+      var node = document.getElementById('msg-' + id);
+      if (!node) return;
+      node.classList.remove('is-image-only');
+      node.classList.add('is-deleted-msg');
+      var contentEl = node.querySelector('.message-content');
+      if (contentEl) {
+        contentEl.innerHTML = '<span class="chat-msg-deleted">This message was deleted</span>';
+      }
+      var actWrap = node.querySelector('.chat-msg-actions-wrap');
+      if (actWrap) actWrap.remove();
+      var ttsTools = node.querySelector('.chat-msg-tools');
+      if (ttsTools) ttsTools.remove();
+    }
+
     renderMessage(msg, type) {
       if (msg._id) this.renderedIds.add(String(msg._id));
       if (msg.clientMessageId) this.renderedClientIds.add(String(msg.clientMessageId));
@@ -2314,36 +2939,50 @@
       }
 
       var el = document.createElement('div');
-      el.className = 'chat-message ' + type;
-      if (msg._id) el.id = 'msg-' + msg._id;
+      var isImageOnly = false;
+      var content = '';
+
+      if (msg.deletedForEveryone) {
+        content = '<span class="chat-msg-deleted">This message was deleted</span>';
+      } else {
+        var hasSafeFile = msg.fileUrl && /^(https?:\/\/|\/|\.?\/|blob:)/i.test(String(msg.fileUrl).trim());
+        if (hasSafeFile) {
+          var ext = (msg.fileUrl || '').split('?')[0].split('.').pop().toLowerCase();
+          var mime = String(msg.mimeType || '').toLowerCase();
+          var isImageFile = /^image\//.test(mime) || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg'].indexOf(ext) !== -1;
+          var isAudioFile = /^audio\//.test(mime) || ['mp3', 'wav', 'ogg', 'webm', 'mp4', 'm4a'].indexOf(ext) !== -1 || (msg.fileName && msg.fileName.indexOf('Voice Note') !== -1);
+          var rawCaption = String(msg.content || '').trim();
+          var fName = String(msg.fileName || '').trim();
+          var syntheticLabel = fName ? ('📎 ' + fName) : '';
+          var hasCaption = Boolean(rawCaption && rawCaption !== syntheticLabel && !/^📎\s*Voice Note/i.test(rawCaption));
+          if (isImageFile) {
+            isImageOnly = !hasCaption;
+            content = '<img class="chat-bubble-image" src="' + escapeHTML(msg.fileUrl) + '" alt="' + escapeHTML(msg.fileName || 'Image attachment') + '" loading="lazy" />';
+          } else if (isAudioFile) {
+            content = buildVoiceNoteHTML(msg.fileUrl, type === 'user');
+          } else {
+            content = '<a href="' + escapeHTML(msg.fileUrl) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;">📎 ' + escapeHTML(msg.fileName || 'Download') + '</a>';
+          }
+          if (hasCaption) {
+            content += '<div class="chat-bubble-caption">' + this.formatMsg(rawCaption) + '</div>';
+          }
+        } else {
+          content = this.formatMsg(msg.content || '');
+        }
+      }
+
+      el.className = 'chat-message ' + type + (isImageOnly ? ' is-image-only' : '') + (msg.deletedForEveryone ? ' is-deleted-msg' : '');
+      if (msg._id) {
+        el.id = 'msg-' + msg._id;
+        el.dataset.msgId = String(msg._id);
+      } else if (msg.clientMessageId) {
+        el.id = 'msg-' + msg.clientMessageId;
+      }
+      if (msg.read) el.dataset.read = '1';
 
       var time = msg.createdAt
         ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
         : '';
-
-      var content = '';
-      var hasSafeFile = msg.fileUrl && /^(https?:\/\/|\/|\.?\/|blob:)/i.test(String(msg.fileUrl).trim());
-      if (hasSafeFile) {
-        var ext = (msg.fileUrl || '').split('?')[0].split('.').pop().toLowerCase();
-        var mime = String(msg.mimeType || '').toLowerCase();
-        var isImageFile = /^image\//.test(mime) || ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'svg'].indexOf(ext) !== -1;
-        var isAudioFile = /^audio\//.test(mime) || ['mp3', 'wav', 'ogg', 'webm', 'mp4', 'm4a'].indexOf(ext) !== -1 || (msg.fileName && msg.fileName.indexOf('Voice Note') !== -1);
-        var rawCaption = String(msg.content || '').trim();
-        var syntheticLabel = msg.fileName ? ('📎 ' + String(msg.fileName).trim()) : '';
-        var hasCaption = Boolean(rawCaption && rawCaption !== syntheticLabel);
-        if (isImageFile) {
-          content = '<img class="chat-bubble-image" src="' + escapeHTML(msg.fileUrl) + '" alt="' + escapeHTML(msg.fileName || 'Image attachment') + '" loading="lazy" />';
-        } else if (isAudioFile) {
-          content = buildVoiceNoteHTML(msg.fileUrl, type === 'user');
-        } else {
-          content = '<a href="' + escapeHTML(msg.fileUrl) + '" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;">📎 ' + escapeHTML(msg.fileName || 'Download') + '</a>';
-        }
-        if (hasCaption) {
-          content += '<div class="chat-bubble-caption">' + this.formatMsg(rawCaption) + '</div>';
-        }
-      } else {
-        content = this.formatMsg(msg.content || '');
-      }
 
       var senderLabelHTML = '';
       if (type === 'admin') {
@@ -2351,29 +2990,50 @@
         senderLabelHTML = '<div class="chat-sender-label">' + escapeHTML(label) + '</div>';
       }
 
+      if (msg.createdAt && (!this._lastSyncedAt || new Date(msg.createdAt) > new Date(this._lastSyncedAt))) {
+        this._lastSyncedAt = msg.createdAt;
+      }
+
       var statusHTML = '';
       if (type === 'user') {
         if (msg.pending) {
-          statusHTML = '<span class="msg-status pending">🕐</span>';
+          statusHTML = '<span class="msg-status pending" title="Sending…">' + renderTickSVG('pending') + '</span>';
         } else if (msg.failed) {
-          statusHTML = '<span class="msg-status failed" style="color:#ef4444;">❌</span>';
+          statusHTML = '<span class="msg-status failed" style="color:#ef4444;" title="Failed">' + renderTickSVG('failed') + '</span>';
         } else if (msg.read) {
-          statusHTML = '<span class="msg-status sent" style="color:#3b82f6;">✓✓</span>';
+          statusHTML = '<span class="msg-status read" title="Read">' + renderTickSVG('read') + '</span>';
         } else if (msg.delivered) {
-          statusHTML = '<span class="msg-status sent">✓✓</span>';
+          statusHTML = '<span class="msg-status delivered" title="Delivered">' + renderTickSVG('delivered') + '</span>';
         } else {
-          statusHTML = '<span class="msg-status sent">✓</span>';
+          statusHTML = '<span class="msg-status sent" title="Sent">' + renderTickSVG('sent') + '</span>';
         }
       }
 
+      var editedHTML = msg.editedAt
+        ? '<span class="chat-msg-edited-tag" title="Edited at ' + escapeHTML(new Date(msg.editedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) + '">Edited</span>'
+        : '';
+
       el.innerHTML =
         senderLabelHTML +
-        '<div class="message-bubble"><div class="message-content">' + content + '</div></div>' +
-        '<div class="message-time"><span>' + escapeHTML(time) + '</span>' + statusHTML + '</div>';
+        '<div class="chat-msg-body-row">' +
+          '<div class="message-bubble"><div class="message-content">' + content + '</div></div>' +
+        '</div>' +
+        '<div class="message-time"><span>' + escapeHTML(time) + '</span>' + editedHTML + statusHTML + '</div>';
 
       var previewImg = el.querySelector('.chat-bubble-image');
       if (previewImg) {
         previewImg.addEventListener('click', () => this.openImageLightbox(msg.fileUrl, msg.fileName || 'Image attachment'));
+        previewImg.addEventListener('error', () => {
+          el.classList.remove('is-image-only');
+          var fallback = document.createElement('div');
+          fallback.className = 'chat-image-unavailable';
+          fallback.textContent = 'Attachment unavailable or removed';
+          previewImg.replaceWith(fallback);
+        });
+      }
+
+      if (type === 'user') {
+        this.ensureVisitorMessageActions(el, msg);
       }
 
       if (msg.failed) {
@@ -2381,11 +3041,21 @@
       }
 
       this.messagesContainer.appendChild(el);
-      if (type === 'admin' && msg.senderType === 'ai') {
+      if (type === 'admin' && msg.senderType === 'ai' && !msg.deletedForEveryone) {
         this.attachAiMessageTools(el, msg);
+      }
+      if (type === 'admin' && this._readObserver && msg._id && String(msg._id).indexOf('welcome_local_') !== 0 && !msg.read) {
+        this._readObserver.observe(el);
       }
       wireVoiceNotes(this.messagesContainer);
       this.scrollToBottom();
+      if (type === 'admin' && !msg.read && this.canMarkVisibleRead()) {
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => this.scanVisibleMessagesForRead());
+        } else {
+          setTimeout(() => this.scanVisibleMessagesForRead(), 16);
+        }
+      }
       return el;
     }
 
@@ -2402,15 +3072,60 @@
       if (!url) return;
       var existing = document.querySelector('.chat-lightbox');
       if (existing) existing.remove();
+      var label = altText || 'Image preview';
       var box = document.createElement('div');
       box.className = 'chat-lightbox';
       box.setAttribute('role', 'dialog');
-      box.setAttribute('aria-label', altText || 'Image preview');
-      var img = document.createElement('img');
-      img.src = url;
-      img.alt = altText || 'Image preview';
-      box.appendChild(img);
-      box.addEventListener('click', () => box.remove());
+      box.setAttribute('aria-modal', 'true');
+      box.setAttribute('aria-label', label);
+
+      box.innerHTML =
+        '<div class="chat-lightbox-toolbar">' +
+          '<span class="chat-lightbox-caption">' + escapeHTML(label) + '</span>' +
+          '<div class="chat-lightbox-actions">' +
+            '<button type="button" class="chat-lightbox-btn is-primary" data-lb-download="1"><span class="material-symbols-outlined">download</span><span>Save</span></button>' +
+            '<button type="button" class="chat-lightbox-btn" data-lb-close="1" aria-label="Close"><span class="material-symbols-outlined">close</span><span>Close</span></button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="chat-lightbox-stage"><img src="' + escapeHTML(url) + '" alt="' + escapeHTML(label) + '" /></div>';
+
+      var closeBox = () => {
+        document.removeEventListener('keydown', onKeyDown);
+        box.remove();
+      };
+      var onKeyDown = (e) => {
+        if (e.key === 'Escape') closeBox();
+      };
+      document.addEventListener('keydown', onKeyDown);
+      box.addEventListener('click', (e) => {
+        if (e.target === box) closeBox();
+      });
+      var closeBtn = box.querySelector('[data-lb-close]');
+      if (closeBtn) closeBtn.addEventListener('click', closeBox);
+      var dlBtn = box.querySelector('[data-lb-download]');
+      if (dlBtn) {
+        dlBtn.addEventListener('click', async () => {
+          try {
+            var res = await fetch(url, { credentials: 'include' });
+            var blob = await res.blob();
+            var objUrl = URL.createObjectURL(blob);
+            var a = document.createElement('a');
+            a.href = objUrl;
+            a.download = label.replace(/[^a-zA-Z0-9._-]+/g, '_') || 'attachment.png';
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+          } catch (_) {
+            var fallbackA = document.createElement('a');
+            fallbackA.href = url;
+            fallbackA.download = label || 'attachment';
+            document.body.appendChild(fallbackA);
+            fallbackA.click();
+            fallbackA.remove();
+          }
+        });
+      }
       document.body.appendChild(box);
     }
 

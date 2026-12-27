@@ -828,7 +828,8 @@ header.admin-topbar {
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--admin-text);
-  line-height: 1.2;
+  line-height: 1.25;
+  overflow-wrap: break-word;
 }
 
 .greeting-subtitle {
@@ -843,7 +844,9 @@ header.admin-topbar {
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .topbar-unread-pill {
@@ -5352,9 +5355,10 @@ html[data-theme="dark"] .login-error {
     top: 0;
     z-index: var(--admin-z-topbar);
     align-items: center;
-    padding: 7px 14px;
-    margin: 0 -16px 12px;
-    gap: 6px 8px;
+    padding: 9px 14px;
+    margin: 0 -16px 14px;
+    gap: 8px 10px;
+    flex-wrap: wrap;
     background: var(--admin-topbar);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
@@ -5376,9 +5380,11 @@ html[data-theme="dark"] .login-error {
     flex-shrink: 0;
   }
 
-  .topbar-greeting {
-    flex: 1 1 110px;
+  .topbar-greeting,
+  .page-greeting {
+    flex: 1 1 180px;
     min-width: 0;
+    max-width: 100%;
   }
 
   .admin-topbar .admin-breadcrumb,
@@ -5387,16 +5393,20 @@ html[data-theme="dark"] .login-error {
   }
 
   .greeting-title {
-    font-size: 1rem;
-    line-height: 1.2;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-size: clamp(1rem, 3.6vw, 1.22rem);
+    line-height: 1.25;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: break-word;
   }
 
   .top-bar-actions,
   .topbar-actions {
-    gap: 6px;
+    gap: 6px 8px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 100%;
   }
 
   .theme-toggle-admin,
@@ -5425,13 +5435,13 @@ html[data-theme="dark"] .login-error {
 @media (max-width: 768px) {
   .top-bar-actions,
   .topbar-actions {
-    flex: 0 1 auto;
-    width: auto;
-    justify-content: flex-end;
-    padding-top: 0;
-    border-top: none;
-    gap: 5px;
-    flex-wrap: nowrap;
+    flex: 1 1 100%;
+    width: 100%;
+    justify-content: flex-start;
+    padding-top: 6px;
+    border-top: 1px solid var(--admin-border-subtle);
+    gap: 6px 8px;
+    flex-wrap: wrap;
   }
 
   .top-bar-actions .accent-palette-bar {
@@ -5457,6 +5467,12 @@ html[data-theme="dark"] .login-error {
     height: 34px;
     padding: 0 9px;
     font-size: 0.76rem;
+  }
+
+  .top-bar-actions .btn-admin-primary,
+  .top-bar-actions .btn-admin-secondary {
+    padding: 6px 11px;
+    font-size: 0.78rem;
   }
 
   .admin-ai-chat-card .admin-ai-widget-header {

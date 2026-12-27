@@ -15,6 +15,7 @@ const shareCardService = require('./services/shareCardService');
 const adminAuthService = require('./services/adminAuthService');
 const monitoringService = require('./services/monitoringService');
 const commsNotificationService = require('./services/commsNotificationService');
+const pushService = require('./services/pushService');
 const { getStoredFileBuffer } = require('./services/uploadedFileService');
 const { maintenanceMiddleware } = require('./middleware/maintenance');
 const {
@@ -33,6 +34,7 @@ app.use((req, _res, next) => {
   if (attachedIo && attachedIo.engine) {
     if (!monitoringService.getIo()) monitoringService.setIo(attachedIo);
     commsNotificationService.setIo(attachedIo);
+    pushService.setIo(attachedIo);
   }
   next();
 });
@@ -190,20 +192,47 @@ const uploadStaticRoots = [
   path.join(__dirname, '../uploads')
 ];
 app.use('/uploads', (req, res, next) => {
+  const rel = String(req.path || '').replace(/^\/+/, '');
+  if (!rel || rel.includes('..') || rel.includes('\0')) {
+    return res.status(400).json({ success: false, message: 'Invalid upload path.' });
+  }
+  const segs = rel.split('/');
+  const scope = segs[0] || '';
+  const filename = segs[1] || '';
+
+  if (scope === 'team') {
+    return res.status(403).json({ success: false, message: 'Direct access to private team attachments is forbidden.' });
+  }
+
+  if (scope === 'public' && filename) {
+    const chatFallbackStore = require('./services/chatFallbackStore');
+    if (chatFallbackStore.isUploadFileRevoked(filename)) {
+      return res.status(404).json({ success: false, message: 'Attachment has been deleted or revoked.' });
+    }
+    const adminActor = adminAuthService.extractAdminFromRequest(req);
+    const guestToken = String(req.headers['x-guest-token'] || req.query?.guestToken || '').trim();
+    if (adminActor) {
+      if (!chatFallbackStore.canAccessPublicAttachment(filename, { actor: adminActor })) {
+        return res.status(403).json({ success: false, message: 'You do not have permission to access this attachment.' });
+      }
+    } else if (guestToken) {
+      if (!chatFallbackStore.canAccessPublicAttachment(filename, { guestToken })) {
+        return res.status(403).json({ success: false, message: 'Invalid guest attachment access.' });
+      }
+    }
+  }
+
   // Prevent 416 Range Not Satisfiable on legacy 0-byte audio files
   if (req.headers.range) {
-    const rel = String(req.path || '').replace(/^\/+/, '');
-    if (rel && !rel.includes('..') && !rel.includes('\0')) {
-      for (const root of uploadStaticRoots) {
-        const candidate = path.resolve(root, rel);
-        if (candidate.startsWith(root + path.sep) && fs.existsSync(candidate)) {
-          try {
-            if (fs.statSync(candidate).size === 0) {
-              delete req.headers.range;
-            }
-          } catch (_) {}
-          break;
-        }
+    for (const root of uploadStaticRoots) {
+      const candidate = path.resolve(root, rel);
+      if (candidate.startsWith(root + path.sep) && fs.existsSync(candidate)) {
+        try {
+          if (fs.statSync(candidate).size === 0) {
+            delete req.headers.range;
+          }
+        } catch (_) {}
+        break;
       }
     }
   }
@@ -218,13 +247,41 @@ uploadStaticRoots.forEach((dir) => {
   }));
 });
 
+app.get('/sw.js', (_req, res) => {
+  const candidates = [
+    path.join(__dirname, '../public/sw.js'),
+    path.join(__dirname, '../dist/sw.js'),
+    path.join(__dirname, '../sw.js')
+  ];
+  const found = candidates.find((p) => fs.existsSync(p));
+  if (!found) return res.status(404).type('application/javascript').send('// sw not found');
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+  res.setHeader('Service-Worker-Allowed', '/');
+  return res.sendFile(found);
+});
+
 app.get('/uploads/:scope(public|media)/:filename', async (req, res, next) => {
   try {
+    if (req.params.scope === 'public') {
+      const chatFallbackStore = require('./services/chatFallbackStore');
+      if (chatFallbackStore.isUploadFileRevoked(req.params.filename)) {
+        return res.status(404).json({ success: false, message: 'Attachment has been deleted or revoked.' });
+      }
+      const adminActor = adminAuthService.extractAdminFromRequest(req);
+      if (adminActor && !chatFallbackStore.canAccessPublicAttachment(req.params.filename, { actor: adminActor })) {
+        return res.status(403).json({ success: false, message: 'You do not have permission to access this attachment.' });
+      }
+    }
     const stored = await getStoredFileBuffer({ scope: req.params.scope, filename: req.params.filename });
-    if (!stored || !stored.buffer) return next();
+    if (!stored) return next();
+    if (!stored.buffer && stored.redirectUrl) {
+      return res.redirect(302, stored.redirectUrl);
+    }
+    if (!stored.buffer) return next();
     res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    res.setHeader('Cache-Control', 'no-cache');
     res.setHeader('Content-Type', stored.mimeType || 'application/octet-stream');
     return res.send(stored.buffer);
   } catch (_) {
@@ -238,6 +295,8 @@ app.use('/api/v1/projects', require('./routes/projects'));
 app.use('/api/v1/blogs', require('./routes/blogs'));
 app.use('/api/v1/messages', require('./routes/messages'));
 app.use('/api/v1/comms', require('./routes/comms'));
+app.use('/api/v1/push', require('./routes/push'));
+app.use('/push', require('./routes/push'));
 app.use('/api/v1/upload', require('./routes/upload'));
 app.use('/api/v1/public/monitoring', publicMonitoringRouter);
 app.use('/api/v1/public', require('./routes/public'));
@@ -415,24 +474,13 @@ app.get(['/pages/admin/*', '/admin/*'], (_req, res) => {
   return sendHtmlCandidates(res, ['404.html'], 404, true);
 });
 
-if (process.env.NODE_ENV === 'production') {
-  const distDir = path.join(__dirname, '../dist');
-  if (fs.existsSync(distDir)) {
-    app.use((req, res, next) => {
-      const p = (req.path || '').toLowerCase();
-      if (p.startsWith('/admin') || p.startsWith('/pages/admin')) return next();
-      return express.static(distDir)(req, res, next);
-    });
-  }
-}
-
 // Public HTML routes with dynamic OG injection
 app.get(['/', '/index.html'], (req, res) => {
   const s = cmsStore.getSettings({ isAdmin: false });
   servePublicHtml(req, res, ['index.html'], {
     title: s.seo?.metaTitle || 'Ganiyu Usman · Fullstack Developer Portfolio',
     description: s.seo?.metaDescription || s.siteDescription,
-    image: '/og-image/site.svg',
+    image: shareCardService.DEFAULT_OG_IMAGE_PATH,
     type: 'website'
   });
 });
@@ -442,16 +490,22 @@ app.get(['/projects', '/projects.html'], (req, res) => {
   servePublicHtml(req, res, ['projects.html'], {
     title: `Projects · ${s.siteName || 'GEEOOH'} Portfolio`,
     description: 'Explore full-stack applications, real-time systems, and engineering case studies by Ganiyu Usman (GEEOOH).',
-    image: '/og-image/site.svg',
+    image: shareCardService.DEFAULT_OG_IMAGE_PATH,
     type: 'website'
   });
 });
 
 app.get(['/project-detail.html', '/projects/:slug'], async (req, res) => {
-  const slug = String(req.params.slug || req.query.slug || '');
+  const slug = String(req.params.slug || req.query.slug || '').trim();
   const p = slug ? await projectSyncService.getPublicProject(slug, { incrementViews: false }) : null;
-  const heroImg = p?.images?.find((i) => i.isHero)?.url || p?.images?.[0]?.url || (p ? `/og-image/project/${p.slug}.svg` : '/og-image/site.svg');
-  servePublicHtml(req, res, ['project-detail.html'], {
+  if (slug && !p) {
+    return sendHtmlCandidates(res, ['404.html'], 404);
+  }
+  const heroImg = shareCardService.resolveReachableSocialImage(
+    p?.images?.find((i) => i.isHero)?.url || p?.images?.[0]?.url || '',
+    shareCardService.DEFAULT_OG_IMAGE_PATH
+  );
+  return servePublicHtml(req, res, ['project-detail.html'], {
     title: p ? `${p.title} · GEEOOH Case Study` : 'Project Case Study · GEEOOH',
     description: p ? (p.purpose || p.description) : 'Full-stack project case study by Ganiyu Usman (GEEOOH).',
     image: heroImg,
@@ -464,23 +518,26 @@ app.get(['/blog', '/blog.html'], (req, res) => {
   servePublicHtml(req, res, ['blog.html'], {
     title: `Journal & Engineering Notes · ${s.siteName || 'GEEOOH'}`,
     description: 'Engineering notes, architecture deep dives, and thoughts on building resilient real-time software by Ganiyu Usman.',
-    image: '/og-image/site.svg',
+    image: shareCardService.DEFAULT_OG_IMAGE_PATH,
     type: 'website'
   });
 });
 
 app.get(['/blog-detail.html', '/blog/:slug'], async (req, res) => {
-  const slug = String(req.params.slug || req.query.slug || '');
+  const slug = String(req.params.slug || req.query.slug || '').trim();
   const b = slug ? await blogSyncService.getPublicBlog(slug, { incrementViews: false }) : null;
-  const img =
+  if (slug && !b) {
+    return sendHtmlCandidates(res, ['404.html'], 404);
+  }
+  const rawImg =
     (b?.socialImage && String(b.socialImage).trim()) ||
-    (b?.coverImage && !String(b.coverImage).includes('og-image') ? b.coverImage : '') ||
-    (b ? `/og-image/blog/${encodeURIComponent(b.slug)}.svg` : '/og-image/site.svg');
+    (b?.coverImage && !String(b.coverImage).includes('og-image') ? b.coverImage : '');
+  const img = shareCardService.resolveReachableSocialImage(rawImg, shareCardService.DEFAULT_OG_IMAGE_PATH);
   const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
   const host = String(req.headers['x-forwarded-host'] || req.headers.host || 'localhost:3000');
   const origin = `${proto}://${host}`;
   const postUrl = b ? `${origin}/blog/${encodeURIComponent(b.slug)}` : `${origin}/blog`;
-  servePublicHtml(req, res, ['blog-detail.html'], {
+  return servePublicHtml(req, res, ['blog-detail.html'], {
     title: b ? (b.seoTitle || `${b.title} · GEEOOH Journal`) : 'Article · GEEOOH Journal',
     description: b ? (b.seoDescription || b.excerpt || b.subtitle || 'Engineering article on GEEOOH Portfolio.') : 'Engineering article on GEEOOH Portfolio.',
     image: img,
@@ -505,19 +562,20 @@ app.get(['/blog-detail.html', '/blog/:slug'], async (req, res) => {
   });
 });
 
+if (process.env.NODE_ENV === 'production') {
+  const distDir = path.join(__dirname, '../dist');
+  if (fs.existsSync(distDir)) {
+    const distStatic = express.static(distDir, { index: false });
+    app.use((req, res, next) => {
+      const p = (req.path || '').toLowerCase();
+      if (p.startsWith('/admin') || p.startsWith('/pages/admin')) return next();
+      return distStatic(req, res, next);
+    });
+  }
+}
+
 app.get('/404.html', (_req, res) => {
   sendHtmlCandidates(res, ['404.html'], 404);
-});
-
-// ===== PUBLIC HEALTH CHECK (UPTIMEROBOT) =====
-app.get('/health', (req, res) => {
-  res.set('Cache-Control', 'no-store');
-
-  return res.status(200).json({
-    status: 'ok',
-    service: 'GEEOOH Portfolio Backend',
-    timestamp: new Date().toISOString()
-  });
 });
 
 // ===== ERROR HANDLING =====

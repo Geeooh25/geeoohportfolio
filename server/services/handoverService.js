@@ -5,6 +5,7 @@ const HandoverRequest = require('../models/HandoverRequest');
 const { isMongoReady, loadState, saveState } = require('./chatFallbackStore');
 const { saveMessage, sanitizeConversation } = require('./chatService');
 const { notifyOwnerHandover } = require('./notificationService');
+const commsPolicy = require('./commsPolicyService');
 
 function deriveShortRef(conversationId) {
   const hash = crypto.createHash('sha1').update(String(conversationId)).digest('hex').slice(0, 5).toUpperCase();
@@ -259,8 +260,25 @@ async function submitHandoverConsent({
     customSummary
   });
 
+  try {
+    const pushService = require('./pushService');
+    const isDeclined = consentMode === 'declined';
+    pushService.sendPushToUsers({
+      io,
+      category: 'ai_handover',
+      title: `Live Handover: ${cleanName} (#${shortRef})`,
+      body: isDeclined
+        ? 'Visitor requested assistance. Conversation history was not shared.'
+        : (handover?.summary || 'Visitor requested live human assistance.').slice(0, 200),
+      url: `/pages/admin/messages?cid=${encodeURIComponent(cid)}`,
+      tag: `geeooh_ho_${cid}`,
+      area: 'visitor',
+      visitorCid: cid
+    }).catch(() => {});
+  } catch (_) {}
+
   if (io) {
-    io.to('admin-room').emit('conversation-updated', sanitizeConversation(conversation));
+    commsPolicy.emitVisitorAuthorized(io, conversation, 'conversation-updated', sanitizeConversation(conversation), { source: 'handover_consent' });
   }
 
   return {
@@ -336,7 +354,7 @@ async function withdrawHandoverConsent({ io, conversation }) {
       conversationId: cid,
       conversation: sanitizeConversation(conversation)
     });
-    io.to('admin-room').emit('conversation-updated', sanitizeConversation(conversation));
+    commsPolicy.emitVisitorAuthorized(io, conversation, 'conversation-updated', sanitizeConversation(conversation), { source: 'handover_withdraw' });
   }
 
   return { conversation: sanitizeConversation(conversation), systemMessage: sysMsg };
@@ -459,14 +477,14 @@ async function markConversationHumanActive({ io, conversationId, channel = 'dash
         conversationId,
         conversation: sanitizeConversation(conv)
       });
-      io.to('admin-room').emit('conversation-updated', sanitizeConversation(conv));
+      commsPolicy.emitVisitorAuthorized(io, conv, 'conversation-updated', sanitizeConversation(conv), { source: 'handover_human_active' });
     }
   } else if (io) {
     io.to(conversationId).emit('chat:session', {
       conversationId,
       conversation: sanitizeConversation(conv)
     });
-    io.to('admin-room').emit('conversation-updated', sanitizeConversation(conv));
+    commsPolicy.emitVisitorAuthorized(io, conv, 'conversation-updated', sanitizeConversation(conv), { source: 'handover_human_active' });
   }
 
   return conv;
@@ -558,7 +576,7 @@ async function updateConversationHandoverState({ io, conversationId, action }) {
       conversationId,
       conversation: sanitizeConversation(conv)
     });
-    io.to('admin-room').emit('conversation-updated', sanitizeConversation(conv));
+    commsPolicy.emitVisitorAuthorized(io, conv, 'conversation-updated', sanitizeConversation(conv), { source: 'handover_state_change' });
   }
 
   return { conversation: sanitizeConversation(conv), systemMessage };

@@ -77,6 +77,7 @@ router.get('/stats', requireRole('admin', 'editor', 'viewer'), async (_req, res)
       try {
         const Conversation = require('../models/Conversation');
         const Message = require('../models/Message');
+        const commsPolicy = require('../services/commsPolicyService');
         const convs = await Conversation.find({
           $or: [
             { 'metadata.isContactForm': true },
@@ -84,11 +85,12 @@ router.get('/stats', requireRole('admin', 'editor', 'viewer'), async (_req, res)
             { status: { $in: ['waiting', 'human_active', 'resolved', 'closed'] } }
           ]
         })
-          .select('unreadCount')
+          .select('conversationId assignedTo status metadata unreadCount')
           .lean();
-        visibleConversations = convs.length;
-        unreadMessages = convs.reduce((sum, c) => sum + Number(c.unreadCount || 0), 0);
-        if (!visibleConversations) {
+        const visibleConvs = convs.filter((c) => commsPolicy.canAccessVisitorConversation(c, req.user));
+        visibleConversations = visibleConvs.length;
+        unreadMessages = visibleConvs.reduce((sum, c) => sum + Number(c.unreadCount || 0), 0);
+        if (!visibleConversations && commsPolicy.isOwnerActor(req.user)) {
           unreadMessages = await Message.countDocuments({ read: false, senderType: 'visitor' });
         }
         mongoReadOk = true;
@@ -96,7 +98,7 @@ router.get('/stats', requireRole('admin', 'editor', 'viewer'), async (_req, res)
     }
 
     if (!mongoReadOk) {
-      const fb = chatFallbackStore.getDashboardConversationCounts();
+      const fb = chatFallbackStore.getDashboardConversationCounts(req.user);
       visibleConversations = fb.visibleConversations;
       unreadMessages = fb.unreadMessages;
     }
@@ -375,28 +377,52 @@ router.get('/settings', requireRole('admin', 'editor', 'viewer'), (_req, res) =>
 router.put('/settings', requireRole('admin'), (req, res) => {
   setNoStoreHeaders(res);
   try {
+    const commsPolicy = require('../services/commsPolicyService');
+    const isOwner = commsPolicy.isOwnerActor(req.user);
+    if (
+      req.body &&
+      (Object.prototype.hasOwnProperty.call(req.body, 'teamCommunication') ||
+        Object.prototype.hasOwnProperty.call(req.body, 'visitorAccessPolicy')) &&
+      !isOwner
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the primary Portfolio Owner can modify workspace communication permissions.'
+      });
+    }
     const maintenanceSchedulerService = require('../services/maintenanceSchedulerService');
-    const prevShared = Boolean(cmsStore.getSettings({ isAdmin: true })?.teamCommunication?.sharedTeamCommunicationEnabled);
+    const prevSettings = cmsStore.getSettings({ isAdmin: true });
+    const prevShared = Boolean(prevSettings?.teamCommunication?.sharedTeamCommunicationEnabled);
     const settings = cmsStore.updateSettings(req.body || {}, req.user);
     const nextShared = Boolean(settings?.teamCommunication?.sharedTeamCommunicationEnabled);
     maintenanceSchedulerService.rescheduleMaintenanceAutoReopen({ source: 'admin_settings_put' });
     try { require('../services/brandAssetService').prewarmBrandAssets(); } catch (_) {}
 
-    if (prevShared !== nextShared) {
+    const policyTouched =
+      req.body &&
+      (Object.prototype.hasOwnProperty.call(req.body, 'teamCommunication') ||
+        Object.prototype.hasOwnProperty.call(req.body, 'visitorAccessPolicy'));
+    if (prevShared !== nextShared || policyTouched) {
       const io = req.app?.get?.('io');
       if (io) {
-        io.to('admin-room').emit('comms:config-updated', { sharedTeamCommunicationEnabled: nextShared });
-      }
-      try {
-        require('../services/commsNotificationService').createNotification({
-          category: 'admin_event',
-          severity: 'info',
-          title: `Shared Team Communication ${nextShared ? 'Enabled' : 'Disabled'}`,
-          message: `${req.user?.name || req.user?.email || 'Workspace Owner'} ${nextShared ? 'enabled' : 'disabled'} Shared Team Channels and Team Announcements.`,
-          sourceModule: 'settings',
-          actorEmail: req.user?.email || ''
+        io.to('admin-room').emit('comms:config-updated', {
+          sharedTeamCommunicationEnabled: nextShared,
+          visitorAccessPolicy: settings?.visitorAccessPolicy,
+          teamPermissions: settings?.teamCommunication
         });
-      } catch (_) {}
+      }
+      if (prevShared !== nextShared) {
+        try {
+          require('../services/commsNotificationService').createNotification({
+            category: 'admin_event',
+            severity: 'info',
+            title: `Shared Team Communication ${nextShared ? 'Enabled' : 'Disabled'}`,
+            message: `${req.user?.name || req.user?.email || 'Workspace Owner'} ${nextShared ? 'enabled' : 'disabled'} Shared Team Channels and Team Announcements.`,
+            sourceModule: 'settings',
+            actorEmail: req.user?.email || ''
+          });
+        } catch (_) {}
+      }
     }
 
     const outcome = settings.__maintenanceOutcome || {};
@@ -411,7 +437,12 @@ router.put('/settings', requireRole('admin'), (req, res) => {
         : {})
     });
   } catch (err) {
-    res.status(err?.status || 400).json({ success: false, message: err?.message || 'Could not update settings.' });
+    res.status(err?.status || 400).json({
+      success: false,
+      message: err?.message || 'Could not update settings.',
+      ...(err?.code ? { code: err.code } : {}),
+      ...(err?.latestSettings ? { latestSettings: err.latestSettings } : {})
+    });
   }
 });
 
@@ -435,6 +466,15 @@ router.post('/settings/reset', requireRole('admin'), (req, res) => {
   try {
     const maintenanceSchedulerService = require('../services/maintenanceSchedulerService');
     const section = String(req.body?.section || 'all');
+    if (
+      (section === 'teamCommunication' || section === 'visitorAccessPolicy' || section === 'all') &&
+      (!req.user?.isOwner || req.user?.isTemporary)
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the primary Portfolio Owner can reset workspace communication permissions.'
+      });
+    }
     const settings = cmsStore.resetSettings(section, req.user);
     maintenanceSchedulerService.rescheduleMaintenanceAutoReopen({ source: 'admin_settings_reset' });
     try { require('../services/brandAssetService').prewarmBrandAssets(); } catch (_) {}
@@ -568,12 +608,12 @@ router.post('/email-branding/test', requireRole('admin'), async (req, res) => {
   }
   const scenario = String(req.body?.scenario || 'reset').trim().toLowerCase();
   const brandingOverride = req.body?.brandingOverride && typeof req.body.brandingOverride === 'object' ? req.body.brandingOverride : null;
-  if (!emailService.isSmtpConfigured()) {
+  if (!emailService.isEmailConfigured()) {
     return res.status(503).json({
       success: false,
-      code: 'SMTP_NOT_CONFIGURED',
-      message: 'SMTP email delivery is not configured on the server (SMTP_USER / SMTP_PASS missing).',
-      hint: 'Set SMTP_USER and SMTP_PASS in the server environment to send live test emails.'
+      code: 'EMAIL_NOT_CONFIGURED',
+      message: 'Outbound email delivery is not configured on the server.',
+      hint: 'Set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN, and GMAIL_SENDER_EMAIL in the server environment (or set EMAIL_PROVIDER=smtp).'
     });
   }
   const mailRes = await emailService.sendTestBrandingEmail({
@@ -585,8 +625,8 @@ router.post('/email-branding/test', requireRole('admin'), async (req, res) => {
   if (!mailRes.ok) {
     return res.status(502).json({
       success: false,
-      code: mailRes.category === 'auth' ? 'SMTP_AUTH_FAILED' : 'SMTP_DELIVERY_FAILED',
-      message: mailRes.error || 'SMTP test delivery failed.',
+      code: mailRes.category === 'auth' ? 'EMAIL_AUTH_FAILED' : 'EMAIL_DELIVERY_FAILED',
+      message: mailRes.error || 'Test email delivery failed.',
       hint: mailRes.hint || ''
     });
   }
@@ -599,8 +639,9 @@ router.post('/email-branding/test', requireRole('admin'), async (req, res) => {
   return res.json({
     success: true,
     recipient: to,
+    provider: mailRes.provider || emailService.getEmailProvider(),
     providerMessageId: mailRes.providerMessageId,
-    message: `Test email accepted by SMTP server and sent to ${to}.`
+    message: `Test email sent via ${mailRes.provider === 'smtp' ? 'SMTP' : 'Gmail API'} to ${to}.`
   });
 });
 
@@ -691,12 +732,12 @@ router.post('/newsletter/campaigns/test', requireRole('admin', 'editor'), async 
   }
   const subject = String(body.subject || body.heading || 'GEEOOH Newsletter Update').trim();
   const origin = adminAuthService.getTrustedSiteOrigin(req);
-  if (!emailService.isSmtpConfigured()) {
+  if (!emailService.isEmailConfigured()) {
     return res.status(503).json({
       success: false,
-      code: 'SMTP_NOT_CONFIGURED',
-      message: 'SMTP is not configured on the server, so test emails cannot be sent yet.',
-      hint: 'Configure SMTP_USER and SMTP_PASS on the server.'
+      code: 'EMAIL_NOT_CONFIGURED',
+      message: 'Outbound email delivery is not configured on the server, so test emails cannot be sent yet.',
+      hint: 'Configure Gmail API OAuth credentials (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN, GMAIL_SENDER_EMAIL) or EMAIL_PROVIDER=smtp.'
     });
   }
   const mailRes = await emailService.sendNewsletterCampaignEmail({
@@ -718,7 +759,7 @@ router.post('/newsletter/campaigns/test', requireRole('admin', 'editor'), async 
   if (!mailRes.ok) {
     return res.status(502).json({
       success: false,
-      code: mailRes.category === 'auth' ? 'SMTP_AUTH_FAILED' : 'SMTP_DELIVERY_FAILED',
+      code: mailRes.category === 'auth' ? 'EMAIL_AUTH_FAILED' : 'EMAIL_DELIVERY_FAILED',
       message: mailRes.error || 'Failed to deliver campaign test email.',
       hint: mailRes.hint || ''
     });
@@ -726,6 +767,7 @@ router.post('/newsletter/campaigns/test', requireRole('admin', 'editor'), async 
   return res.json({
     success: true,
     recipient: to,
+    provider: mailRes.provider || emailService.getEmailProvider(),
     providerMessageId: mailRes.providerMessageId,
     message: `Test campaign delivered to ${to} (subscribers and campaign counters untouched).`
   });
@@ -738,12 +780,12 @@ router.post('/newsletter/campaigns/:id/send', requireRole('admin'), async (req, 
   if (!String(campaign.subject || '').trim() || (!String(campaign.intro || '').trim() && !String(campaign.body || '').trim())) {
     return res.status(400).json({ success: false, message: 'Campaign must have a subject and body content before sending.' });
   }
-  if (!emailService.isSmtpConfigured()) {
+  if (!emailService.isEmailConfigured()) {
     return res.status(503).json({
       success: false,
-      code: 'SMTP_NOT_CONFIGURED',
-      message: 'Cannot broadcast campaign because SMTP email delivery is not configured on the server.',
-      hint: 'Configure SMTP_USER and SMTP_PASS on the server.'
+      code: 'EMAIL_NOT_CONFIGURED',
+      message: 'Cannot broadcast campaign because outbound email delivery is not configured on the server.',
+      hint: 'Configure Gmail API OAuth credentials on the server (or EMAIL_PROVIDER=smtp).'
     });
   }
   const recipients = cmsStore.getActiveSubscribersForBroadcast();
@@ -858,14 +900,14 @@ router.get('/users', requireRole('admin'), (req, res) => {
 });
 
 async function dispatchTeamInviteEmail({ req, targetUser, inviter }) {
-  if (!emailService.isSmtpConfigured()) {
+  if (!emailService.isEmailConfigured()) {
     return {
       ok: false,
       skipped: true,
       statusCode: 503,
       inviteStatus: 'not_configured',
-      error: 'SMTP email delivery is not configured on the server.',
-      hint: 'Configure SMTP_USER and SMTP_PASS on the server to send team invitations.'
+      error: 'Outbound email delivery is not configured on the server.',
+      hint: 'Configure Gmail API OAuth credentials on the server to send team invitations.'
     };
   }
   const account = adminAuthService.findAccountByEmail(targetUser.email);
@@ -1042,6 +1084,8 @@ router.put('/users/:id', requireRole('admin'), (req, res) => {
         user.email,
         user.accessStatus === 'revoked' ? 'revoked' : 'expired'
       );
+    } else {
+      adminAuthService.syncUserSocketRole(user.email, user);
     }
     res.json({ success: true, user });
   } catch (err) {
@@ -1283,7 +1327,7 @@ router.post('/ai/models/discover', requireRole('admin'), async (req, res) => {
   try {
     const provider = ['all', 'gemini', 'groq'].includes(req.body?.provider) ? req.body.provider : 'all';
     const out = await aiModelService.discoverProviderModels(provider, req.user);
-    res.json({ success: true, ...out });
+    res.json({ success: true, ...out, selectableModels: aiModelService.getSelectableModelsOverview(out.config) });
   } catch (err) {
     res.status(err?.status || 500).json({ success: false, message: err?.message || 'Model discovery failed.' });
   }
@@ -1292,7 +1336,7 @@ router.post('/ai/models/discover', requireRole('admin'), async (req, res) => {
 router.post('/ai/models/test', requireRole('admin'), async (req, res) => {
   try {
     const result = await aiModelService.testSingleModel(req.body || {}, req.user);
-    res.json({ success: true, testResult: result });
+    res.json({ success: true, testResult: result, selectableModels: aiModelService.getSelectableModelsOverview() });
   } catch (err) {
     res.status(err?.status || 400).json({ success: false, message: err?.message || 'Model test failed.' });
   }
@@ -1301,7 +1345,7 @@ router.post('/ai/models/test', requireRole('admin'), async (req, res) => {
 router.put('/ai/models/config', requireRole('admin'), (req, res) => {
   try {
     const config = aiModelService.validateAndSaveModelConfig(req.body || {}, req.user);
-    res.json({ success: true, config });
+    res.json({ success: true, config, selectableModels: aiModelService.getSelectableModelsOverview(config) });
   } catch (err) {
     res.status(err?.status || 400).json({ success: false, message: err?.message || 'Could not save AI Model Control configuration.' });
   }
@@ -1358,7 +1402,7 @@ router.get('/health', requireRole('admin', 'editor', 'viewer'), (_req, res) => {
       },
       telegram: { configured: Boolean(process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_OWNER_ID) },
       whatsapp: { configured: Boolean(process.env.WHATSAPP_CLOUD_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID) },
-      emailSmtp: { configured: Boolean(process.env.SMTP_USER && process.env.SMTP_PASS) }
+      emailSmtp: emailService.getEmailDiagnostic()
     }
   });
 });

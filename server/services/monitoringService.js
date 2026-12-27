@@ -154,7 +154,9 @@ function redactString(input, maxLen = 2000) {
   let text = String(input ?? '');
   if (!text) return '';
   text = text
-    .replace(/\b(GEMINI_API_KEY|GROQ_API_KEY|JWT_SECRET|ADMIN_PASSWORD|SMTP_PASS|SMTP_USER|SMTP_FROM|OWNER_NOTIFY_EMAIL|OWNER_ALERT_EMAIL|CLOUDINARY_API_SECRET|TELEGRAM_BOT_TOKEN|TELEGRAM_WEBHOOK_SECRET|WHATSAPP_CLOUD_TOKEN|WHATSAPP_APP_SECRET|MONGODB_URI|TOTP_ENCRYPTION_KEY|GITHUB_TOKEN)\s*[:=]\s*[^\s\n"'`]+/gi, '$1=[REDACTED]')
+    .replace(/\b(GEMINI_API_KEY|GROQ_API_KEY|JWT_SECRET|ADMIN_PASSWORD|GOOGLE_CLIENT_SECRET|GOOGLE_REFRESH_TOKEN|GMAIL_SENDER_EMAIL|SMTP_PASS|SMTP_USER|SMTP_FROM|OWNER_NOTIFY_EMAIL|OWNER_ALERT_EMAIL|CLOUDINARY_API_SECRET|TELEGRAM_BOT_TOKEN|TELEGRAM_WEBHOOK_SECRET|WHATSAPP_CLOUD_TOKEN|WHATSAPP_APP_SECRET|MONGODB_URI|TOTP_ENCRYPTION_KEY|GITHUB_TOKEN|client_secret|refresh_token|access_token)\s*[:=]\s*[^\s\n,"'`]+/gi, '$1=[REDACTED]')
+    .replace(/\bya29\.[0-9A-Za-z._-]{10,}\b/g, '[REDACTED_GOOGLE_TOKEN]')
+    .replace(/\b1\/\/[0-9A-Za-z._-]{10,}\b/g, '[REDACTED_REFRESH_TOKEN]')
     .replace(/\bAUTH\s+(?:PLAIN|LOGIN)\s+[A-Za-z0-9+/=]{6,}/gi, 'AUTH [REDACTED]')
     .replace(/AIza[0-9A-Za-z_-]{16,}/g, '[REDACTED_GEMINI_KEY]')
     .replace(/gsk_[0-9A-Za-z_-]{12,}/g, '[REDACTED_GROQ_KEY]')
@@ -168,7 +170,12 @@ function redactString(input, maxLen = 2000) {
     .replace(/([?&](?:token|key|secret|password|pass|code|auth|signature|sig)=)[^&\s#]+/gi, '$1[REDACTED]')
     .replace(/(cookie\s*[:=]\s*)([^\n;]+)/gi, '$1[REDACTED]')
     .replace(/(set-cookie\s*[:=]\s*)([^\n]+)/gi, '$1[REDACTED]');
-  const liveSecrets = [process.env.SMTP_PASS, process.env.TELEGRAM_BOT_TOKEN].filter((s) => typeof s === 'string' && s.trim().length >= 4);
+  const liveSecrets = [
+    process.env.GOOGLE_CLIENT_SECRET,
+    process.env.GOOGLE_REFRESH_TOKEN,
+    process.env.SMTP_PASS,
+    process.env.TELEGRAM_BOT_TOKEN
+  ].filter((s) => typeof s === 'string' && s.trim().length >= 4);
   for (const secret of liveSecrets) {
     const cleanSecret = secret.trim();
     const compactSecret = cleanSecret.replace(/[\s-]+/g, '');
@@ -266,6 +273,7 @@ function compactLegacyStormStore(store) {
       }
     }
   }
+  const removedIds = [];
   if (Array.isArray(store.errors) && store.errors.length > 1) {
     const mergedByFp = new Map();
     let mergedDupes = 0;
@@ -286,6 +294,8 @@ function compactLegacyStormStore(store) {
         fingerprint: fp,
         errorType: err.errorType || 'Error',
         message: err.message || '',
+        statusCode: err.statusCode,
+        route: err.route,
         incidentKey: err.incidentKey
       });
       const normalized = {
@@ -308,6 +318,14 @@ function compactLegacyStormStore(store) {
         if (new Date(normalized.lastSeenAt || 0).getTime() > new Date(existing.lastSeenAt || 0).getTime()) {
           existing.lastSeenAt = normalized.lastSeenAt;
           existing.message = normalized.message;
+          if (normalized.status === 'resolved') {
+            existing.status = 'resolved';
+            existing.resolvedAt = normalized.resolvedAt || existing.resolvedAt;
+            existing.resolvedBy = normalized.resolvedBy || existing.resolvedBy;
+          }
+        }
+        if (normalized.id && normalized.id !== existing.id) {
+          removedIds.push(normalized.id);
         }
         existing.isFirstSeen = false;
         existing.isRecurring = true;
@@ -321,6 +339,7 @@ function compactLegacyStormStore(store) {
         .slice(0, store.retention?.maxErrors || 500);
     }
   }
+  store._lastCompactedRemovedIds = removedIds;
   return changed;
 }
 
@@ -476,6 +495,15 @@ async function hydrateFromMongoIfAvailable() {
       store.errors = Array.from(byFp.values())
         .sort((a, b) => new Date(b.lastSeenAt).getTime() - new Date(a.lastSeenAt).getTime())
         .slice(0, store.retention.maxErrors);
+      const compacted = compactLegacyStormStore(store);
+      const removedIds = Array.isArray(store._lastCompactedRemovedIds) ? store._lastCompactedRemovedIds : [];
+      delete store._lastCompactedRemovedIds;
+      if (compacted && removedIds.length && models.MonitoringErrorGroup) {
+        models.MonitoringErrorGroup.deleteMany({ id: { $in: removedIds } }).catch(() => {});
+        for (const errRec of store.errors.slice(0, 60)) {
+          syncErrorToMongoAsync(errRec);
+        }
+      }
     }
 
     if (Array.isArray(mongoEvents) && mongoEvents.length) {
@@ -531,6 +559,10 @@ function normalizeMessageForFingerprint(msg) {
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '<UUID>')
     .replace(/\b[a-z0-9._-]{2,}\s*-\s*gsmtp\b/gi, '<GSMTP_ID>')
     .replace(/\bFor more information,?\s*go to\s*(?:535\s+5\.7\.8\s+)?https?:\/\/support\.google\.com\/mail\/\S*/gi, '<GMAIL_AUTH_HELP>')
+    .replace(/retry(?:\s+in|Delay["']?\s*[:=]\s*["']?)\s*\d+(?:\.\d+)?\s*s\b/gi, '<RETRY_DELAY>')
+    .replace(/\blimit:\s*\d+\b/gi, 'limit: <NUM>')
+    .replace(/\bquotaValue["']?\s*:\s*["']?\d+["']?/gi, 'quotaValue: <NUM>')
+    .replace(/\?[^\s"']+/g, '')
     .replace(/—\s*target:\s*[^\s]+/gi, '')
     .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '<EMAIL>')
     .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, '<IP>')
@@ -553,7 +585,24 @@ function computeFingerprint({ source, category, module, route, errorType, messag
   return crypto.createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 24);
 }
 
-function resolveIncidentKey({ category, module, fingerprint, errorType, message, incidentKey } = {}) {
+function isColdStartWakeSignal({ errorType = '', message = '', statusCode = 0, route = '' } = {}) {
+  const typeLower = String(errorType || '').toLowerCase();
+  const msgLower = String(message || '').toLowerCase();
+  const code = Number(statusCode || 0);
+  if (typeLower === 'servicerecovered') return false;
+  if (
+    /waking up|temporarily unavailable|cold[- ]?start|gateway timeout|service unavailable/i.test(msgLower) ||
+    code === 502 ||
+    code === 503 ||
+    code === 504 ||
+    (typeLower === 'aborterror' && /settings|themes|health/i.test(String(route || '')))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function resolveIncidentKey({ category, module, fingerprint, errorType, message, statusCode, route, incidentKey } = {}) {
   const explicit = String(incidentKey || '').trim();
   if (explicit) return explicit;
   const cat = String(category || 'backend').toLowerCase();
@@ -569,6 +618,9 @@ function resolveIncidentKey({ category, module, fingerprint, errorType, message,
 
   if (isSmtpError && (/535|534|eauth|invalid login|username and password not accepted|application-specific password/i.test(msgLower) || typeLower === 'eauth')) {
     return 'email:smtp_auth';
+  }
+  if (isColdStartWakeSignal({ errorType, message, statusCode, route })) {
+    return 'api:cold_start_wake';
   }
   return `err:${cat}:${mod}:${fingerprint}`;
 }
@@ -669,6 +721,36 @@ function captureError(input = {}) {
     const cleanReqId = String(input.requestId || '').trim().slice(0, 80);
     const cleanContext = input.context && typeof input.context === 'object' ? redactSecretsDeep(input.context) : null;
 
+    if (cleanErrorType === 'ServiceRecovered' || cleanContext?.recovered === true) {
+      const recovered = recordEvent({
+        level: 'info',
+        category: 'system',
+        source: cleanSource,
+        module: cleanModule,
+        action: 'cold_start_recovered',
+        title: 'Backend Service Recovered',
+        message: cleanMessage,
+        route: cleanRoute,
+        requestId: cleanReqId,
+        metadata: cleanContext
+      });
+      if (store.incidents?.['api:cold_start_wake']?.status === 'active') {
+        store.incidents['api:cold_start_wake'].status = 'resolved';
+        store.incidents['api:cold_start_wake'].resolvedAt = nowIso;
+        store.incidents['api:cold_start_wake'].resolvedReason = 'client_recovery_confirmed';
+        saveStore(store);
+      }
+      return recovered;
+    }
+
+    const isWakeSignal = isColdStartWakeSignal({
+      errorType: cleanErrorType,
+      message: cleanMessage,
+      statusCode: cleanStatus,
+      route: cleanRoute
+    });
+    const effectiveSeverity = isWakeSignal && cleanSeverity === 'error' ? 'warning' : cleanSeverity;
+
     const fingerprint = computeFingerprint({
       source: cleanSource,
       category: cleanCategory,
@@ -683,6 +765,8 @@ function captureError(input = {}) {
       fingerprint,
       errorType: cleanErrorType,
       message: cleanMessage,
+      statusCode: cleanStatus,
+      route: cleanRoute,
       incidentKey: input.incidentKey
     });
 
@@ -743,7 +827,7 @@ function captureError(input = {}) {
         title: redactString(input.title || buildTitleFromError(cleanErrorType, cleanMessage, cleanRoute), 160),
         message: cleanMessage,
         errorType: cleanErrorType,
-        severity: cleanSeverity,
+        severity: effectiveSeverity,
         category: cleanCategory,
         source: cleanSource,
         module: cleanModule,
@@ -1033,6 +1117,68 @@ function updateErrorStatus(id, nextStatus, actor = null, noteText = '') {
   }
 
   return { ok: true, error: target };
+}
+
+function bulkResolveErrors(filters = {}, actor = null, noteText = '') {
+  const store = loadStore();
+  const nowIso = new Date().toISOString();
+  const catFilter = String(filters.category || '').toLowerCase();
+  const idsFilter = Array.isArray(filters.ids) && filters.ids.length ? new Set(filters.ids.map(String)) : null;
+
+  let resolvedCount = 0;
+  const incidentKeys = new Set();
+
+  for (const target of store.errors) {
+    if (!target || target.status === 'resolved') continue;
+    if (idsFilter && !idsFilter.has(target.id)) continue;
+    if (catFilter && catFilter !== 'all' && String(target.category || '').toLowerCase() !== catFilter) continue;
+
+    target.status = 'resolved';
+    target.resolvedAt = nowIso;
+    target.resolvedBy = actor?.email || actor?.name || 'admin';
+    const firstMs = new Date(target.firstSeenAt || nowIso).getTime();
+    const refMs = target.lastReopenedAt ? Math.max(firstMs, new Date(target.lastReopenedAt).getTime()) : firstMs;
+    target.resolutionTimeMs = Math.max(0, Date.now() - refMs);
+    if (noteText && String(noteText).trim()) {
+      target.notes = Array.isArray(target.notes) ? target.notes : [];
+      target.notes.unshift({
+        id: 'note_' + Date.now() + '_' + crypto.randomBytes(2).toString('hex'),
+        text: redactString(noteText, 1200),
+        author: actor?.name || actor?.email || 'Admin',
+        authorRole: actor?.role || 'admin',
+        at: nowIso
+      });
+    }
+    if (target.incidentKey) incidentKeys.add(target.incidentKey);
+    syncErrorToMongoAsync(target);
+    resolvedCount += 1;
+  }
+
+  if (resolvedCount > 0) {
+    saveStore(store);
+    for (const incKey of incidentKeys) {
+      resolveIncident(incKey, {
+        reason: 'manual_bulk_resolved',
+        summary: `Bulk resolved by ${actor?.email || actor?.name || 'Admin'}`,
+        resolveErrorRecords: false
+      }).catch(() => {});
+    }
+    recordEvent({
+      level: 'info',
+      category: 'system',
+      source: 'backend',
+      module: 'monitoring_errors',
+      action: 'errors_bulk_resolved',
+      title: `Bulk resolved ${resolvedCount} open error group(s)`,
+      message: `Resolved ${resolvedCount} open/reopened error group(s) by ${actor?.email || 'admin'}.`,
+      actor,
+      metadata: { resolvedCount, category: catFilter || 'all' }
+    });
+    emitSocketToAdmins('monitoring:error-updated', { bulkResolved: true, resolvedCount, resolvedAt: nowIso });
+  }
+
+  const openRemaining = store.errors.filter((e) => e.status === 'open' || e.status === 'reopened').length;
+  return { ok: true, resolvedCount, openRemaining };
 }
 
 function addErrorNote(id, text, actor = null) {
@@ -1647,35 +1793,41 @@ async function getHealthSnapshot({ probeExternal = false } = {}) {
     error: fsErr
   });
 
-  // 7. Notification Channels (SMTP Email, Telegram, WhatsApp)
+  // 7. Notification Channels (Gmail API / SMTP Email, Telegram, WhatsApp)
   const notifStart = Date.now();
-  const smtpCfg = emailService.isSmtpConfigured();
+  const emailProvider = typeof emailService.getEmailProvider === 'function' ? emailService.getEmailProvider() : 'gmail_api';
+  const emailLabel = emailProvider === 'smtp' ? 'SMTP' : 'Gmail API';
+  const emailCfg = typeof emailService.isEmailConfigured === 'function' ? emailService.isEmailConfigured() : emailService.isSmtpConfigured();
   const tgCfg = telegramService.isTelegramConfigured();
   const waCfg = whatsappUtils.isWhatsAppConfigured();
   let notifStatus = 'unconfigured';
   let notifErr = null;
   let notifLatency = null;
-  let notifSummary = 'No external notification channels configured (SMTP Email / Telegram / WhatsApp missing)';
+  let notifSummary = 'No external notification channels configured (Email / Telegram / WhatsApp missing)';
 
-  if (probeExternal && (smtpCfg || tgCfg)) {
-    const [smtpProbe, tgProbe] = await Promise.all([
-      smtpCfg ? emailService.verifySmtpConnection() : Promise.resolve(null),
+  if (probeExternal && (emailCfg || tgCfg)) {
+    const [emailProbe, tgProbe] = await Promise.all([
+      emailCfg
+        ? (typeof emailService.verifyEmailConnection === 'function'
+            ? emailService.verifyEmailConnection()
+            : emailService.verifySmtpConnection())
+        : Promise.resolve(null),
       tgCfg ? telegramService.verifyTelegramBot() : Promise.resolve(null)
     ]);
-    const checked = [smtpProbe, tgProbe].filter(Boolean);
+    const checked = [emailProbe, tgProbe].filter(Boolean);
     const anyOk = checked.some((c) => c.ok);
     const allOk = checked.every((c) => c.ok);
     notifStatus = allOk ? 'healthy' : anyOk ? 'degraded' : 'down';
     notifLatency = checked.find((c) => Number.isFinite(c.latencyMs))?.latencyMs ?? (Date.now() - notifStart);
     const errs = checked.filter((c) => !c.ok).map((c) => c.error).filter(Boolean);
     notifErr = errs.length ? errs.join(' | ') : null;
-    notifSummary = `Email SMTP: ${smtpProbe ? smtpProbe.status : 'off'} · Telegram: ${tgProbe ? tgProbe.status : 'off'} · WhatsApp: ${waCfg ? 'configured' : 'off'}`;
-  } else if (smtpCfg || tgCfg || waCfg) {
+    notifSummary = `Email (${emailLabel}): ${emailProbe ? emailProbe.status : 'off'} · Telegram: ${tgProbe ? tgProbe.status : 'off'} · WhatsApp: ${waCfg ? 'configured' : 'off'}`;
+  } else if (emailCfg || tgCfg || waCfg) {
     const prevNotif = store.serviceHistory?.notifications;
     notifStatus = (prevNotif && ['healthy', 'degraded', 'down'].includes(prevNotif.status)) ? prevNotif.status : 'healthy';
     notifLatency = prevNotif?.latencyMs ?? (Date.now() - notifStart);
     notifErr = prevNotif?.lastError || null;
-    notifSummary = `SMTP: ${smtpCfg ? 'configured' : 'off'} · Telegram: ${tgCfg ? 'configured' : 'off'} · WhatsApp: ${waCfg ? 'configured' : 'off'}`;
+    notifSummary = `Email (${emailLabel}): ${emailCfg ? 'configured' : 'off'} · Telegram: ${tgCfg ? 'configured' : 'off'} · WhatsApp: ${waCfg ? 'configured' : 'off'}`;
   }
   services.push({
     id: 'notifications',
@@ -1703,6 +1855,9 @@ async function getHealthSnapshot({ probeExternal = false } = {}) {
   const downCount = enriched.filter((s) => s.status === 'down').length;
   const degradedCount = enriched.filter((s) => s.status === 'degraded').length;
   const overallStatus = downCount > 0 ? 'down' : degradedCount > 0 ? 'degraded' : 'healthy';
+  const emailDiag = typeof emailService.getEmailDiagnostic === 'function'
+    ? emailService.getEmailDiagnostic()
+    : (typeof emailService.getSmtpDiagnostic === 'function' ? emailService.getSmtpDiagnostic() : null);
 
   return {
     overallStatus,
@@ -1710,9 +1865,12 @@ async function getHealthSnapshot({ probeExternal = false } = {}) {
     probeExternal: Boolean(probeExternal),
     services: enriched,
     integrations: {
-      smtpConfigured: smtpCfg,
+      emailProvider,
+      emailConfigured: emailCfg,
+      smtpConfigured: emailCfg,
       smtpRecipientConfigured: Boolean(emailService.getOwnerNotifyRecipient()),
-      smtpDiagnostic: typeof emailService.getSmtpDiagnostic === 'function' ? emailService.getSmtpDiagnostic() : null,
+      emailDiagnostic: emailDiag,
+      smtpDiagnostic: emailDiag,
       telegramConfigured: tgCfg,
       whatsappConfigured: waCfg,
       geminiConfigured,
@@ -1725,19 +1883,13 @@ async function getHealthSnapshot({ probeExternal = false } = {}) {
 
 // ===== OPTIONAL READ-ONLY AI ERROR INVESTIGATION =====
 async function investigateErrorWithAi(errorId, actor = null) {
-  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey) {
+  const aiModelService = require('./aiModelService');
+  const creds = aiModelService.getProviderCredentialsStatus();
+  if (!creds.gemini?.configured && !creds.groq?.configured) {
     return {
       ok: false,
       status: 503,
-      message: 'GEMINI_API_KEY is not configured on the server, so AI error investigation is unavailable.'
-    };
-  }
-  if (!GoogleGenAIClass) {
-    return {
-      ok: false,
-      status: 503,
-      message: '@google/genai SDK is not installed on this server.'
+      message: 'No AI provider API key is configured on the server, so AI error investigation is unavailable.'
     };
   }
 
@@ -1811,58 +1963,42 @@ async function investigateErrorWithAi(errorId, actor = null) {
     '- Provide advisory diagnosis ONLY. Never claim you modified code, database records, or settings.',
     '- Any proposed fix must be reviewed and applied manually or via an explicit approval workflow.',
     '- Be concrete, accurate, and concise. Never invent file paths that are not grounded in the diagnostic or typical Express/Vite structure.',
+    '- Output strictly valid JSON with keys: explanation (string), rootCauses (string[]), filesToInspect (string[]), recommendedFix (string), risks (string[]).',
     '',
     'DIAGNOSTIC RECORD (JSON):',
     JSON.stringify(sanitizedDiagnostic, null, 2),
     excerpts.length ? '\nALLOWLISTED CODE EXCERPTS:\n' + excerpts.join('\n\n') : ''
   ].join('\n');
 
-  const schema = GenAIType
-    ? {
-        type: GenAIType.OBJECT,
-        properties: {
-          explanation: { type: GenAIType.STRING },
-          rootCauses: { type: GenAIType.ARRAY, items: { type: GenAIType.STRING } },
-          filesToInspect: { type: GenAIType.ARRAY, items: { type: GenAIType.STRING } },
-          recommendedFix: { type: GenAIType.STRING },
-          risks: { type: GenAIType.ARRAY, items: { type: GenAIType.STRING } }
-        },
-        required: ['explanation', 'rootCauses', 'filesToInspect', 'recommendedFix', 'risks']
-      }
-    : undefined;
-
-  const model = 'gemini-4-hydrogen';
   const start = Date.now();
   try {
-    const ai = new GoogleGenAIClass({
-      apiKey,
-      httpOptions: { headers: { 'User-Agent': 'aistudio-build' }, timeout: 18000 }
+    const aiRes = await aiModelService.executeTaskGeneration({
+      taskKey: 'code_analysis',
+      systemInstruction:
+        'Return strictly valid JSON describing the error diagnosis with keys: explanation, rootCauses, filesToInspect, recommendedFix, risks.',
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.2,
+      maxTokens: 1400,
+      timeoutMs: 18000,
+      jsonObjectMode: true,
+      requiredCapabilities: ['text', 'structuredOutput']
     });
-    const config = {
-      systemInstruction: 'Return strictly valid JSON describing the error diagnosis, probable root causes, files to inspect, recommended fix steps, and risks.',
-      responseMimeType: 'application/json'
-    };
-    if (schema) config.responseSchema = schema;
 
-    const response = await Promise.race([
-      ai.models.generateContent({
-        model,
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        config
-      }),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('Gemini investigation timed out')), 18000))
-    ]);
-
-    const rawText = String(response?.text || '').trim();
+    const rawText = String(aiRes?.text || '')
+      .replace(/^```json\s*/i, '')
+      .replace(/```$/i, '')
+      .trim();
     const parsed = JSON.parse(rawText);
+    const usedModelLabel = `${aiRes.provider}/${aiRes.model}`;
     const investigation = {
       explanation: redactString(parsed.explanation || '', 1200),
       rootCauses: Array.isArray(parsed.rootCauses) ? parsed.rootCauses.slice(0, 6).map((x) => redactString(x, 300)) : [],
       filesToInspect: Array.isArray(parsed.filesToInspect) ? parsed.filesToInspect.slice(0, 8).map((x) => redactString(x, 180)) : [],
       recommendedFix: redactString(parsed.recommendedFix || '', 1600),
       risks: Array.isArray(parsed.risks) ? parsed.risks.slice(0, 6).map((x) => redactString(x, 300)) : [],
-      model,
-      latencyMs: Date.now() - start,
+      model: usedModelLabel,
+      usedFallback: Boolean(aiRes.usedFallback),
+      latencyMs: aiRes.latencyMs || (Date.now() - start),
       analyzedAt: new Date().toISOString(),
       analyzedBy: actor?.email || actor?.name || 'admin',
       advisoryOnly: true
@@ -1879,27 +2015,18 @@ async function investigateErrorWithAi(errorId, actor = null) {
       module: 'monitoring_ai',
       action: 'ai_error_investigation',
       title: `AI advisory diagnosis generated for ${errRec.id}`,
-      message: `Read-only diagnostic analysis completed using ${model} (${investigation.latencyMs} ms).`,
+      message: `Read-only diagnostic analysis completed using ${usedModelLabel} (${investigation.latencyMs} ms).`,
       actor,
-      metadata: { errorId: errRec.id, model }
+      metadata: { errorId: errRec.id, model: usedModelLabel }
     });
 
     return { ok: true, investigation, error: errRec };
   } catch (err) {
-    const safeMsg = redactString(err?.message || 'AI investigation failed', 240);
-    captureError({
-      source: 'backend',
-      category: 'ai',
-      severity: 'error',
-      module: 'monitoring_ai',
-      route: `/api/v1/admin/monitoring/errors/${errorId}/investigate`,
-      errorType: 'AiInvestigationError',
-      message: `Gemini error investigation failed: ${safeMsg}`
-    });
+    const userSafeMsg = aiModelService.normalizeUserFacingAiError(err);
     return {
       ok: false,
-      status: 502,
-      message: `AI investigation failed: ${safeMsg}`
+      status: err?.httpStatus || 503,
+      message: userSafeMsg
     };
   }
 }
@@ -1912,7 +2039,8 @@ function getNotificationPrefs() {
     history: (store.notificationHistory || []).slice(0, 50),
     channelsAvailability: {
       dashboard: true,
-      email: emailService.isSmtpConfigured(),
+      email: typeof emailService.isEmailConfigured === 'function' ? emailService.isEmailConfigured() : emailService.isSmtpConfigured(),
+      emailProvider: typeof emailService.getEmailProvider === 'function' ? emailService.getEmailProvider() : 'gmail_api',
       emailRecipientSet: Boolean(emailService.getOwnerNotifyRecipient()),
       telegram: telegramService.isTelegramConfigured()
     }
@@ -2034,13 +2162,13 @@ async function deliverAlertChannels({
     deliveries.dashboard = { ok: false, skipped: true, reason: 'channel_disabled' };
   }
 
-  // Never attempt to email about an active failing SMTP outage (loop/delay guard); recovery can still notify
-  const isFailingSmtpIncident =
+  // Never attempt to email about an active failing email outage (loop/delay guard); recovery can still notify
+  const isFailingEmailIncident =
     !isTest &&
     alertKind !== 'recovered' &&
-    (category === 'email' || String(incidentKey || '').startsWith('email:smtp_'));
+    (category === 'email' || String(incidentKey || '').startsWith('email:smtp_') || String(incidentKey || '').startsWith('email:gmail_'));
 
-  if (prefs.channels.email && !isFailingSmtpIncident) {
+  if (prefs.channels.email && !isFailingEmailIncident) {
     const publicOrigin = String(process.env.PUBLIC_SITE_URL || process.env.APP_URL || '').trim();
     deliveries.email = await emailService.sendMonitoringAlertEmail({
       title: cleanTitle,
@@ -2058,7 +2186,7 @@ async function deliverAlertChannels({
     deliveries.email = {
       ok: false,
       skipped: true,
-      reason: isFailingSmtpIncident ? 'smtp_outage_loop_guard' : 'channel_disabled'
+      reason: isFailingEmailIncident ? 'email_outage_loop_guard' : 'channel_disabled'
     };
   }
 
@@ -2190,6 +2318,9 @@ async function dispatchAlert({
 
 async function maybeNotifyForError(errRec, { wasReopened = false } = {}) {
   const incKey = errRec.incidentKey || resolveIncidentKey(errRec);
+  if (incKey === 'api:cold_start_wake') {
+    return { dispatched: false, reason: 'cold_start_wake_suppressed' };
+  }
   return withIncidentLock(incKey, async () => {
     const store = loadStore();
     const prefs = store.notificationPrefs || getDefaultNotificationPrefs();
@@ -2641,6 +2772,7 @@ module.exports = {
   listErrors,
   getErrorById,
   updateErrorStatus,
+  bulkResolveErrors,
   addErrorNote,
   listEvents,
   recordApiMetric,

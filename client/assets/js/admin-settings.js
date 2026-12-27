@@ -9,6 +9,68 @@
   let teamCountdownTimer = null;
   let loadedSettings = {};
   let loadedThemes = [];
+  let isSettingsDirty = false;
+
+  function setSettingsDirty(dirty) {
+    isSettingsDirty = Boolean(dirty);
+    const badge = document.getElementById('settingsDirtyBadge');
+    if (badge) badge.classList.toggle('is-hidden', !isSettingsDirty);
+  }
+
+  function renderFieldImagePreview(inputId, url) {
+    const input = document.getElementById(inputId);
+    const group = input?.closest('.form-group');
+    if (!group) return;
+    let preview = group.querySelector('.settings-upload-preview');
+    const clean = String(url || '').trim();
+    if (!clean || (!clean.startsWith('/') && !/^https?:\/\//i.test(clean))) {
+      if (preview) preview.remove();
+      return;
+    }
+    if (!preview) {
+      preview = document.createElement('div');
+      preview.className = 'settings-upload-preview';
+      preview.style.cssText = 'display:flex;align-items:center;gap:8px;margin-top:6px;font-size:0.75rem;opacity:0.86;';
+      group.appendChild(preview);
+    }
+    preview.innerHTML = `<img src="${esc(clean)}" alt="Preview" style="width:28px;height:28px;border-radius:6px;object-fit:cover;border:1px solid var(--admin-border,rgba(255,255,255,0.16));background:var(--admin-surface,#111827);" onerror="this.style.display='none'" /><span>${esc(clean)}</span>`;
+  }
+
+  function syncAllImageFieldPreviews() {
+    renderFieldImagePreview('setLogoUrl', document.getElementById('setLogoUrl')?.value);
+    renderFieldImagePreview('setFaviconUrl', document.getElementById('setFaviconUrl')?.value);
+    renderFieldImagePreview('setHeroImage', document.getElementById('setHeroImage')?.value);
+    renderFieldImagePreview('setMaintenanceIllustration', document.getElementById('setMaintenanceIllustration')?.value);
+  }
+
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  function validateClientEmail(val, label, fieldId, tabName) {
+    const clean = String(val || '').trim();
+    if (!clean) return true;
+    if (!EMAIL_RE.test(clean)) {
+      if (typeof activateSettingsTab === 'function' && tabName) activateSettingsTab(tabName, true);
+      window.Admin.showToast(`${label} must be a valid email address.`, 'error');
+      document.getElementById(fieldId)?.focus();
+      return false;
+    }
+    return true;
+  }
+
+  function validateClientUrl(val, label, fieldId, tabName, { allowRelative = false, allowHash = false } = {}) {
+    const clean = String(val || '').trim();
+    if (!clean) return true;
+    if (allowHash && clean === '#') return true;
+    if (allowRelative && clean.startsWith('/')) return true;
+    if (allowHash && /^mailto:[^\s@]+@[^\s@]+\.[^\s@]{2,}$/i.test(clean)) return true;
+    try {
+      const parsed = new URL(clean);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return true;
+    } catch (_) {}
+    if (typeof activateSettingsTab === 'function' && tabName) activateSettingsTab(tabName, true);
+    window.Admin.showToast(`${label} must start with https://, http://${allowRelative ? ', or /' : ''}.`, 'error');
+    document.getElementById(fieldId)?.focus();
+    return false;
+  }
 
   const TEMP_PRESET_MS = {
     '1h': 3600000,
@@ -616,6 +678,8 @@
 
       const sharedCommsOn = Boolean(s.teamCommunication?.sharedTeamCommunicationEnabled);
       syncTeamCommsVisibilityUI(sharedCommsOn);
+      syncAllImageFieldPreviews();
+      setSettingsDirty(false);
     } catch (err) {
       window.Admin.showToast(err.message || 'Unable to load settings', 'error');
     }
@@ -707,57 +771,116 @@
         title: document.getElementById('setRingTitle')?.value.trim(),
         hintText: document.getElementById('setRingHint')?.value.trim()
       },
-      teamCommunication: {
-        sharedTeamCommunicationEnabled: Boolean(document.getElementById('setSharedTeamCommsEnabled')?.checked)
-      },
+      ...((canManageTemporaryAccounts || window.Admin?.currentUser?.isOwner)
+        ? {
+            teamCommunication: {
+              sharedTeamCommunicationEnabled: Boolean(document.getElementById('setSharedTeamCommsEnabled')?.checked)
+            }
+          }
+        : {}),
       emailBranding: getEmailBrandingFormPayload(),
-      maintenance: getMaintenanceFormPayload()
+      maintenance: getMaintenanceFormPayload(),
+      expectedUpdatedAt: loadedSettings?.updatedAt || undefined
     };
 
+    if (!payload.siteName) {
+      if (typeof activateSettingsTab === 'function') activateSettingsTab('general', true);
+      window.Admin.showToast('Site Name cannot be empty.', 'error');
+      document.getElementById('setSiteName')?.focus();
+      return;
+    }
+    if (
+      !validateClientUrl(payload.logoUrl, 'Logo URL', 'setLogoUrl', 'general', { allowRelative: true }) ||
+      !validateClientUrl(payload.faviconUrl, 'Favicon URL', 'setFaviconUrl', 'general', { allowRelative: true }) ||
+      !validateClientUrl(payload.seo?.canonicalBase, 'Canonical Base URL', 'setSeoBase', 'general') ||
+      !validateClientEmail(payload.maintenance?.contactEmail, 'Maintenance Contact Email', 'setMaintenanceContactEmail', 'general') ||
+      !validateClientUrl(payload.maintenance?.contactLink, 'Maintenance Contact Link', 'setMaintenanceContactLink', 'general', { allowRelative: true, allowHash: true }) ||
+      !validateClientUrl(payload.maintenance?.illustrationUrl, 'Maintenance Illustration URL', 'setMaintenanceIllustration', 'general', { allowRelative: true }) ||
+      !validateClientUrl(payload.heroSection?.profileImage, 'Hero Profile Image URL', 'setHeroImage', 'hero', { allowRelative: true }) ||
+      !validateClientEmail(payload.contactInfo?.email, 'Contact Email', 'setContactEmail', 'contact') ||
+      !validateClientUrl(payload.socialLinks?.github, 'GitHub URL', 'setSocialGithub', 'contact', { allowHash: true }) ||
+      !validateClientUrl(payload.socialLinks?.linkedin, 'LinkedIn URL', 'setSocialLinkedin', 'contact', { allowHash: true }) ||
+      !validateClientUrl(payload.socialLinks?.twitter, 'Twitter / X URL', 'setSocialTwitter', 'contact', { allowHash: true }) ||
+      !validateClientEmail(payload.emailBranding?.supportEmail, 'Email Branding Support Email', 'setEmailSupportEmail', 'email')
+    ) {
+      return;
+    }
+
     if (payload.maintenance.returnTime && !payload.maintenance.returnDate) {
+      if (typeof activateSettingsTab === 'function') activateSettingsTab('general', true);
       window.Admin.showToast('Please enter an Expected Return Date along with the return time, or clear the return time.', 'error');
       document.getElementById('setMaintenanceReturnDate')?.focus();
       return;
     }
+
+    const applySavedResponse = async (res) => {
+      if (res?.settings) {
+        loadedSettings = res.settings;
+        const m = res.settings.maintenance || {};
+        setCheck('setMaintenanceEnabled', Boolean(m.enabled));
+        setCheck('setMaintenanceAutoDisable', Boolean(m.autoDisableAtReturn));
+        setVal('setMaintenanceReturnDate', m.returnDate ?? '');
+        setVal('setMaintenanceReturnTime', m.returnTime ?? '');
+        setCheck('setMaintenanceShowReturn', Boolean(m.showReturnEstimate));
+        setCheck('setMaintenanceShowCountdown', Boolean(m.showCountdown));
+        populateTimezoneOptions(m.returnTimezone || 'UTC');
+        updateMaintenanceSummary();
+      }
+      setSettingsDirty(false);
+      syncAllImageFieldPreviews();
+      if (res.autoReopenedImmediately && res.maintenanceNotice) {
+        window.Admin.showToast(res.maintenanceNotice, 'info');
+      } else {
+        window.Admin.showToast('Site settings saved & published!', 'success');
+      }
+      if (payload.accentColor) {
+        localStorage.setItem('portfolio_server_accent', payload.accentColor);
+        localStorage.removeItem('portfolio_accent_user_set');
+        if (typeof window.setAccent === 'function') window.setAccent(payload.accentColor, false);
+      }
+      if (payload.defaultTheme && typeof window.setTheme === 'function') {
+        localStorage.setItem('portfolio_server_theme', payload.defaultTheme);
+        localStorage.removeItem('portfolio_theme_user_set');
+        window.setTheme(payload.defaultTheme, false);
+      }
+      await loadAuditLog();
+      renderEmailBrandingPreview();
+    };
 
     const saveBtn = document.getElementById('saveAllSettingsBtn');
     window.Admin.setButtonBusy(saveBtn, true, 'Saving...');
     try {
       const res = await window.api.updateSettings(payload);
       if (res?.success) {
-        if (res.settings) {
-          loadedSettings = res.settings;
-          const m = res.settings.maintenance || {};
-          setCheck('setMaintenanceEnabled', Boolean(m.enabled));
-          setCheck('setMaintenanceAutoDisable', Boolean(m.autoDisableAtReturn));
-          setVal('setMaintenanceReturnDate', m.returnDate ?? '');
-          setVal('setMaintenanceReturnTime', m.returnTime ?? '');
-          setCheck('setMaintenanceShowReturn', Boolean(m.showReturnEstimate));
-          setCheck('setMaintenanceShowCountdown', Boolean(m.showCountdown));
-          populateTimezoneOptions(m.returnTimezone || 'UTC');
-          updateMaintenanceSummary();
-        }
-        if (res.autoReopenedImmediately && res.maintenanceNotice) {
-          window.Admin.showToast(res.maintenanceNotice, 'info');
-        } else {
-          window.Admin.showToast('Site settings saved & published!', 'success');
-        }
-        if (payload.accentColor) {
-          localStorage.setItem('portfolio_server_accent', payload.accentColor);
-          localStorage.removeItem('portfolio_accent_user_set');
-          if (typeof window.setAccent === 'function') window.setAccent(payload.accentColor, false);
-        }
-        if (payload.defaultTheme && typeof window.setTheme === 'function') {
-          localStorage.setItem('portfolio_server_theme', payload.defaultTheme);
-          localStorage.removeItem('portfolio_theme_user_set');
-          window.setTheme(payload.defaultTheme, false);
-        }
-        await loadAuditLog();
-        renderEmailBrandingPreview();
+        await applySavedResponse(res);
       } else {
         window.Admin.showToast(res?.message || 'Failed to save settings', 'error');
       }
     } catch (err) {
+      if (err?.status === 409 || err?.data?.code === 'SETTINGS_CONFLICT') {
+        const overwrite = await window.Admin.confirm({
+          title: 'Settings Changed Elsewhere',
+          message: 'Settings were updated in another tab or session after this page loaded. Click "Overwrite with Mine" to force-save your edits, or Cancel to reload the latest saved settings.',
+          confirmLabel: 'Overwrite with Mine',
+          dangerous: true
+        });
+        if (overwrite) {
+          try {
+            const forcedRes = await window.api.updateSettings({ ...payload, forceOverwrite: true });
+            if (forcedRes?.success) {
+              await applySavedResponse(forcedRes);
+              return;
+            }
+          } catch (retryErr) {
+            window.Admin.showToast(retryErr?.message || 'Failed to overwrite settings', 'error');
+            return;
+          }
+        } else {
+          await loadSettings();
+          window.Admin.showToast('Loaded the latest saved settings.', 'info');
+          return;
+        }
+      }
       window.Admin.showToast(err.message || 'Failed to save settings', 'error');
     } finally {
       window.Admin.setButtonBusy(saveBtn, false);
@@ -770,7 +893,9 @@
       general: 'Site Identity, SEO, Appearance & Discovery Ring settings',
       hero: 'Hero & About copy and profile image settings',
       contact: 'Newsletter & Contact info settings',
-      email: 'Email Branding appearance & sender defaults'
+      email: 'Email Branding appearance & sender defaults',
+      teamCommunication: 'Team Communication visibility defaults',
+      maintenance: 'Maintenance Mode settings'
     };
     const ok = await window.Admin.confirm({
       title: 'Reset Settings to Default',
@@ -1983,13 +2108,16 @@
       if (!isOwner) return;
       const enabled = Boolean(document.getElementById('setSharedTeamCommsEnabled')?.checked);
       window.Admin.setButtonBusy(this, true, 'Saving...');
+      const teamPayload = {
+        teamCommunication: { sharedTeamCommunicationEnabled: enabled },
+        expectedUpdatedAt: loadedSettings?.updatedAt || undefined
+      };
       try {
-        const res = await window.api.updateSettings({
-          teamCommunication: { sharedTeamCommunicationEnabled: enabled }
-        });
+        const res = await window.api.updateSettings(teamPayload);
         if (res?.success) {
           if (res.settings) loadedSettings = res.settings;
           syncTeamCommsVisibilityUI(Boolean(res.settings?.teamCommunication?.sharedTeamCommunicationEnabled ?? enabled));
+          setSettingsDirty(false);
           window.Admin.showToast(
             enabled
               ? 'Shared Team Spaces & Announcements enabled across team workspace.'
@@ -2001,11 +2129,36 @@
           window.Admin.showToast(res?.message || 'Unable to save Team Communication visibility', 'error');
         }
       } catch (err) {
+        if (err?.status === 409 || err?.data?.code === 'SETTINGS_CONFLICT') {
+          const forcedRes = await window.api.updateSettings({ ...teamPayload, forceOverwrite: true }).catch(() => null);
+          if (forcedRes?.success) {
+            if (forcedRes.settings) loadedSettings = forcedRes.settings;
+            syncTeamCommsVisibilityUI(Boolean(forcedRes.settings?.teamCommunication?.sharedTeamCommunicationEnabled ?? enabled));
+            setSettingsDirty(false);
+            window.Admin.showToast('Team Communication visibility saved.', 'success');
+            await loadAuditLog();
+            return;
+          }
+        }
         window.Admin.showToast(err?.message || 'Unable to save Team Communication visibility', 'error');
       } finally {
         window.Admin.setButtonBusy(this, false);
       }
     });
+
+    const settingsFormEl = document.getElementById('settingsForm');
+    if (settingsFormEl) {
+      const onFormMutate = (e) => {
+        const tid = e.target?.id;
+        if (tid === 'emailPreviewScenario' || tid === 'emailTestRecipient' || tid === 'auditActionFilter') return;
+        setSettingsDirty(true);
+        if (tid === 'setLogoUrl' || tid === 'setFaviconUrl' || tid === 'setHeroImage' || tid === 'setMaintenanceIllustration') {
+          renderFieldImagePreview(tid, e.target.value);
+        }
+      };
+      settingsFormEl.addEventListener('input', onFormMutate);
+      settingsFormEl.addEventListener('change', onFormMutate);
+    }
 
     if (window.AdminShell && typeof window.AdminShell.subscribeRealtime === 'function') {
       let rtSettingsTimer = null;
@@ -2209,6 +2362,8 @@
           const res = await window.api.uploadFile(file, category);
           if (res?.success && res.url) {
             setVal(targetId, res.url);
+            renderFieldImagePreview(targetId, res.url);
+            setSettingsDirty(true);
             updateMaintenanceSummary();
             window.Admin.showToast(`${label} uploaded! Click Save Settings to apply.`, 'success');
             await Promise.all([loadMedia(), loadAuditLog()]);
@@ -2407,7 +2562,7 @@
               window.Admin.showToast(`Team member added & invitation email sent to ${payload.email}.`, 'success');
             } else {
               window.Admin.showToast(
-                `Team member created, but invite email could not be delivered: ${res.inviteError || 'SMTP unavailable'}.`,
+                `Team member created, but invite email could not be delivered: ${res.inviteError || 'Email delivery unavailable'}.`,
                 'warning'
               );
             }

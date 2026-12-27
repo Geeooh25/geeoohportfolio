@@ -9,10 +9,13 @@ const { requireRole } = require('../middleware/auth');
 const { setNoStoreHeaders } = require('../middleware/maintenance');
 const teamChatService = require('../services/teamChatService');
 const commsNotificationService = require('../services/commsNotificationService');
+const commsPolicy = require('../services/commsPolicyService');
+const cmsStore = require('../services/cmsStoreService');
+const pushService = require('../services/pushService');
 const { validateUploadedFile } = require('../services/uploadValidationService');
 const {
   sanitizeFilename,
-  persistUploadedFileToMongo,
+  persistUploadedFile,
   getStoredFileBuffer
 } = require('../services/uploadedFileService');
 
@@ -109,19 +112,110 @@ function emitTeamRecipients(req, emails = [], eventName, payload = {}) {
 
 router.get('/config', requireRole('admin', 'editor', 'viewer'), (req, res) => {
   setNoStoreHeaders(res);
+  const { visitorPolicy, teamPermissions } = commsPolicy.getEffectivePolicies();
+  const isOwner = commsPolicy.isOwnerActor(req.user);
+  const role = commsPolicy.normalizeRole(req.user?.role);
   res.json({
     success: true,
-    sharedTeamCommunicationEnabled: teamChatService.isSharedCommunicationEnabled(),
-    isOwner: Boolean(req.user?.isOwner),
-    role: req.user?.role || 'viewer'
+    sharedTeamCommunicationEnabled: Boolean(teamPermissions.sharedTeamCommunicationEnabled),
+    isOwner,
+    isTemporary: Boolean(req.user?.isTemporary),
+    role,
+    visitorAccessPolicy: visitorPolicy,
+    teamPermissions,
+    capabilities: {
+      canEditPermissions: isOwner,
+      canViewVisitorInbox: isOwner || role !== 'viewer' || Boolean(visitorPolicy.viewerCanViewVisitor),
+      canTakeoverVisitor: isOwner || (role !== 'viewer' && (visitorPolicy.takeoverRoles.includes(role) || visitorPolicy.takeoverAllowedEmails.includes(commsPolicy.normalizeEmail(req.user?.email)))),
+      canReassignVisitor: isOwner || (role !== 'viewer' && !req.user?.isTemporary && Boolean(visitorPolicy.nonOwnerCanReassign)),
+      canCreateGroup: commsPolicy.canCreateGroupConversation(req.user, teamPermissions),
+      canUseDirectory: isOwner || Boolean(teamPermissions.directoryVisibility) || (teamPermissions.authorizedPairs || []).length > 0,
+      viewerMessagingMode: teamPermissions.viewerMessagingMode
+    }
   });
 });
 
-router.get('/members', requireRole('admin', 'editor', 'viewer'), (_req, res) => {
+router.get('/permissions', requireRole('admin', 'editor', 'viewer'), (req, res) => {
   setNoStoreHeaders(res);
-  res.json({
+  if (!commsPolicy.isOwnerActor(req.user)) {
+    return res.status(403).json({
+      success: false,
+      message: 'Only the primary Portfolio Owner can manage workspace communication permissions.'
+    });
+  }
+  const { visitorPolicy, teamPermissions } = commsPolicy.getEffectivePolicies();
+  return res.json({
     success: true,
-    members: teamChatService.listDirectoryMembers()
+    visitorAccessPolicy: visitorPolicy,
+    teamCommunication: teamPermissions
+  });
+});
+
+router.put('/permissions', requireRole('admin'), (req, res) => {
+  setNoStoreHeaders(res);
+  if (!commsPolicy.isOwnerActor(req.user)) {
+    return res.status(403).json({
+      success: false,
+      message: 'Only the primary Portfolio Owner can update workspace communication permissions.'
+    });
+  }
+  try {
+    const patch = {};
+    if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'visitorAccessPolicy')) {
+      patch.visitorAccessPolicy = req.body.visitorAccessPolicy;
+    }
+    if (req.body && Object.prototype.hasOwnProperty.call(req.body, 'teamCommunication')) {
+      patch.teamCommunication = req.body.teamCommunication;
+    }
+    if (!Object.keys(patch).length && req.body && typeof req.body === 'object') {
+      if (req.body.assignedOnlyForNonOwners !== undefined || req.body.editorCanViewUnassigned !== undefined || req.body.sharedInboxEmails !== undefined) {
+        patch.visitorAccessPolicy = req.body;
+      } else {
+        patch.teamCommunication = req.body;
+      }
+    }
+    const updated = cmsStore.updateSettings(patch, req.user);
+    const { visitorPolicy, teamPermissions } = commsPolicy.getEffectivePolicies();
+    emitAdminRealtime(
+      req,
+      'comms:config-updated',
+      {
+        sharedTeamCommunicationEnabled: Boolean(teamPermissions.sharedTeamCommunicationEnabled),
+        visitorAccessPolicy: visitorPolicy,
+        teamPermissions
+      },
+      'comms_permissions_updated'
+    );
+    return res.json({
+      success: true,
+      visitorAccessPolicy: updated.visitorAccessPolicy || visitorPolicy,
+      teamCommunication: updated.teamCommunication || teamPermissions
+    });
+  } catch (err) {
+    return res.status(err?.status || 400).json({
+      success: false,
+      message: err?.message || 'Unable to update communication permissions.'
+    });
+  }
+});
+
+router.get('/members', requireRole('admin', 'editor', 'viewer'), (req, res) => {
+  setNoStoreHeaders(res);
+  const scope = String(req.query.scope || 'directory').trim().toLowerCase();
+  if (scope === 'assignable') {
+    const { visitorPolicy } = commsPolicy.getEffectivePolicies();
+    const canAssign = commsPolicy.isOwnerActor(req.user) || (!req.user?.isTemporary && req.user?.role !== 'viewer' && Boolean(visitorPolicy.nonOwnerCanReassign));
+    if (!canAssign) {
+      return res.json({ success: true, members: [] });
+    }
+    return res.json({
+      success: true,
+      members: teamChatService.listAllActiveMembers()
+    });
+  }
+  return res.json({
+    success: true,
+    members: teamChatService.listDirectoryMembers(req.user)
   });
 });
 
@@ -161,7 +255,9 @@ router.patch('/team/conversations/:id', requireRole('admin', 'editor', 'viewer')
 
 router.get('/team/conversations/:id/messages', requireRole('admin', 'editor', 'viewer'), (req, res) => {
   setNoStoreHeaders(res);
-  const out = teamChatService.getMessagesForUser(req.params.id, req.user);
+  const out = teamChatService.getMessagesForUser(req.params.id, req.user, {
+    after: typeof req.query.after === 'string' ? req.query.after : ''
+  });
   if (out.status >= 400) {
     return res.status(out.status).json({ success: false, message: out.message });
   }
@@ -189,11 +285,84 @@ router.post('/team/conversations/:id/messages', requireRole('admin', 'editor', '
       conversation: out.conversation
     });
     emitTeamRecipients(req, out.recipientEmails || [], 'comms:team-conversation-updated', out.conversation);
+    const senderEmail = String(req.user?.email || '').trim().toLowerCase();
+    const senderName = req.user?.name || senderEmail || 'Team Member';
+    const preview = out.conversation?.lastMessageText || out.message?.content || 'Sent an attachment';
+    pushService.sendPushToUsers({
+      io: req.app?.get('io'),
+      emails: out.recipientEmails || [],
+      excludeEmails: senderEmail ? [senderEmail] : [],
+      category: 'team_message',
+      title: out.conversation?.type === 'direct' ? senderName : `${out.conversation?.title || 'Team Chat'} · ${senderName}`,
+      body: preview,
+      url: `/pages/admin/messages?area=team&tid=${encodeURIComponent(req.params.id)}`,
+      area: 'team',
+      teamCid: req.params.id
+    }).catch(() => {});
   }
   return res.status(out.status).json({
     success: true,
     duplicate: Boolean(out.duplicate),
     message: out.message,
+    conversation: out.conversation
+  });
+});
+
+router.patch('/team/conversations/:id/messages/:messageId', requireRole('admin', 'editor', 'viewer'), (req, res) => {
+  setNoStoreHeaders(res);
+  const out = teamChatService.editMessage(
+    {
+      conversationId: req.params.id,
+      messageId: req.params.messageId,
+      content: req.body?.content
+    },
+    req.user
+  );
+  if (out.status >= 400) {
+    return res.status(out.status).json({ success: false, message: out.message });
+  }
+  emitTeamRecipients(req, out.recipientEmails || [], 'comms:team-message-updated', {
+    conversationId: req.params.id,
+    message: out.message,
+    conversation: out.conversation
+  });
+  emitTeamRecipients(req, out.recipientEmails || [], 'comms:team-conversation-updated', out.conversation);
+  return res.json({
+    success: true,
+    message: out.message,
+    conversation: out.conversation
+  });
+});
+
+router.delete('/team/conversations/:id/messages/:messageId', requireRole('admin', 'editor', 'viewer'), (req, res) => {
+  setNoStoreHeaders(res);
+  const mode = String(req.query.mode || req.body?.mode || 'me').trim().toLowerCase() === 'everyone' ? 'everyone' : 'me';
+  const out = teamChatService.deleteMessage(
+    {
+      conversationId: req.params.id,
+      messageId: req.params.messageId,
+      mode
+    },
+    req.user
+  );
+  if (out.status >= 400) {
+    return res.status(out.status).json({ success: false, message: out.message });
+  }
+  if (out.mode === 'everyone') {
+    emitTeamRecipients(req, out.recipientEmails || [], 'comms:team-message-deleted', {
+      conversationId: req.params.id,
+      messageId: out.messageId || req.params.messageId,
+      mode: 'everyone',
+      message: out.message,
+      conversation: out.conversation
+    });
+    emitTeamRecipients(req, out.recipientEmails || [], 'comms:team-conversation-updated', out.conversation);
+  }
+  return res.json({
+    success: true,
+    mode: out.mode,
+    messageId: out.messageId,
+    message: out.message || null,
     conversation: out.conversation
   });
 });
@@ -238,7 +407,7 @@ router.post('/team/upload', requireRole('admin', 'editor', 'viewer'), (req, res)
       return res.status(400).json({ success: false, message: check.message });
     }
     teamChatService.registerTeamAttachment(req.file.filename, req.user);
-    await persistUploadedFileToMongo({
+    await persistUploadedFile({
       filePath: req.file.path,
       filename: req.file.filename,
       scope: 'team',
@@ -263,6 +432,9 @@ router.get('/team/uploads/:filename', requireRole('admin', 'editor', 'viewer'), 
   if (!cleanName) {
     return res.status(400).json({ success: false, message: 'Invalid attachment name.' });
   }
+  if (typeof teamChatService.isTeamAttachmentRevoked === 'function' && teamChatService.isTeamAttachmentRevoked(cleanName)) {
+    return res.status(404).json({ success: false, message: 'Team attachment has been deleted or revoked.' });
+  }
   if (!teamChatService.canAccessTeamAttachment(cleanName, req.user)) {
     return res.status(403).json({ success: false, message: 'You do not have permission to access this attachment.' });
   }
@@ -284,7 +456,8 @@ router.get('/notifications', requireRole('admin', 'editor', 'viewer'), (req, res
     category: typeof req.query.category === 'string' ? req.query.category : 'all',
     status: typeof req.query.status === 'string' ? req.query.status : 'all',
     search: typeof req.query.search === 'string' ? req.query.search : '',
-    limit: Number(req.query.limit || 150)
+    limit: Number(req.query.limit || 150),
+    actor: req.user
   });
   res.json({ success: true, ...out });
 });

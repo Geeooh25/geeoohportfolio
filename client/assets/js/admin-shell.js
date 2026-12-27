@@ -712,6 +712,23 @@
       }, 850);
     });
 
+    sock.on('admin:session-updated', function (payload) {
+      if (!payload || typeof payload !== 'object') return;
+      var cur = window.Admin && window.Admin.currentUser ? window.Admin.currentUser : null;
+      if (cur && payload.role) {
+        var prevRole = cur.role;
+        cur.role = payload.role;
+        if (typeof payload.isOwner === 'boolean') cur.isOwner = payload.isOwner;
+        if (payload.name) cur.name = payload.name;
+        if (payload.permissions) cur.permissions = payload.permissions;
+        applyRbacHints(cur);
+        if (prevRole !== payload.role && window.Admin && typeof window.Admin.showToast === 'function') {
+          window.Admin.showToast('Your workspace role was updated to ' + String(payload.role).toUpperCase() + '.', 'info');
+        }
+      }
+      dispatchRealtime('admin:session-updated', payload);
+    });
+
     sock.on('admin:stats-updated', function (payload) {
       scheduleStatsRefresh();
       dispatchRealtime('admin:stats-updated', payload || {});
@@ -724,12 +741,18 @@
       'admin-reply',
       'conversation-updated',
       'conversation-deleted',
+      'conversation-revoked',
+      'message-status',
+      'message-updated',
+      'message-deleted',
       'typing',
       'messages-delivered',
       'messages-read',
       'user-online',
       'user-offline',
       'comms:team-message',
+      'comms:team-message-updated',
+      'comms:team-message-deleted',
       'comms:team-conversation-updated',
       'comms:team-receipt',
       'comms:team-typing',
@@ -740,14 +763,17 @@
       'monitoring:error',
       'monitoring:error-updated',
       'monitoring:event',
-      'monitoring:alert'
+      'monitoring:alert',
+      'ai:models-updated'
     ].forEach(function (evName) {
       sock.on(evName, function (payload) {
         if (
           evName === 'admin-notification' ||
           evName === 'conversation-updated' ||
           evName === 'conversation-deleted' ||
+          evName === 'conversation-revoked' ||
           evName === 'comms:team-message' ||
+          evName === 'comms:team-message-deleted' ||
           evName === 'comms:team-receipt' ||
           evName === 'comms:notification' ||
           evName === 'comms:notification-updated' ||

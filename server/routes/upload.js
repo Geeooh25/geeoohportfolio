@@ -10,7 +10,7 @@ const {
   cleanupUploadedFiles,
   unlinkSilently
 } = require('../services/uploadValidationService');
-const { persistUploadedFileToMongo } = require('../services/uploadedFileService');
+const { persistUploadedFile } = require('../services/uploadedFileService');
 
 const router = express.Router();
 
@@ -140,7 +140,7 @@ router.post('/public', (req, res) => {
     if (!check.ok) {
       return res.status(400).json({ success: false, message: check.message });
     }
-    await persistUploadedFileToMongo({
+    const persisted = await persistUploadedFile({
       filePath: req.file.path,
       filename: req.file.filename,
       scope: 'public',
@@ -150,7 +150,9 @@ router.post('/public', (req, res) => {
     });
     return res.status(200).json({
       success: true,
-      url: `/uploads/public/${req.file.filename}`,
+      url: persisted.url,
+      localUrl: persisted.localUrl,
+      storage: persisted.storage,
       filename: req.file.originalname,
       mimeType: check.mimeType || req.file.mimetype,
       size: check.size
@@ -159,7 +161,7 @@ router.post('/public', (req, res) => {
 });
 
 router.post('/resume', requireRole('admin', 'editor'), (req, res) => {
-  mediaUpload.single('file')(req, res, (err) => {
+  mediaUpload.single('file')(req, res, async (err) => {
     if (err) return res.status(400).json({ success: false, message: err.message || 'Upload failed' });
     const file = req.file;
     if (!file) return res.status(400).json({ success: false, message: 'No PDF résumé file provided' });
@@ -170,6 +172,15 @@ router.post('/resume', requireRole('admin', 'editor'), (req, res) => {
     const targetPath = path.join(UPLOADS_BASE_DIR, 'resume.pdf');
     try {
       fs.copyFileSync(file.path, targetPath);
+      await persistUploadedFile({
+        filePath: targetPath,
+        filename: 'resume.pdf',
+        scope: 'media',
+        mimeType: 'application/pdf',
+        originalName: file.originalname || 'resume.pdf',
+        size: check.size,
+        uploaderEmail: req.user?.email || ''
+      });
     } finally {
       unlinkSilently(file.path);
     }
@@ -207,21 +218,23 @@ router.post('/:category', requireRole('admin', 'editor'), (req, res) => {
     const cat = String(req.params.category || 'general').replace(/[^a-z0-9_-]/gi, '').slice(0, 30) || 'general';
     const assets = [];
     for (const { file: f, size, mimeType } of validated) {
-      await persistUploadedFileToMongo({
+      const persisted = await persistUploadedFile({
         filePath: f.path,
         filename: f.filename,
         scope: 'media',
         mimeType,
         originalName: f.originalname,
         size,
-        uploaderEmail: req.user?.sub || ''
+        uploaderEmail: req.user?.email || req.user?.sub || ''
       });
       assets.push(
         cmsStore.recordMediaAsset(
           {
             filename: f.filename,
             originalName: f.originalname,
-            url: `/uploads/media/${f.filename}`,
+            url: persisted.url,
+            localUrl: persisted.localUrl,
+            storage: persisted.storage,
             mimeType,
             size,
             category: cat
@@ -248,20 +261,22 @@ router.post('/', requireRole('admin', 'editor'), (req, res) => {
     if (!check.ok) {
       return res.status(400).json({ success: false, message: check.message });
     }
-    await persistUploadedFileToMongo({
+    const persisted = await persistUploadedFile({
       filePath: req.file.path,
       filename: req.file.filename,
       scope: 'media',
       mimeType: check.mimeType || req.file.mimetype,
       originalName: req.file.originalname,
       size: check.size,
-      uploaderEmail: req.user?.email || ''
+      uploaderEmail: req.user?.email || req.user?.sub || ''
     });
     const asset = cmsStore.recordMediaAsset(
       {
         filename: req.file.filename,
         originalName: req.file.originalname,
-        url: `/uploads/media/${req.file.filename}`,
+        url: persisted.url,
+        localUrl: persisted.localUrl,
+        storage: persisted.storage,
         mimeType: check.mimeType || req.file.mimetype,
         size: check.size,
         category: 'general'

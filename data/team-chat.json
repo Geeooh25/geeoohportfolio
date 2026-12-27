@@ -3,22 +3,112 @@
   "conversations": [
     {
       "_id": "team_dm_1798024088500_bd7758",
-      "type": "direct",
-      "name": "",
+      "__v": 0,
+      "createdAt": "2026-12-23T11:08:08.511Z",
+      "createdByEmail": "ganiyuusman43@gmail.com",
+      "createdByName": "Ganiyu Usman",
       "description": "",
       "isPrivate": true,
+      "lastMessageAt": "2026-12-26T20:57:49.434Z",
+      "lastMessageSenderEmail": "ganiyuusman43@gmail.com",
+      "lastMessageSenderName": "Ganiyu Usman",
+      "lastMessageText": "hi",
+      "name": "",
       "participantEmails": [
         "beedahttreats@gmail.com",
         "ganiyuusman43@gmail.com"
       ],
+      "type": "direct",
+      "updatedAt": "2026-12-26T20:57:49.465Z"
+    },
+    {
+      "_id": "team_dm_1798039179403_f33de6",
+      "__v": 0,
+      "createdAt": "2026-12-23T15:19:39.404Z",
+      "createdByEmail": "beedahttreats@gmail.com",
+      "createdByName": "abidat",
+      "description": "",
+      "isPrivate": true,
+      "lastMessageAt": "2026-12-23T15:19:39.395Z",
+      "lastMessageSenderEmail": "",
+      "lastMessageSenderName": "",
+      "lastMessageText": "",
+      "name": "",
+      "participantEmails": [
+        "beedahttreats@gmail.com",
+        "geeooh215@gmail.com"
+      ],
+      "type": "direct",
+      "updatedAt": "2026-12-23T15:19:39.404Z"
+    },
+    {
+      "_id": "team_shared_general",
+      "type": "shared",
+      "name": "General Team",
+      "description": "Workspace-wide collaboration channel for active GEEOOH team members.",
+      "isPrivate": false,
+      "participantEmails": [],
+      "createdByEmail": "system@geeooh.local",
+      "createdByName": "Workspace System",
+      "lastMessageText": "",
+      "lastMessageSenderName": "",
+      "lastMessageSenderEmail": "",
+      "lastMessageAt": "2026-12-25T17:54:03.096Z",
+      "createdAt": "2026-12-25T17:54:03.096Z",
+      "updatedAt": "2026-12-25T17:54:03.096Z"
+    },
+    {
+      "_id": "team_shared_announcements",
+      "type": "announcement",
+      "name": "Team Announcements",
+      "description": "Important updates and operational notices from Workspace Owners and Editors.",
+      "isPrivate": false,
+      "participantEmails": [],
+      "createdByEmail": "system@geeooh.local",
+      "createdByName": "Workspace System",
+      "lastMessageText": "",
+      "lastMessageSenderName": "",
+      "lastMessageSenderEmail": "",
+      "lastMessageAt": "2026-12-25T17:54:03.096Z",
+      "createdAt": "2026-12-25T17:54:03.096Z",
+      "updatedAt": "2026-12-25T17:54:03.096Z"
+    },
+    {
+      "_id": "team_announcement_1798221377276_95ea49",
+      "__v": 0,
+      "createdAt": "2026-12-25T17:56:17.284Z",
       "createdByEmail": "ganiyuusman43@gmail.com",
       "createdByName": "Ganiyu Usman",
-      "lastMessageText": "hi",
-      "lastMessageSenderName": "Ganiyu Usman",
-      "lastMessageSenderEmail": "ganiyuusman43@gmail.com",
-      "lastMessageAt": "2026-12-23T11:08:12.761Z",
-      "createdAt": "2026-12-23T11:08:08.433Z",
-      "updatedAt": "2026-12-23T11:08:12.761Z"
+      "description": "",
+      "isPrivate": false,
+      "lastMessageAt": "2026-12-25T18:09:55.290Z",
+      "lastMessageSenderEmail": "geeooh215@gmail.com",
+      "lastMessageSenderName": "Omolade",
+      "lastMessageText": "im ok sir",
+      "name": "project launch",
+      "participantEmails": [],
+      "type": "announcement",
+      "updatedAt": "2026-12-25T18:09:55.324Z"
+    },
+    {
+      "_id": "team_dm_1798319170732_ac387c",
+      "__v": 0,
+      "createdAt": "2026-12-26T21:06:10.742Z",
+      "createdByEmail": "ganiyuusman43@gmail.com",
+      "createdByName": "Ganiyu Usman",
+      "description": "",
+      "isPrivate": true,
+      "lastMessageAt": "2026-12-26T21:07:05.986Z",
+      "lastMessageSenderEmail": "geeooh215@gmail.com",
+      "lastMessageSenderName": "Omolade",
+      "lastMessageText": "yu",
+      "name": "",
+      "participantEmails": [
+        "ganiyuusman43@gmail.com",
+        "geeooh215@gmail.com"
+      ],
+      "type": "direct",
+      "updatedAt": "2026-12-26T21:07:06.029Z"
     }
   ],
   "messages": [
@@ -48,8 +138,384 @@
       ],
       "deliveryStatus": "sent",
       "createdAt": "2026-12-23T11:08:12.761Z"
+    },
+    {
+      "_id": "tmsg_1798039077296_0da4eb",
+      "__v": 0,
+      "attachments": [],
+      "clientMessageId": "team_1798039076553_dgivo",
+      "content": "Hey",
+      "conversationId": "team_dm_1798024088500_bd7758",
+      "createdAt": "2026-12-23T15:18:17.704Z",
+      "deliveredTo": [
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-23T15:17:57.295Z",
+          "_id": "6b2be639c3d601f8ce6eb83d"
+        },
+        {
+          "email": "beedahttreats@gmail.com",
+          "at": "2026-12-23T15:18:17.698Z",
+          "_id": "6b2be639c3d601f8ce6eb83e"
+        }
+      ],
+      "deliveryStatus": "sent",
+      "readBy": [
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-23T15:17:57.295Z",
+          "_id": "6b2be639c3d601f8ce6eb83b"
+        },
+        {
+          "email": "beedahttreats@gmail.com",
+          "at": "2026-12-23T15:18:17.698Z",
+          "_id": "6b2be639c3d601f8ce6eb83c"
+        }
+      ],
+      "sender": {
+        "id": "owner",
+        "email": "ganiyuusman43@gmail.com",
+        "name": "Ganiyu Usman",
+        "role": "admin"
+      },
+      "updatedAt": "2026-12-23T15:18:17.704Z"
+    },
+    {
+      "_id": "tmsg_1798221383990_2941a5",
+      "conversationId": "team_announcement_1798221377276_95ea49",
+      "sender": {
+        "id": "owner",
+        "email": "ganiyuusman43@gmail.com",
+        "name": "Ganiyu Usman",
+        "role": "admin"
+      },
+      "content": "hello",
+      "attachments": [],
+      "clientMessageId": "team_1798221383935_hhgi4",
+      "deliveredTo": [
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-25T17:56:23.990Z"
+        },
+        {
+          "email": "geeooh215@gmail.com",
+          "at": "2026-12-25T18:08:31.583Z"
+        }
+      ],
+      "readBy": [
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-25T17:56:23.990Z"
+        },
+        {
+          "email": "geeooh215@gmail.com",
+          "at": "2026-12-25T18:08:31.583Z"
+        }
+      ],
+      "deliveryStatus": "sent",
+      "createdAt": "2026-12-25T17:56:23.990Z"
+    },
+    {
+      "_id": "tmsg_1798222120904_7b2dd6",
+      "conversationId": "team_announcement_1798221377276_95ea49",
+      "sender": {
+        "id": "usr_1796745641261_0d05c9",
+        "email": "geeooh215@gmail.com",
+        "name": "Omolade",
+        "role": "editor"
+      },
+      "content": "hi sir",
+      "attachments": [],
+      "clientMessageId": "team_1798222120838_hfkqs",
+      "deliveredTo": [
+        {
+          "email": "geeooh215@gmail.com",
+          "at": "2026-12-25T18:08:40.904Z"
+        },
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-25T18:09:24.386Z"
+        }
+      ],
+      "readBy": [
+        {
+          "email": "geeooh215@gmail.com",
+          "at": "2026-12-25T18:08:40.904Z"
+        },
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-25T18:09:24.386Z"
+        }
+      ],
+      "deliveryStatus": "sent",
+      "createdAt": "2026-12-25T18:08:40.904Z"
+    },
+    {
+      "_id": "tmsg_1798222181332_1385f6",
+      "conversationId": "team_announcement_1798221377276_95ea49",
+      "sender": {
+        "id": "owner",
+        "email": "ganiyuusman43@gmail.com",
+        "name": "Ganiyu Usman",
+        "role": "admin"
+      },
+      "content": "how are u?",
+      "attachments": [],
+      "clientMessageId": "team_1798222181268_pvhao",
+      "deliveredTo": [
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-25T18:09:41.332Z"
+        },
+        {
+          "email": "geeooh215@gmail.com",
+          "at": "2026-12-25T18:09:41.465Z"
+        }
+      ],
+      "readBy": [
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-25T18:09:41.332Z"
+        },
+        {
+          "email": "geeooh215@gmail.com",
+          "at": "2026-12-25T18:09:41.465Z"
+        }
+      ],
+      "deliveryStatus": "sent",
+      "createdAt": "2026-12-25T18:09:41.332Z"
+    },
+    {
+      "_id": "tmsg_1798222195290_825fe2",
+      "conversationId": "team_announcement_1798221377276_95ea49",
+      "sender": {
+        "id": "usr_1796745641261_0d05c9",
+        "email": "geeooh215@gmail.com",
+        "name": "Omolade",
+        "role": "editor"
+      },
+      "content": "im ok sir",
+      "attachments": [],
+      "clientMessageId": "team_1798222195234_45cnp",
+      "deliveredTo": [
+        {
+          "email": "geeooh215@gmail.com",
+          "at": "2026-12-25T18:09:55.290Z"
+        },
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-25T18:09:55.392Z"
+        }
+      ],
+      "readBy": [
+        {
+          "email": "geeooh215@gmail.com",
+          "at": "2026-12-25T18:09:55.290Z"
+        },
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-25T18:09:55.392Z"
+        }
+      ],
+      "deliveryStatus": "sent",
+      "createdAt": "2026-12-25T18:09:55.290Z"
+    },
+    {
+      "_id": "tmsg_1798318347032_a95acf",
+      "conversationId": "team_dm_1798024088500_bd7758",
+      "sender": {
+        "id": "owner",
+        "email": "ganiyuusman43@gmail.com",
+        "name": "Ganiyu Usman",
+        "role": "admin"
+      },
+      "content": "hello",
+      "attachments": [],
+      "clientMessageId": "team_1798318346955_sz8pf",
+      "deliveredTo": [
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-26T20:52:27.032Z"
+        }
+      ],
+      "readBy": [
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-26T20:52:27.032Z"
+        }
+      ],
+      "deliveryStatus": "sent",
+      "createdAt": "2026-12-26T20:52:27.032Z"
+    },
+    {
+      "_id": "tmsg_1798318669434_106715",
+      "conversationId": "team_dm_1798024088500_bd7758",
+      "sender": {
+        "id": "owner",
+        "email": "ganiyuusman43@gmail.com",
+        "name": "Ganiyu Usman",
+        "role": "admin"
+      },
+      "content": "hi",
+      "attachments": [],
+      "clientMessageId": "team_1798318669376_s9csw",
+      "deliveredTo": [
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-26T20:57:49.434Z"
+        }
+      ],
+      "readBy": [
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-26T20:57:49.434Z"
+        }
+      ],
+      "deliveryStatus": "sent",
+      "createdAt": "2026-12-26T20:57:49.434Z"
+    },
+    {
+      "_id": "tmsg_1798319175102_229236",
+      "conversationId": "team_dm_1798319170732_ac387c",
+      "sender": {
+        "id": "owner",
+        "email": "ganiyuusman43@gmail.com",
+        "name": "Ganiyu Usman",
+        "role": "admin"
+      },
+      "content": "hi",
+      "attachments": [],
+      "clientMessageId": "team_1798319175026_ajoon",
+      "deliveredTo": [
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-26T21:06:15.102Z"
+        },
+        {
+          "email": "geeooh215@gmail.com",
+          "at": "2026-12-26T21:06:15.271Z"
+        }
+      ],
+      "readBy": [
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-26T21:06:15.102Z"
+        },
+        {
+          "email": "geeooh215@gmail.com",
+          "at": "2026-12-26T21:06:20.195Z"
+        }
+      ],
+      "deliveryStatus": "sent",
+      "createdAt": "2026-12-26T21:06:15.102Z"
+    },
+    {
+      "_id": "tmsg_1798319189937_aca80c",
+      "conversationId": "team_dm_1798319170732_ac387c",
+      "sender": {
+        "id": "usr_1796745641261_0d05c9",
+        "email": "geeooh215@gmail.com",
+        "name": "Omolade",
+        "role": "editor"
+      },
+      "content": "hello",
+      "attachments": [],
+      "clientMessageId": "team_1798319189841_zs9fu",
+      "deliveredTo": [
+        {
+          "email": "geeooh215@gmail.com",
+          "at": "2026-12-26T21:06:29.937Z"
+        },
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-26T21:06:30.043Z"
+        }
+      ],
+      "readBy": [
+        {
+          "email": "geeooh215@gmail.com",
+          "at": "2026-12-26T21:06:29.937Z"
+        },
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-26T21:06:35.311Z"
+        }
+      ],
+      "deliveryStatus": "sent",
+      "createdAt": "2026-12-26T21:06:29.937Z"
+    },
+    {
+      "_id": "tmsg_1798319200676_42a296",
+      "conversationId": "team_dm_1798319170732_ac387c",
+      "sender": {
+        "id": "owner",
+        "email": "ganiyuusman43@gmail.com",
+        "name": "Ganiyu Usman",
+        "role": "admin"
+      },
+      "content": "how are u",
+      "attachments": [],
+      "clientMessageId": "team_1798319200605_5kzcl",
+      "deliveredTo": [
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-26T21:06:40.676Z"
+        },
+        {
+          "email": "geeooh215@gmail.com",
+          "at": "2026-12-26T21:06:40.826Z"
+        }
+      ],
+      "readBy": [
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-26T21:06:40.676Z"
+        },
+        {
+          "email": "geeooh215@gmail.com",
+          "at": "2026-12-26T21:06:59.597Z"
+        }
+      ],
+      "deliveryStatus": "sent",
+      "createdAt": "2026-12-26T21:06:40.676Z"
+    },
+    {
+      "_id": "tmsg_1798319225986_763081",
+      "conversationId": "team_dm_1798319170732_ac387c",
+      "sender": {
+        "id": "usr_1796745641261_0d05c9",
+        "email": "geeooh215@gmail.com",
+        "name": "Omolade",
+        "role": "editor"
+      },
+      "content": "yu",
+      "attachments": [],
+      "clientMessageId": "team_1798319225882_31rkz",
+      "deliveredTo": [
+        {
+          "email": "geeooh215@gmail.com",
+          "at": "2026-12-26T21:07:05.986Z"
+        },
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-26T21:07:06.107Z"
+        }
+      ],
+      "readBy": [
+        {
+          "email": "geeooh215@gmail.com",
+          "at": "2026-12-26T21:07:05.986Z"
+        },
+        {
+          "email": "ganiyuusman43@gmail.com",
+          "at": "2026-12-26T21:07:10.065Z"
+        }
+      ],
+      "deliveryStatus": "sent",
+      "createdAt": "2026-12-26T21:07:05.986Z"
     }
   ],
   "attachmentOwners": {},
-  "updatedAt": "2026-12-23T11:08:12.761Z"
+  "revokedTeamFiles": [],
+  "updatedAt": "2026-12-27T08:36:36.906Z"
 }

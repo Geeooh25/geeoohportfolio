@@ -17,6 +17,31 @@ try {
 const DATA_DIR = path.resolve(__dirname, '../../data');
 const MODEL_CONFIG_FILE = path.join(DATA_DIR, 'ai-model-config.json');
 
+let _io = null;
+let _emitTimer = null;
+
+function setIo(ioInstance) {
+  _io = ioInstance || null;
+}
+
+function scheduleEmitModelsUpdated(reason = 'updated', cfg = null) {
+  if (!_io || typeof _io.to !== 'function') return;
+  if (_emitTimer) clearTimeout(_emitTimer);
+  _emitTimer = setTimeout(() => {
+    _emitTimer = null;
+    try {
+      const latestCfg = cfg || loadModelConfig();
+      const selectableModels = getSelectableModelsOverview(latestCfg);
+      _io.to('admin-room').emit('ai:models-updated', {
+        reason,
+        selectableModels,
+        updatedAt: new Date().toISOString()
+      });
+    } catch (_) {}
+  }, 150);
+  if (_emitTimer.unref) _emitTimer.unref();
+}
+
 // Retired / deprecated models that must never be used or defaulted
 const DEPRECATED_MODEL_RE = /^(?:gemini-1\.0|gemini-1\.5|gemini-2\.0|gemini-2\.5|gemini-pro(?:-\d+)?$)/i;
 
@@ -205,13 +230,40 @@ function normalizeModelConfig(raw = {}) {
   return out;
 }
 
+function reconcileExpiredCooldowns(cfg) {
+  if (!cfg || !cfg.modelHealth || typeof cfg.modelHealth !== 'object') return false;
+  const now = Date.now();
+  let healed = false;
+  for (const key of Object.keys(cfg.modelHealth)) {
+    const h = cfg.modelHealth[key];
+    if (!h || typeof h !== 'object') continue;
+    if (h.status === MODEL_HEALTH_STATES.TEMPORARILY_UNAVAILABLE) {
+      const untilMs = h.cooldownUntil ? Date.parse(h.cooldownUntil) : 0;
+      if (!untilMs || untilMs <= now) {
+        h.status = MODEL_HEALTH_STATES.AVAILABLE;
+        h.cooldownUntil = null;
+        h.consecutiveFailures = 0;
+        h.lastErrorCategory = null;
+        h.lastErrorMessage = null;
+        healed = true;
+      }
+    }
+  }
+  return healed;
+}
+
 function loadModelConfig() {
   ensureDataDir();
   try {
     if (fs.existsSync(MODEL_CONFIG_FILE)) {
       const raw = fs.readFileSync(MODEL_CONFIG_FILE, 'utf8');
       if (raw && raw.trim()) {
-        return normalizeModelConfig(JSON.parse(raw));
+        const parsed = normalizeModelConfig(JSON.parse(raw));
+        if (reconcileExpiredCooldowns(parsed)) {
+          saveModelConfig(parsed);
+          scheduleEmitModelsUpdated('cooldown_recovered', parsed);
+        }
+        return parsed;
       }
     }
   } catch (err) {
@@ -298,22 +350,52 @@ function normalizeUserFacingAiError(input = {}) {
 
 function parseRetryAfterMs(headers = null, err = null, consecutiveFailures = 1) {
   const defaultBackoff = Math.min(300000, 60000 * Math.pow(2, Math.max(0, Math.min(3, (Number(consecutiveFailures) || 1) - 1))));
+  const msg = String(err?.message || err || '');
+  const isZeroOrDailyQuota = /\blimit:\s*0\b|free[_\s-]?tier|PerDay|RequestsPerDay/i.test(msg);
+  let msgDelayMs = 0;
+  const retrySecMatch = msg.match(/retry(?:\s+in|Delay["']?\s*[:=]\s*["']?)\s*(\d+(?:\.\d+)?)\s*s\b/i);
+  if (retrySecMatch && Number.isFinite(Number(retrySecMatch[1]))) {
+    msgDelayMs = Math.ceil(Number(retrySecMatch[1]) * 1000);
+  }
   const fromErr = Number(err?.retryAfterMs || 0);
-  if (fromErr > 0) return Math.min(300000, Math.max(15000, fromErr));
+  const maxCap = isZeroOrDailyQuota ? 3600000 : 300000;
+  const minFloor = isZeroOrDailyQuota ? 1800000 : 15000;
+  if (fromErr > 0) return Math.min(maxCap, Math.max(minFloor, fromErr));
   const rawHeader =
     (headers && typeof headers.get === 'function' ? headers.get('retry-after') : headers?.['retry-after']) ||
     (headers && typeof headers.get === 'function' ? headers.get('x-ratelimit-reset-requests') : null);
   if (rawHeader) {
     const secs = Number(rawHeader);
     if (Number.isFinite(secs) && secs > 0) {
-      return Math.min(300000, Math.max(15000, Math.round(secs * 1000)));
+      return Math.min(maxCap, Math.max(minFloor, Math.round(secs * 1000)));
     }
     const asDate = Date.parse(String(rawHeader));
     if (!Number.isNaN(asDate)) {
-      return Math.min(300000, Math.max(15000, asDate - Date.now()));
+      return Math.min(maxCap, Math.max(minFloor, asDate - Date.now()));
     }
   }
-  return defaultBackoff;
+  if (msgDelayMs > 0) {
+    return Math.min(maxCap, Math.max(minFloor, msgDelayMs));
+  }
+  return isZeroOrDailyQuota ? 1800000 : defaultBackoff;
+}
+
+function summarizeSafeProviderError(err, classified = null) {
+  const cls = classified || classifyProviderError(err, err?.status || err?.statusCode);
+  const raw = redactSecretText(err?.message || '').trim();
+  const cat = cls?.category || 'provider_error';
+  if (cat === 'rate_limit') {
+    if (/\blimit:\s*0\b|free[_\s-]?tier/i.test(raw)) {
+      return 'Free-tier quota limit reached on this model (429). Placed in temporary cooldown; fallback handles requests automatically.';
+    }
+    return 'Provider rate limit or quota reached (429). Placed in temporary cooldown while compatible fallback models handle requests.';
+  }
+  if (cat === 'model_not_found') return USER_ERROR_MESSAGES.MODEL_NO_LONGER_SUPPORTED;
+  if (cat === 'auth_error' || cat === 'permission_error') return 'Provider API credential or permission check failed.';
+  if (cat === 'timeout' || cat === 'network_error') return USER_ERROR_MESSAGES.CONNECTION_PROBLEM;
+  const looksRawJson = /[{<>}\n]|quotaMetric|quotaViolations|generativelanguage|googleapis|api\.groq|stack/i.test(raw);
+  if (raw && !looksRawJson && raw.length <= 160) return raw;
+  return cls?.userMessage || USER_ERROR_MESSAGES.MODEL_TEMPORARILY_UNAVAILABLE;
 }
 
 function classifyProviderError(err, httpStatus = null) {
@@ -704,7 +786,8 @@ async function discoverProviderModels(providerInput = 'all', actor = null) {
 
   // Auto-heal empty or deprecated default/fallback selections using discovered usable models
   ensureValidModelDefaults(cfg);
-  saveModelConfig(cfg);
+  const savedDiscovered = saveModelConfig(cfg);
+  scheduleEmitModelsUpdated('discovery', savedDiscovered);
 
   if (actor) {
     cmsStore.recordActivity({
@@ -715,7 +798,7 @@ async function discoverProviderModels(providerInput = 'all', actor = null) {
     });
   }
 
-  return { config: cfg, results };
+  return { config: savedDiscovered, results };
 }
 
 function getEffectiveModelHealth(cfg, provider, modelId) {
@@ -814,6 +897,10 @@ function ensureValidModelDefaults(cfg) {
     const eff = getEffectiveModelHealth(cfg, prov, id);
     return eff.status !== MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED;
   };
+  const isImmediatelyReady = (prov, id) => {
+    const eff = getEffectiveModelHealth(cfg, prov, id);
+    return eff.status !== MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED && !eff.inCooldown;
+  };
   const gemUsable = (cfg.discovery?.gemini?.models || []).filter((m) => m.usableForCopilot && isHealthySelectable('gemini', m.id));
   const groqUsable = (cfg.discovery?.groq?.models || []).filter((m) => m.usableForCopilot && isHealthySelectable('groq', m.id));
 
@@ -823,9 +910,14 @@ function ensureValidModelDefaults(cfg) {
       'gemini-3.5-flash-lite',
       'gemini-3.1-flash-lite',
       'gemini-4-hydrogen',
-      'gemini-4-neon',
-      'gemini-4-argon'
+      'gemini-4-argon',
+      'gemini-4-neon'
     ].filter(Boolean);
+    for (const p of prefs) {
+      if (p !== exclude && gemUsable.some((m) => m.id === p) && isImmediatelyReady('gemini', p)) return p;
+    }
+    const readyAny = gemUsable.find((m) => m.id !== exclude && isImmediatelyReady('gemini', m.id));
+    if (readyAny) return readyAny.id;
     for (const p of prefs) {
       if (p !== exclude && gemUsable.some((m) => m.id === p)) return p;
     }
@@ -834,6 +926,11 @@ function ensureValidModelDefaults(cfg) {
 
   const pickBestGroq = (exclude = '') => {
     const prefs = [process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'openai/gpt-oss-20b'].filter(Boolean);
+    for (const p of prefs) {
+      if (p !== exclude && groqUsable.some((m) => m.id === p) && isImmediatelyReady('groq', p)) return p;
+    }
+    const readyAny = groqUsable.find((m) => m.id !== exclude && isImmediatelyReady('groq', m.id));
+    if (readyAny) return readyAny.id;
     for (const p of prefs) {
       if (p !== exclude && groqUsable.some((m) => m.id === p)) return p;
     }
@@ -939,7 +1036,10 @@ function updateModelTelemetry(provider, modelId, telemetryPatch = {}) {
       at: new Date().toISOString()
     };
   }
-  saveModelConfig(cfg);
+  const savedTelemetryCfg = saveModelConfig(cfg);
+  if (existing.status !== next.status || telemetryPatch.cooldownUntil || telemetryPatch.testedCapabilities) {
+    scheduleEmitModelsUpdated('health_change', savedTelemetryCfg);
+  }
   return next;
 }
 
@@ -950,7 +1050,7 @@ function classifyAndRecordModelHealth(provider, modelId, err, httpStatus = null,
   const existing = cfg.modelHealth[key] || {};
   const consecutiveFailures = Number(existing.consecutiveFailures || 0) + 1;
   const nowIso = new Date().toISOString();
-  const safeErrMsg = redactSecretText(err?.message || cls.userMessage).slice(0, 200);
+  const safeErrMsg = summarizeSafeProviderError(err, cls);
 
   let cooldownUntil = null;
   if (cls.healthStatus === MODEL_HEALTH_STATES.TEMPORARILY_UNAVAILABLE) {
@@ -1402,7 +1502,7 @@ function resolveCandidateChain(cfg, taskKey = 'casual_chat', overrideModelSpec =
     }
 
     const sameDiscovered = (cfg.discovery?.[primaryProvider]?.models || []).filter((m) => m.usableForCopilot);
-    for (const m of sameDiscovered.slice(0, 5)) {
+    for (const m of sameDiscovered.slice(0, 8)) {
       pushCandidate(primaryProvider, m.id, 'auto', 'discovered_fallback');
     }
 
@@ -1412,7 +1512,7 @@ function resolveCandidateChain(cfg, taskKey = 'casual_chat', overrideModelSpec =
       }
       const otherProv = primaryProvider === 'gemini' ? 'groq' : 'gemini';
       const otherDiscovered = (cfg.discovery?.[otherProv]?.models || []).filter((m) => m.usableForCopilot);
-      for (const m of otherDiscovered.slice(0, 4)) {
+      for (const m of otherDiscovered.slice(0, 6)) {
         pushCandidate(otherProv, m.id, 'auto', 'discovered_cross_fallback');
       }
     }
@@ -1693,7 +1793,7 @@ async function testSingleModel({ provider = 'gemini', model, apiMethod = 'auto',
     const cls = classifyProviderError(err, err?.status);
     checks.basicTextGeneration = {
       ok: false,
-      detail: `${cls.category}: ${redactSecretText(err.message)}`,
+      detail: summarizeSafeProviderError(err, cls),
       errorCategory: cls.category
     };
   }
@@ -1743,7 +1843,7 @@ async function testSingleModel({ provider = 'gemini', model, apiMethod = 'auto',
       const cls = classifyProviderError(err, err?.status);
       checks.structuredJsonOutput = {
         ok: false,
-        detail: `${cls.category}: ${redactSecretText(err.message)}`,
+        detail: summarizeSafeProviderError(err, cls),
         errorCategory: cls.category
       };
     }
@@ -1772,7 +1872,7 @@ async function testSingleModel({ provider = 'gemini', model, apiMethod = 'auto',
       checks.interactionsApiCheck = {
         ok: false,
         supported: false,
-        detail: `${cls.category}: ${redactSecretText(err.message).slice(0, 150)}`,
+        detail: summarizeSafeProviderError(err, cls),
         latencyMs: Date.now() - startInter
       };
     }
@@ -1793,7 +1893,7 @@ async function testSingleModel({ provider = 'gemini', model, apiMethod = 'auto',
     if (errCat === 'model_not_found') derivedStatus = MODEL_HEALTH_STATES.PERMANENTLY_UNSUPPORTED;
     else if (errCat === 'rate_limit') {
       derivedStatus = MODEL_HEALTH_STATES.TEMPORARILY_UNAVAILABLE;
-      derivedCooldownUntil = new Date(Date.now() + 60000).toISOString();
+      derivedCooldownUntil = new Date(Date.now() + parseRetryAfterMs(null, null, 1)).toISOString();
     } else derivedStatus = MODEL_HEALTH_STATES.DEGRADED;
   }
   updateModelTelemetry(provider, cleanModel, {
@@ -1999,6 +2099,7 @@ function validateAndSaveModelConfig(patch = {}, actor = null) {
   next.updatedBy = actor?.email || 'admin';
 
   const saved = saveModelConfig(next);
+  scheduleEmitModelsUpdated('config_updated', saved);
   if (actor) {
     cmsStore.recordActivity({
       actor,
@@ -2094,6 +2195,9 @@ module.exports = {
   MODEL_HEALTH_STATES,
   USER_ERROR_MESSAGES,
   DEPRECATIONS_BLOCKED_RE: DEPRECATED_MODEL_RE,
+  setIo,
+  scheduleEmitModelsUpdated,
+  reconcileExpiredCooldowns,
   isGemini4TextModel,
   loadModelConfig,
   saveModelConfig,

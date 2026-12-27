@@ -1,27 +1,122 @@
 {
-  "dateKey": "2026-12-17",
+  "dateKey": "2026-12-26",
   "daily": {
-    "textRequests": 14,
+    "textRequests": 0,
     "sttRequests": 0,
-    "ttsRequests": 0,
-    "inputTokens": 72936,
-    "outputTokens": 6272,
-    "totalTokens": 79208,
-    "errors": 0
+    "ttsRequests": 1,
+    "inputTokens": 0,
+    "outputTokens": 0,
+    "totalTokens": 0,
+    "errors": 8
   },
   "totals": {
     "textRequests": 91,
     "sttRequests": 1,
-    "ttsRequests": 19,
+    "ttsRequests": 20,
     "handoverRequests": 0,
     "inputTokens": 121801,
     "outputTokens": 11239,
     "totalTokens": 133040,
-    "errors": 86,
+    "errors": 103,
     "imageGenRequests": 0,
     "imageEditRequests": 0
   },
   "recentErrors": [
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
+      "at": "2026-12-26T19:32:17.647Z"
+    },
+    {
+      "area": "gemini:gemini-3.8-flash",
+      "message": "bad_request: Model temporarily unavailable.",
+      "at": "2026-12-26T19:32:17.589Z"
+    },
+    {
+      "area": "gemini:gemini-3.7-flash",
+      "message": "bad_request: Model temporarily unavailable.",
+      "at": "2026-12-26T19:32:17.139Z"
+    },
+    {
+      "area": "gemini:gemini-3.6-flash",
+      "message": "bad_request: Model temporarily unavailable.",
+      "at": "2026-12-26T19:32:16.681Z"
+    },
+    {
+      "area": "gemini:gemini-3.5-flash",
+      "message": "bad_request: Model temporarily unavailable.",
+      "at": "2026-12-26T19:32:16.056Z"
+    },
+    {
+      "area": "gemini:gemini-3.5-flash-lite",
+      "message": "bad_request: Model temporarily unavailable.",
+      "at": "2026-12-26T19:32:15.664Z"
+    },
+    {
+      "area": "gemini:gemini-4-hydrogen",
+      "message": "bad_request: Model temporarily unavailable.",
+      "at": "2026-12-26T19:32:15.266Z"
+    },
+    {
+      "area": "gemini:gemini-3.1-flash-lite",
+      "message": "bad_request: Model temporarily unavailable.",
+      "at": "2026-12-26T19:32:14.821Z"
+    },
+    {
+      "area": "gemini:gemini-4-neon",
+      "message": "rate_limit: Free-tier quota limit reached on this model (429). Placed in temporary cooldown; fallback handles requests automatically.",
+      "at": "2026-12-26T19:32:13.908Z"
+    },
+    {
+      "area": "groq:qwen/qwen3.8-27b",
+      "message": "rate_limit: Provider rate limit or quota reached (429). Placed in temporary cooldown while compatible fallback models handle requests.",
+      "at": "2026-12-25T08:51:54.389Z"
+    },
+    {
+      "area": "gemini_text",
+      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
+      "at": "2026-12-25T08:49:58.469Z"
+    },
+    {
+      "area": "gemini:gemini-3.8-flash",
+      "message": "bad_request: Model temporarily unavailable.",
+      "at": "2026-12-25T08:49:58.418Z"
+    },
+    {
+      "area": "gemini:gemini-3.6-flash",
+      "message": "bad_request: Model temporarily unavailable.",
+      "at": "2026-12-25T08:49:57.389Z"
+    },
+    {
+      "area": "gemini:gemini-3.5-flash",
+      "message": "bad_request: Model temporarily unavailable.",
+      "at": "2026-12-25T08:49:56.910Z"
+    },
+    {
+      "area": "gemini:gemini-3.5-flash-lite",
+      "message": "bad_request: Model temporarily unavailable.",
+      "at": "2026-12-25T08:49:56.430Z"
+    },
+    {
+      "area": "gemini:gemini-4-hydrogen",
+      "message": "bad_request: Model temporarily unavailable.",
+      "at": "2026-12-25T08:49:55.945Z"
+    },
+    {
+      "area": "gemini:gemini-4-neon",
+      "message": "rate_limit: Free-tier quota limit reached on this model (429). Placed in temporary cooldown; fallback handles requests automatically.",
+      "at": "2026-12-25T08:49:55.084Z"
+    },
+    {
+      "area": "gemini:gemini-3.7-flash",
+      "message": "bad_request: Model temporarily unavailable.",
+      "at": "2026-12-25T08:49:54.721Z"
+    },
+    {
+      "area": "gemini:gemini-3.1-flash-lite",
+      "message": "bad_request: Model temporarily unavailable.",
+      "at": "2026-12-25T08:49:53.314Z"
+    },
     {
       "area": "gemini_text",
       "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
@@ -76,119 +171,24 @@
       "area": "gemini:gemini-3.5-flash",
       "message": "network_error: Unable to make request: TypeError: fetch failed",
       "at": "2026-12-16T16:38:39.507Z"
-    },
-    {
-      "area": "gemini:gemini-3.5-flash-lite",
-      "message": "network_error: fetch failed",
-      "at": "2026-12-16T16:38:32.666Z"
-    },
-    {
-      "area": "groq:openai/gpt-oss-20b",
-      "message": "network_error: fetch failed",
-      "at": "2026-12-16T16:38:32.569Z"
-    },
-    {
-      "area": "groq:allam-2-7b",
-      "message": "network_error: fetch failed",
-      "at": "2026-12-16T16:38:32.366Z"
-    },
-    {
-      "area": "groq:openai/gpt-oss-120b",
-      "message": "network_error: fetch failed",
-      "at": "2026-12-16T16:38:32.228Z"
-    },
-    {
-      "area": "gemini:gemini-4-hydrogen",
-      "message": "network_error: Unable to make request: TypeError: fetch failed",
-      "at": "2026-12-16T16:38:32.034Z"
-    },
-    {
-      "area": "gemini:gemini-3.1-flash-lite",
-      "message": "network_error: Unable to make request: TypeError: fetch failed",
-      "at": "2026-12-16T16:38:25.899Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
-      "at": "2026-12-15T13:51:23.358Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
-      "at": "2026-12-15T13:50:14.940Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
-      "at": "2026-12-14T21:30:46.347Z"
-    },
-    {
-      "area": "groq_text",
-      "message": "fetch failed",
-      "at": "2026-12-13T19:52:54.336Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "fetch failed",
-      "at": "2026-12-13T19:52:54.195Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
-      "at": "2026-12-13T19:10:42.892Z"
-    },
-    {
-      "area": "groq_text",
-      "message": "fetch failed",
-      "at": "2026-12-13T19:09:15.577Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "fetch failed",
-      "at": "2026-12-13T19:09:15.523Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
-      "at": "2026-12-12T11:39:44.229Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
-      "at": "2026-12-12T11:37:49.128Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "{\"error\":{\"message\":\"{\\n  \\\"error\\\": {\\n    \\\"code\\\": 400,\\n    \\\"message\\\": \\\"Manually set deadline 9s is too short. Minimum allowed deadline is 10s.\\\",\\n    \\\"status\\\": \\\"INVALID_ARGUMENT\\\"\\n  }\\n}\\n\",\"code\":400,\"status\":\"Bad Request\"}}",
-      "at": "2026-12-11T14:12:14.633Z"
-    },
-    {
-      "area": "groq_text",
-      "message": "fetch failed",
-      "at": "2026-12-09T17:44:16.090Z"
-    },
-    {
-      "area": "gemini_text",
-      "message": "fetch failed",
-      "at": "2026-12-09T17:44:16.043Z"
     }
   ],
   "monthKey": "2026-12",
   "monthly": {
     "textRequests": 45,
     "sttRequests": 0,
-    "ttsRequests": 5,
+    "ttsRequests": 6,
     "inputTokens": 121801,
     "outputTokens": 11239,
     "totalTokens": 133040,
-    "errors": 86
+    "errors": 103
   },
   "byModel": {
     "gemini:gemini-3.5-flash-lite": {
       "provider": "gemini",
       "model": "gemini-3.5-flash-lite",
       "requests": 6,
-      "errors": 16,
+      "errors": 18,
       "inputTokens": 13987,
       "outputTokens": 1131,
       "totalTokens": 15118,
@@ -202,15 +202,15 @@
       "provider": "gemini",
       "model": "gemini-3.1-flash-lite",
       "requests": 23,
-      "errors": 25,
+      "errors": 27,
       "inputTokens": 98390,
       "outputTokens": 9072,
       "totalTokens": 107462,
       "avgLatencyMs": 3252,
       "lastLatencyMs": 3158,
-      "lastApiMethod": "interactions",
+      "lastApiMethod": "auto",
       "lastUsedAt": "2026-12-17T21:06:18.212Z",
-      "lastErrorCategory": null
+      "lastErrorCategory": "bad_request"
     },
     "groq:openai/gpt-oss-120b": {
       "provider": "groq",
@@ -230,7 +230,7 @@
       "provider": "gemini",
       "model": "gemini-3.5-flash",
       "requests": 0,
-      "errors": 16,
+      "errors": 18,
       "inputTokens": 0,
       "outputTokens": 0,
       "totalTokens": 0,
@@ -244,7 +244,7 @@
       "provider": "gemini",
       "model": "gemini-3.6-flash",
       "requests": 0,
-      "errors": 16,
+      "errors": 18,
       "inputTokens": 0,
       "outputTokens": 0,
       "totalTokens": 0,
@@ -258,7 +258,7 @@
       "provider": "gemini",
       "model": "gemini-4-hydrogen",
       "requests": 0,
-      "errors": 7,
+      "errors": 9,
       "inputTokens": 0,
       "outputTokens": 0,
       "totalTokens": 0,
@@ -295,6 +295,62 @@
       "lastApiMethod": "auto",
       "lastUsedAt": null,
       "lastErrorCategory": "network_error"
+    },
+    "gemini:gemini-3.7-flash": {
+      "provider": "gemini",
+      "model": "gemini-3.7-flash",
+      "requests": 0,
+      "errors": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "avgLatencyMs": 0,
+      "lastLatencyMs": null,
+      "lastApiMethod": "auto",
+      "lastUsedAt": null,
+      "lastErrorCategory": "bad_request"
+    },
+    "gemini:gemini-4-neon": {
+      "provider": "gemini",
+      "model": "gemini-4-neon",
+      "requests": 0,
+      "errors": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "avgLatencyMs": 0,
+      "lastLatencyMs": null,
+      "lastApiMethod": "auto",
+      "lastUsedAt": null,
+      "lastErrorCategory": "rate_limit"
+    },
+    "gemini:gemini-3.8-flash": {
+      "provider": "gemini",
+      "model": "gemini-3.8-flash",
+      "requests": 0,
+      "errors": 2,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "avgLatencyMs": 0,
+      "lastLatencyMs": null,
+      "lastApiMethod": "auto",
+      "lastUsedAt": null,
+      "lastErrorCategory": "bad_request"
+    },
+    "groq:qwen/qwen3.8-27b": {
+      "provider": "groq",
+      "model": "qwen/qwen3.8-27b",
+      "requests": 0,
+      "errors": 1,
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "totalTokens": 0,
+      "avgLatencyMs": 0,
+      "lastLatencyMs": null,
+      "lastApiMethod": "chat_completions",
+      "lastUsedAt": null,
+      "lastErrorCategory": "rate_limit"
     }
   },
   "byTask": {
@@ -336,7 +392,7 @@
     },
     "public_ai": {
       "requests": 13,
-      "errors": 67,
+      "errors": 84,
       "totalTokens": 0,
       "lastModel": "groq:openai/gpt-oss-120b"
     }

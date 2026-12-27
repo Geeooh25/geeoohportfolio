@@ -14,26 +14,49 @@ router.get('/', (_req, res) => {
 router.put('/', requireRole('admin'), (req, res) => {
   setNoStoreHeaders(res);
   try {
+    const commsPolicy = require('../services/commsPolicyService');
+    const isOwner = commsPolicy.isOwnerActor(req.user);
+    if (
+      req.body &&
+      (Object.prototype.hasOwnProperty.call(req.body, 'teamCommunication') ||
+        Object.prototype.hasOwnProperty.call(req.body, 'visitorAccessPolicy')) &&
+      !isOwner
+    ) {
+      return res.status(403).json({
+        success: false,
+        message: 'Only the primary Portfolio Owner can modify workspace communication permissions.'
+      });
+    }
     const prevShared = Boolean(cmsStore.getSettings({ isAdmin: true })?.teamCommunication?.sharedTeamCommunicationEnabled);
     const settings = cmsStore.updateSettings(req.body || {}, req.user);
     const nextShared = Boolean(settings?.teamCommunication?.sharedTeamCommunicationEnabled);
     maintenanceSchedulerService.rescheduleMaintenanceAutoReopen({ source: 'settings_put' });
 
-    if (prevShared !== nextShared) {
+    const policyTouched =
+      req.body &&
+      (Object.prototype.hasOwnProperty.call(req.body, 'teamCommunication') ||
+        Object.prototype.hasOwnProperty.call(req.body, 'visitorAccessPolicy'));
+    if (prevShared !== nextShared || policyTouched) {
       const io = req.app?.get?.('io');
       if (io) {
-        io.to('admin-room').emit('comms:config-updated', { sharedTeamCommunicationEnabled: nextShared });
-      }
-      try {
-        require('../services/commsNotificationService').createNotification({
-          category: 'admin_event',
-          severity: 'info',
-          title: `Shared Team Communication ${nextShared ? 'Enabled' : 'Disabled'}`,
-          message: `${req.user?.name || req.user?.email || 'Workspace Owner'} ${nextShared ? 'enabled' : 'disabled'} Shared Team Channels and Team Announcements.`,
-          sourceModule: 'settings',
-          actorEmail: req.user?.email || ''
+        io.to('admin-room').emit('comms:config-updated', {
+          sharedTeamCommunicationEnabled: nextShared,
+          visitorAccessPolicy: settings?.visitorAccessPolicy,
+          teamPermissions: settings?.teamCommunication
         });
-      } catch (_) {}
+      }
+      if (prevShared !== nextShared) {
+        try {
+          require('../services/commsNotificationService').createNotification({
+            category: 'admin_event',
+            severity: 'info',
+            title: `Shared Team Communication ${nextShared ? 'Enabled' : 'Disabled'}`,
+            message: `${req.user?.name || req.user?.email || 'Workspace Owner'} ${nextShared ? 'enabled' : 'disabled'} Shared Team Channels and Team Announcements.`,
+            sourceModule: 'settings',
+            actorEmail: req.user?.email || ''
+          });
+        } catch (_) {}
+      }
     }
 
     const outcome = settings.__maintenanceOutcome || {};

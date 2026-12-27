@@ -34,6 +34,7 @@
   let lastChatError = null;
   let selectedQuickModel = '';
   let lastActiveModelUsed = null;
+  let _cooldownRefreshTimer = null;
 
   function formatMissingField(item) {
     if (!item) return '';
@@ -154,40 +155,68 @@
     return 'Available';
   }
 
+  function modelAvailabilityRank(status) {
+    const st = String(status || 'available').toLowerCase();
+    if (st === 'available') return 0;
+    if (st === 'degraded') return 1;
+    if (st === 'temporarily_unavailable') return 2;
+    return 3;
+  }
+
   function getSelectableModelsList() {
+    let raw = [];
     if (Array.isArray(modelOverview?.selectableModels) && modelOverview.selectableModels.length) {
-      return modelOverview.selectableModels.filter(
-        (m) => m && m.id && !DEPRECATED_UI_MODEL_RE.test(m.id) && m.status !== 'permanently_unsupported'
-      );
+      raw = modelOverview.selectableModels;
+    } else if (Array.isArray(aiState?.selectableModels) && aiState.selectableModels.length) {
+      raw = aiState.selectableModels;
+    } else {
+      const cfg = modelOverview?.config || {};
+      const healthMap = cfg.modelHealth || {};
+      raw = getDiscoveredAllModels()
+        .filter((m) => m && m.usableForCopilot && !m.isDeprecated)
+        .map((m) => {
+          const hk = `${m.provider}:${m.id}`;
+          const h = healthMap[hk] || {};
+          const status = h.status || 'available';
+          const untilMs = h.cooldownUntil ? Date.parse(h.cooldownUntil) : 0;
+          const cooldownRemainingSec = status === 'temporarily_unavailable' && untilMs > Date.now()
+            ? Math.max(1, Math.ceil((untilMs - Date.now()) / 1000))
+            : 0;
+          return {
+            provider: m.provider,
+            id: m.id,
+            displayName: m.displayName || m.id,
+            capabilities: m.capabilities || { text: true },
+            status: status === 'temporarily_unavailable' && !cooldownRemainingSec ? 'available' : status,
+            inCooldown: Boolean(cooldownRemainingSec),
+            cooldownRemainingSec
+          };
+        });
     }
-    if (Array.isArray(aiState?.selectableModels) && aiState.selectableModels.length) {
-      return aiState.selectableModels.filter(
-        (m) => m && m.id && !DEPRECATED_UI_MODEL_RE.test(m.id) && m.status !== 'permanently_unsupported'
-      );
+    return raw
+      .filter((m) => m && m.id && !DEPRECATED_UI_MODEL_RE.test(m.id) && m.status !== 'permanently_unsupported')
+      .slice()
+      .sort((a, b) => modelAvailabilityRank(a.status) - modelAvailabilityRank(b.status));
+  }
+
+  function scheduleCooldownAutoRefresh() {
+    if (_cooldownRefreshTimer) {
+      clearTimeout(_cooldownRefreshTimer);
+      _cooldownRefreshTimer = null;
     }
-    const cfg = modelOverview?.config || {};
-    const healthMap = cfg.modelHealth || {};
-    return getDiscoveredAllModels()
-      .filter((m) => m && m.usableForCopilot && !m.isDeprecated && !DEPRECATED_UI_MODEL_RE.test(m.id))
-      .map((m) => {
-        const hk = `${m.provider}:${m.id}`;
-        const h = healthMap[hk] || {};
-        const status = h.status || 'available';
-        const untilMs = h.cooldownUntil ? Date.parse(h.cooldownUntil) : 0;
-        const cooldownRemainingSec = status === 'temporarily_unavailable' && untilMs > Date.now()
-          ? Math.max(1, Math.ceil((untilMs - Date.now()) / 1000))
-          : 0;
-        return {
-          provider: m.provider,
-          id: m.id,
-          displayName: m.displayName || m.id,
-          capabilities: m.capabilities || { text: true },
-          status: status === 'temporarily_unavailable' && !cooldownRemainingSec ? 'available' : status,
-          inCooldown: Boolean(cooldownRemainingSec),
-          cooldownRemainingSec
-        };
-      })
-      .filter((m) => m.status !== 'permanently_unsupported');
+    const selectable = getSelectableModelsList();
+    let minSec = Infinity;
+    for (const m of selectable) {
+      if (m && m.status === 'temporarily_unavailable' && Number(m.cooldownRemainingSec) > 0) {
+        minSec = Math.min(minSec, Number(m.cooldownRemainingSec));
+      }
+    }
+    if (!Number.isFinite(minSec)) return;
+    const delayMs = Math.min(310000, Math.max(1500, (minSec + 1) * 1000));
+    _cooldownRefreshTimer = setTimeout(() => {
+      _cooldownRefreshTimer = null;
+      loadModelOverview();
+    }, delayMs);
   }
 
   function syncQuickModelSelectorAndIndicator() {
@@ -222,6 +251,8 @@
       quickSel.value = selectedQuickModel;
     }
 
+    scheduleCooldownAutoRefresh();
+
     if (indicator) {
       const explicit = parseProviderModelValue(selectedQuickModel);
       if (explicit) {
@@ -249,6 +280,7 @@
       const res = await window.api.getAdminAiModelsOverview();
       if (res?.success) {
         modelOverview = res;
+        aiState.selectableModels = res.selectableModels || aiState.selectableModels;
         syncQuickModelSelectorAndIndicator();
         renderModelControlCentre();
       }
@@ -730,11 +762,13 @@
 
   function sanitizeSafeErrorText(msg, category = '') {
     const raw = String(msg || '').trim();
-    const looksRaw = /[{<>}\n]|stack|exception|at\s+[a-z0-9_]+\s*\(|generativelanguage|googleapis|api\.groq/i.test(raw) || raw.length > 140;
+    const looksRaw =
+      /[{<>}\n]|quotaMetric|quotaViolations|RESOURCE_EXHAUSTED|free_tier|stack|exception|at\s+[a-z0-9_]+\s*\(|generativelanguage|googleapis|api\.groq/i.test(raw) ||
+      raw.length > 160;
     if (raw && !looksRaw) return raw;
     const cat = String(category || '').toLowerCase();
-    if (cat === 'rate_limit') return 'Provider quota reached.';
-    if (cat === 'model_not_found' || cat === 'permanently_unsupported') return 'Model no longer supported.';
+    if (cat === 'rate_limit' || /429|resource[_\s-]?exhausted|quota/i.test(raw)) return 'Provider quota reached. Temporary cooldown active.';
+    if (cat === 'model_not_found' || cat === 'permanently_unsupported' || /404|not supported/i.test(raw)) return 'Model no longer supported.';
     if (cat === 'timeout' || cat === 'network_error') return 'Connection problem.';
     if (cat === 'provider_error' || cat === 'degraded') return 'Model temporarily unavailable.';
     return 'AI service temporarily unavailable.';
@@ -783,9 +817,13 @@
         msgs
           .map((m) => {
             const isUser = m.role === 'user' || m.role === 'admin';
+            const rawContent = String(m.content || '');
+            const safeDisplayContent = (!isUser && /RESOURCE_EXHAUSTED|quotaMetric|quotaViolations|"status"\s*:\s*"RESOURCE_EXHAUSTED"|"code"\s*:\s*429/i.test(rawContent))
+              ? sanitizeSafeErrorText(rawContent, 'rate_limit')
+              : rawContent;
             const bodyHtml = !isUser && md && typeof md.render === 'function'
-              ? `<div class="ai-md-body">${md.render(m.content || '')}</div>`
-              : `<div class="ai-md-prewrap">${esc(m.content)}</div>`;
+              ? `<div class="ai-md-body">${md.render(safeDisplayContent)}</div>`
+              : `<div class="ai-md-prewrap">${esc(safeDisplayContent)}</div>`;
             const senderLabel = isUser
               ? (m.actorName
                   ? (m.actorRole ? `${m.actorName} (${m.actorRole})` : m.actorName)
@@ -1400,7 +1438,7 @@
                      </div>`
                   : ''
               }
-              <div class="rule-card-meta">${esc(testRes.checks?.basicTextGeneration?.detail || testRes.checks?.connectivityAndAuth?.detail || '')}</div>
+              <div class="rule-card-meta">${esc(sanitizeSafeErrorText(testRes.checks?.basicTextGeneration?.detail || testRes.checks?.connectivityAndAuth?.detail || '', testRes.checks?.basicTextGeneration?.errorCategory || ''))}</div>
             </div>
           `
           : '';
@@ -1431,7 +1469,7 @@
               ${m.inputTokenLimit ? ` · Context: ${Number(m.inputTokenLimit).toLocaleString()} tok` : ''}
             </div>
             ${h.lastSuccessAt ? `<div class="rule-card-meta">Last OK: ${esc(formatRelativeTime(h.lastSuccessAt))} (${esc(h.lastApiMethod || '')})</div>` : ''}
-            ${h.lastErrorMessage && h.status === 'unavailable' ? `<div class="ai-proposal-error">${esc(h.lastErrorMessage)}</div>` : ''}
+            ${h.lastErrorMessage && effStatus !== 'available' ? `<div class="ai-proposal-error">${esc(sanitizeSafeErrorText(h.lastErrorMessage, h.lastErrorCategory))}</div>` : ''}
             ${checksHtml}
 
             <div class="ai-model-card-actions">
@@ -1704,7 +1742,7 @@
         <h4>Recent Provider Errors</h4>
         ${
           recentErrors.length
-            ? `<ul class="ai-error-log-list">${recentErrors.map((e) => `<li><strong>${esc(e.source)}</strong> · ${esc(formatRelativeTime(e.at))}: ${esc(e.message)}</li>`).join('')}</ul>`
+            ? `<ul class="ai-error-log-list">${recentErrors.map((e) => `<li><strong>${esc(e.source)}</strong> · ${esc(formatRelativeTime(e.at))}: ${esc(sanitizeSafeErrorText(e.message, ''))}</li>`).join('')}</ul>`
             : '<div class="activity-empty ai-empty-compact">No recent AI errors logged.</div>'
         }
       </div>
@@ -2122,6 +2160,15 @@
         if (Array.isArray(res?.selectableModels)) {
           aiState.selectableModels = res.selectableModels;
           if (modelOverview) modelOverview.selectableModels = res.selectableModels;
+          if (selectedQuickModel) {
+            const exp = parseProviderModelValue(selectedQuickModel);
+            const curEntry = exp
+              ? res.selectableModels.find((m) => m && m.provider === exp.provider && m.id === exp.model)
+              : null;
+            if (!curEntry || curEntry.status === 'permanently_unsupported' || curEntry.status === 'temporarily_unavailable') {
+              selectedQuickModel = '';
+            }
+          }
           syncQuickModelSelectorAndIndicator();
         }
         const modeSel = document.getElementById('aiChatMode');
@@ -2155,6 +2202,7 @@
         };
         renderMessages();
         window.Admin.showToast(safeErr, 'error');
+        loadModelOverview().catch(() => {});
       } finally {
         if (sendBtn) sendBtn.disabled = false;
       }
@@ -2183,7 +2231,27 @@
     });
     if (window.AdminShell && typeof window.AdminShell.subscribeRealtime === 'function') {
       let _aiRtTimer = null;
+      let _modelsRtTimer = null;
       window.AdminShell.subscribeRealtime((evName, payload) => {
+        if (evName === 'ai:models-updated') {
+          if (Array.isArray(payload?.selectableModels)) {
+            aiState.selectableModels = payload.selectableModels;
+            if (modelOverview) modelOverview.selectableModels = payload.selectableModels;
+            syncQuickModelSelectorAndIndicator();
+            renderDiscoveredModelsPanel();
+            const routingForm = document.getElementById('aiModelRoutingForm');
+            if (!routingForm || !routingForm.contains(document.activeElement)) {
+              renderTaskRoutingPanel();
+            }
+          }
+          clearTimeout(_modelsRtTimer);
+          _modelsRtTimer = setTimeout(() => {
+            const routingForm = document.getElementById('aiModelRoutingForm');
+            if (routingForm && routingForm.contains(document.activeElement)) return;
+            loadModelOverview().catch(() => {});
+          }, 200);
+          return;
+        }
         if (evName !== 'cms:updated') return;
         const dom = String(payload?.domain || '').toLowerCase();
         if (dom && !['ai', 'proposals', 'projects', 'blogs', 'settings', 'knowledge'].includes(dom)) return;

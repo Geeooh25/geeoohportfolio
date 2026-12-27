@@ -36,10 +36,15 @@ if (typeof window !== 'undefined') {
   window.API_CONFIG = API_CONFIG;
 }
 
+const PUBLIC_SETTINGS_CACHE_KEY = 'geeooh_public_settings_cache_v1';
+const PUBLIC_SETTINGS_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+
 // ===== API HELPER CLASS =====
 class PortfolioAPI {
   constructor() {
     this.user = null;
+    this._inFlightGets = new Map();
+    this._backendWaking = false;
   }
 
   // Get auth headers (session relies on HttpOnly cookie; no tokens in localStorage)
@@ -48,6 +53,34 @@ class PortfolioAPI {
       'Content-Type': 'application/json',
       'X-Requested-With': 'XMLHttpRequest'
     };
+  }
+
+  readSettingsCache() {
+    try {
+      if (typeof localStorage === 'undefined') return null;
+      const raw = localStorage.getItem(PUBLIC_SETTINGS_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || !parsed.settings || typeof parsed.settings !== 'object') {
+        return null;
+      }
+      if (parsed.cachedAt && Date.now() - Number(parsed.cachedAt) > PUBLIC_SETTINGS_MAX_AGE_MS) {
+        return null;
+      }
+      return parsed;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  writeSettingsCache(settings) {
+    try {
+      if (typeof localStorage === 'undefined' || !settings || typeof settings !== 'object') return;
+      localStorage.setItem(
+        PUBLIC_SETTINGS_CACHE_KEY,
+        JSON.stringify({ settings, cachedAt: Date.now() })
+      );
+    } catch (_) {}
   }
 
   async parseResponseJson(response) {
@@ -71,98 +104,160 @@ class PortfolioAPI {
     }
   }
 
-  // Generic fetch with retry
+  isTransientWakeStatus(status) {
+    return status === 502 || status === 503 || status === 504;
+  }
+
+  isTransientNetworkError(error) {
+    if (!error) return false;
+    if (error.name === 'AbortError') return true;
+    if (error.status && this.isTransientWakeStatus(Number(error.status))) return true;
+    return !error.status && (error.name === 'TypeError' || /network|failed to fetch|load failed|timeout|waking/i.test(String(error.message || '')));
+  }
+
+  computeBackoffMs(retryCount) {
+    const base = Math.min(4000, 550 * Math.pow(2, retryCount));
+    const jitter = Math.floor(Math.random() * 260);
+    return base + jitter;
+  }
+
+  // Generic fetch with single-flight GET dedupe + bounded exponential backoff on transient failures only
   async fetchAPI(endpoint, options = {}, retryCount = 0) {
-    const controller = new AbortController();
-    const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : API_CONFIG.TIMEOUT;
-    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-    const { timeoutMs: _tm, noRetry, ...fetchOpts } = options;
+    const method = String(options.method || 'GET').toUpperCase();
+    const canDedupe = method === 'GET' && retryCount === 0 && !options.noDedupe;
+    if (canDedupe && this._inFlightGets.has(endpoint)) {
+      return this._inFlightGets.get(endpoint);
+    }
 
-    try {
-      const response = await fetch(`${API_CONFIG.BASE_URL}${endpoint}`, {
-        credentials: 'include',
-        ...fetchOpts,
-        headers: {
-          ...this.getHeaders(),
-          ...fetchOpts.headers
-        },
-        signal: controller.signal
-      });
+    const run = async (attempt) => {
+      const controller = new AbortController();
+      const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : API_CONFIG.TIMEOUT;
+      const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+      const { timeoutMs: _tm, noRetry, noDedupe: _nd, suppressWakeReport, ...fetchOpts } = options;
+      const maxRetries = Number.isFinite(Number(options.maxRetries)) ? Number(options.maxRetries) : API_CONFIG.RETRY_ATTEMPTS;
 
-      clearTimeout(timeoutId);
+      try {
+        const response = await fetch(`${API_CONFIG.BASE_URL}${endpoint}`, {
+          credentials: 'include',
+          ...fetchOpts,
+          headers: {
+            ...this.getHeaders(),
+            ...fetchOpts.headers
+          },
+          signal: controller.signal
+        });
 
-      const data = await this.parseResponseJson(response);
+        clearTimeout(timeoutId);
 
-      // Handle 401 - Preserve explicit server message for auth endpoints (e.g. bad credentials / 2FA code)
-      if (response.status === 401) {
-        this.user = null;
-        const ep = String(endpoint || '');
-        const isAuthAttempt =
-          ep.startsWith('/auth/login') ||
-          ep.startsWith('/auth/bootstrap') ||
-          ep.startsWith('/auth/register') ||
-          ep.startsWith('/auth/2fa/') ||
-          ep.startsWith('/auth/reset-password');
-        const err = new Error(
-          data.message || (isAuthAttempt ? 'Invalid credentials or verification code.' : 'Session expired. Please sign in again.')
-        );
-        err.status = 401;
-        err.data = data;
-        throw err;
-      }
+        const data = await this.parseResponseJson(response);
 
-      if (!response.ok) {
-        const err = new Error(data.message || `Request failed (HTTP ${response.status})`);
-        err.status = response.status;
-        err.data = data;
-        err.aiFailed = Boolean(data.aiFailed);
-        err.errorCategory = data.errorCategory || null;
-        err.retryable = data.retryable !== undefined ? data.retryable : true;
-        err.modelStatusSummary = Array.isArray(data.modelStatusSummary) ? data.modelStatusSummary : null;
-        const backendCaptured = response.headers.get('x-monitoring-captured') === '1';
-        if (response.status >= 500 && !backendCaptured && typeof window !== 'undefined' && window.GeeoohClientMonitor && !String(endpoint || '').includes('/public/monitoring/')) {
+        // Handle 401 - Preserve explicit server message for auth endpoints (never retry 4xx)
+        if (response.status === 401) {
+          this.user = null;
+          const ep = String(endpoint || '');
+          const isAuthAttempt =
+            ep.startsWith('/auth/login') ||
+            ep.startsWith('/auth/bootstrap') ||
+            ep.startsWith('/auth/register') ||
+            ep.startsWith('/auth/2fa/') ||
+            ep.startsWith('/auth/reset-password');
+          const err = new Error(
+            data.message || (isAuthAttempt ? 'Invalid credentials or verification code.' : 'Session expired. Please sign in again.')
+          );
+          err.status = 401;
+          err.data = data;
+          throw err;
+        }
+
+        if (!response.ok) {
+          const err = new Error(data.message || `Request failed (HTTP ${response.status})`);
+          err.status = response.status;
+          err.data = data;
+          err.aiFailed = Boolean(data.aiFailed);
+          err.errorCategory = data.errorCategory || null;
+          err.retryable = data.retryable !== undefined ? data.retryable : true;
+          err.modelStatusSummary = Array.isArray(data.modelStatusSummary) ? data.modelStatusSummary : null;
+
+          // Retry ONLY transient gateway/wake 502/503/504 responses on safe idempotent GETs unless disabled; NEVER retry 4xx
+          const isSafeMethod = method === 'GET' || method === 'HEAD';
+          if (!noRetry && isSafeMethod && this.isTransientWakeStatus(response.status) && attempt < maxRetries) {
+            this._backendWaking = true;
+            await new Promise((r) => setTimeout(r, this.computeBackoffMs(attempt)));
+            return run(attempt + 1);
+          }
+
+          const backendCaptured = response.headers.get('x-monitoring-captured') === '1';
+          if (
+            response.status >= 500 &&
+            !backendCaptured &&
+            !(suppressWakeReport && this.isTransientWakeStatus(response.status)) &&
+            typeof window !== 'undefined' &&
+            window.GeeoohClientMonitor &&
+            !String(endpoint || '').includes('/public/monitoring/')
+          ) {
+            window.GeeoohClientMonitor.reportError({
+              category: 'api',
+              severity: this.isTransientWakeStatus(response.status) ? 'warning' : 'error',
+              module: 'client-api',
+              errorType: `Http${response.status}`,
+              message: err.message,
+              route: `${fetchOpts.method || 'GET'} ${endpoint}`,
+              statusCode: response.status,
+              requestId: response.headers.get('x-request-id') || ''
+            });
+          }
+          throw err;
+        }
+
+        if (this._backendWaking && String(endpoint || '').startsWith('/public/settings')) {
+          this._backendWaking = false;
+          if (typeof window !== 'undefined' && window.GeeoohClientMonitor && typeof window.GeeoohClientMonitor.reportRecovery === 'function') {
+            window.GeeoohClientMonitor.reportRecovery(endpoint);
+          }
+        }
+        return data;
+      } catch (error) {
+        clearTimeout(timeoutId);
+
+        const isSafeMethod = method === 'GET' || method === 'HEAD';
+        if (!noRetry && isSafeMethod && !error.status && this.isTransientNetworkError(error) && attempt < maxRetries) {
+          this._backendWaking = true;
+          await new Promise((r) => setTimeout(r, this.computeBackoffMs(attempt)));
+          return run(attempt + 1);
+        }
+
+        if (
+          !(suppressWakeReport && this.isTransientNetworkError(error)) &&
+          typeof window !== 'undefined' &&
+          window.GeeoohClientMonitor &&
+          !String(endpoint || '').includes('/public/monitoring/') &&
+          (!error.status || error.status >= 500)
+        ) {
           window.GeeoohClientMonitor.reportError({
             category: 'api',
-            severity: 'error',
+            severity: this.isTransientNetworkError(error) ? 'warning' : 'error',
             module: 'client-api',
-            errorType: `Http${response.status}`,
-            message: err.message,
+            errorType: error.name || 'NetworkError',
+            message: error.message || `API failure on ${endpoint}`,
             route: `${fetchOpts.method || 'GET'} ${endpoint}`,
-            statusCode: response.status,
-            requestId: response.headers.get('x-request-id') || ''
+            statusCode: error.status || 0
           });
         }
-        throw err;
+
+        throw error;
       }
+    };
 
-      return data;
-    } catch (error) {
-      clearTimeout(timeoutId);
-
-      // Retry logic for network/timeout errors (disabled when noRetry is set)
-      if (!noRetry && error.name === 'AbortError' && retryCount < API_CONFIG.RETRY_ATTEMPTS) {
-        return this.fetchAPI(endpoint, options, retryCount + 1);
-      }
-
-      if (
-        typeof window !== 'undefined' &&
-        window.GeeoohClientMonitor &&
-        !String(endpoint || '').includes('/public/monitoring/') &&
-        (!error.status || error.status >= 500)
-      ) {
-        window.GeeoohClientMonitor.reportError({
-          category: 'api',
-          severity: error.name === 'AbortError' ? 'warning' : 'error',
-          module: 'client-api',
-          errorType: error.name || 'NetworkError',
-          message: error.message || `API failure on ${endpoint}`,
-          route: `${fetchOpts.method || 'GET'} ${endpoint}`,
-          statusCode: error.status || 0
-        });
-      }
-
-      throw error;
+    const promise = run(retryCount);
+    if (canDedupe) {
+      this._inFlightGets.set(endpoint, promise);
+      promise.finally(() => {
+        if (this._inFlightGets.get(endpoint) === promise) {
+          this._inFlightGets.delete(endpoint);
+        }
+      });
     }
+    return promise;
   }
 
   // Authentication (HttpOnly cookie managed server-side)
@@ -345,6 +440,10 @@ class PortfolioAPI {
   }
 
   // Public API endpoints
+  async getPublicBootstrap() {
+    return this.fetchAPI('/public/bootstrap', { cache: 'no-store' });
+  }
+
   async getPublicProjects() {
     return this.fetchAPI('/public/projects', { cache: 'no-store' });
   }
@@ -404,7 +503,41 @@ class PortfolioAPI {
   }
 
   async getSettings() {
-    return this.fetchAPI('/public/settings', { cache: 'no-store' });
+    try {
+      const data = await this.fetchAPI('/public/settings', {
+        cache: 'no-store',
+        timeoutMs: 14000,
+        maxRetries: 2,
+        suppressWakeReport: true
+      });
+      if (data && data.success && data.settings) {
+        this.writeSettingsCache(data.settings);
+      }
+      return data;
+    } catch (err) {
+      const cached = this.readSettingsCache();
+      if (cached && cached.settings && this.isTransientNetworkError(err)) {
+        return {
+          success: true,
+          settings: cached.settings,
+          cached: true,
+          cachedAt: cached.cachedAt,
+          backendWaking: true
+        };
+      }
+      if (typeof window !== 'undefined' && window.GeeoohClientMonitor) {
+        window.GeeoohClientMonitor.reportError({
+          category: 'api',
+          severity: this.isTransientNetworkError(err) ? 'warning' : 'error',
+          module: 'client-api',
+          errorType: err.name || 'SettingsUnavailable',
+          message: err.message || 'Unable to load /public/settings',
+          route: 'GET /public/settings',
+          statusCode: err.status || 0
+        });
+      }
+      throw err;
+    }
   }
 
   async sendContactMessage(formData) {
@@ -677,8 +810,37 @@ class PortfolioAPI {
     return this.fetchAPI('/comms/config', { cache: 'no-store' });
   }
 
-  async getCommsMembers() {
-    return this.fetchAPI('/comms/members', { cache: 'no-store' });
+  async getCommsPermissions() {
+    return this.fetchAPI('/comms/permissions', { cache: 'no-store' });
+  }
+
+  async updateCommsPermissions(payload = {}) {
+    return this.fetchAPI('/comms/permissions', {
+      method: 'PUT',
+      body: JSON.stringify(payload || {}),
+      noRetry: true
+    });
+  }
+
+  async getCommsMembers(scope = 'directory') {
+    const cleanScope = scope ? `?scope=${encodeURIComponent(String(scope))}` : '';
+    return this.fetchAPI(`/comms/members${cleanScope}`, { cache: 'no-store' });
+  }
+
+  async editVisitorMessage(messageId, content) {
+    return this.fetchAPI(`/messages/${encodeURIComponent(messageId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ content }),
+      noRetry: true
+    });
+  }
+
+  async deleteVisitorMessage(messageId, mode = 'me') {
+    const cleanMode = mode === 'everyone' ? 'everyone' : 'me';
+    return this.fetchAPI(`/messages/${encodeURIComponent(messageId)}?mode=${encodeURIComponent(cleanMode)}`, {
+      method: 'DELETE',
+      noRetry: true
+    });
   }
 
   async getTeamConversations() {
@@ -701,14 +863,72 @@ class PortfolioAPI {
     });
   }
 
-  async getTeamMessages(conversationId) {
-    return this.fetchAPI(`/comms/team/conversations/${encodeURIComponent(conversationId)}/messages`, { cache: 'no-store' });
+  async getTeamMessages(conversationId, after = '') {
+    const qs = after ? `?after=${encodeURIComponent(String(after))}` : '';
+    return this.fetchAPI(`/comms/team/conversations/${encodeURIComponent(conversationId)}/messages${qs}`, { cache: 'no-store' });
+  }
+
+  // Web Push notifications
+  async getPushPublicKey() {
+    return this.fetchAPI('/push/vapid-public-key', { cache: 'no-store' });
+  }
+
+  async getPushPreferences() {
+    return this.fetchAPI('/push/preferences', { cache: 'no-store' });
+  }
+
+  async subscribePush(subscription, prefs = {}) {
+    return this.fetchAPI('/push/subscribe', {
+      method: 'POST',
+      body: JSON.stringify({ subscription, prefs }),
+      noRetry: true
+    });
+  }
+
+  async unsubscribePush(endpoint = '') {
+    return this.fetchAPI('/push/unsubscribe', {
+      method: 'POST',
+      body: JSON.stringify({ endpoint }),
+      noRetry: true
+    });
+  }
+
+  async updatePushPreferences(prefs = {}) {
+    return this.fetchAPI('/push/preferences', {
+      method: 'PUT',
+      body: JSON.stringify(prefs || {}),
+      noRetry: true
+    });
+  }
+
+  async sendTestPush() {
+    return this.fetchAPI('/push/test', {
+      method: 'POST',
+      body: JSON.stringify({}),
+      noRetry: true
+    });
   }
 
   async sendTeamMessage(conversationId, payload = {}) {
     return this.fetchAPI(`/comms/team/conversations/${encodeURIComponent(conversationId)}/messages`, {
       method: 'POST',
       body: JSON.stringify(payload || {}),
+      noRetry: true
+    });
+  }
+
+  async editTeamMessage(conversationId, messageId, content) {
+    return this.fetchAPI(`/comms/team/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ content }),
+      noRetry: true
+    });
+  }
+
+  async deleteTeamMessage(conversationId, messageId, mode = 'me') {
+    const cleanMode = mode === 'everyone' ? 'everyone' : 'me';
+    return this.fetchAPI(`/comms/team/conversations/${encodeURIComponent(conversationId)}/messages/${encodeURIComponent(messageId)}?mode=${encodeURIComponent(cleanMode)}`, {
+      method: 'DELETE',
       noRetry: true
     });
   }
@@ -721,7 +941,56 @@ class PortfolioAPI {
     });
   }
 
-  async uploadTeamAttachment(file) {
+  uploadWithProgress(endpoint, file, onProgress = null) {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      const formData = new FormData();
+      formData.append('file', file);
+      xhr.open('POST', `${API_CONFIG.BASE_URL}${endpoint}`, true);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+
+      if (xhr.upload && typeof onProgress === 'function') {
+        xhr.upload.addEventListener('progress', (ev) => {
+          if (ev.lengthComputable && ev.total > 0) {
+            onProgress(Math.min(100, Math.round((ev.loaded / ev.total) * 100)));
+          }
+        });
+      }
+
+      xhr.addEventListener('load', () => {
+        let data = {};
+        try {
+          data = xhr.responseText ? JSON.parse(xhr.responseText) : {};
+        } catch (_) {
+          data = { success: false, message: `Unexpected server response (HTTP ${xhr.status})` };
+        }
+        if (xhr.status >= 200 && xhr.status < 300 && data && data.success !== false) {
+          if (typeof onProgress === 'function') onProgress(100);
+          resolve(data);
+        } else {
+          const err = new Error(data?.message || `Upload failed (HTTP ${xhr.status})`);
+          err.status = xhr.status;
+          err.data = data;
+          reject(err);
+        }
+      });
+
+      xhr.addEventListener('error', () => {
+        reject(new Error('Network error while uploading attachment. Please retry.'));
+      });
+      xhr.addEventListener('abort', () => {
+        reject(new Error('Attachment upload cancelled.'));
+      });
+
+      xhr.send(formData);
+    });
+  }
+
+  async uploadTeamAttachment(file, onProgress = null) {
+    if (typeof onProgress === 'function') {
+      return this.uploadWithProgress('/comms/team/upload', file, onProgress);
+    }
     const formData = new FormData();
     formData.append('file', file);
     const response = await fetch(`${API_CONFIG.BASE_URL}/comms/team/upload`, {
@@ -781,7 +1050,10 @@ class PortfolioAPI {
   }
 
   // Upload (HttpOnly cookie authenticated)
-  async uploadFile(file, type = 'media') {
+  async uploadFile(file, type = 'media', onProgress = null) {
+    if (typeof onProgress === 'function') {
+      return this.uploadWithProgress(`/upload/${encodeURIComponent(type)}`, file, onProgress);
+    }
     const formData = new FormData();
     formData.append('file', file);
 
@@ -914,6 +1186,14 @@ class PortfolioAPI {
     return this.fetchAPI(`/admin/monitoring/errors/${encodeURIComponent(id)}/status`, {
       method: 'PATCH',
       body: JSON.stringify({ status }),
+      noRetry: true
+    });
+  }
+
+  async bulkResolveMonitoringErrors(payload = {}) {
+    return this.fetchAPI('/admin/monitoring/errors/bulk-resolve', {
+      method: 'POST',
+      body: JSON.stringify(payload || {}),
       noRetry: true
     });
   }
@@ -1114,7 +1394,23 @@ if (typeof window !== 'undefined') {
         window.addEventListener('load', () => setTimeout(sendVitals, 250), { once: true });
       }
 
-      return { reportError, sendVitals };
+      function reportRecovery(routePath) {
+        try {
+          postSafe('/public/monitoring/client-error', {
+            category: 'system',
+            severity: 'info',
+            module: 'client-api',
+            errorType: 'ServiceRecovered',
+            message: `Backend recovered and responded on ${routePath || '/public/settings'}`,
+            route: `GET ${routePath || '/public/settings'}`,
+            pagePath: (window.location.pathname || '/').slice(0, 140),
+            statusCode: 200,
+            context: { recovered: true }
+          });
+        } catch (_) {}
+      }
+
+      return { reportError, reportRecovery, sendVitals };
     })();
   }
 }

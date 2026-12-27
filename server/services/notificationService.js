@@ -4,6 +4,7 @@ const { isMongoReady, loadState, saveState } = require('./chatFallbackStore');
 const { sendHandoverEmail } = require('./emailService');
 const { sendTelegramHandoverAlert, sendTelegramVisitorFollowup } = require('./telegramService');
 const { sendWhatsAppHandoverAlert, sendWhatsAppVisitorFollowup } = require('../utils/whatsapp');
+const commsPolicy = require('./commsPolicyService');
 
 function formatSenderLabel(m) {
   if (m.senderType === 'visitor' || m.type === 'visitor') {
@@ -234,21 +235,27 @@ async function notifyOwnerHandover({ io, conversation, handover, selectedMessage
     channel: 'dashboard',
     dispatcher: async () => {
       if (io) {
-        io.to('admin-room').emit('admin-notification', {
-          type: 'handover-requested',
-          importance: 'high',
-          priority: 'important',
-          sound: true,
-          conversationId: cid,
-          shortRef,
-          visitorName: handover.visitorName,
-          consentMode: handover.consentMode,
-          summary: shareableContext.summary,
-          latestMessage: shareableContext.latestMessage,
-          timestamp: new Date()
-        });
+        commsPolicy.emitVisitorAuthorized(
+          io,
+          conversation,
+          'admin-notification',
+          {
+            type: 'handover-requested',
+            importance: 'high',
+            priority: 'important',
+            sound: true,
+            conversationId: cid,
+            shortRef,
+            visitorName: handover.visitorName,
+            consentMode: handover.consentMode,
+            summary: shareableContext.summary,
+            latestMessage: shareableContext.latestMessage,
+            timestamp: new Date()
+          },
+          { includeStatsUpdate: false, source: 'handover_requested' }
+        );
       }
-      return { ok: true, recipient: 'admin-room' };
+      return { ok: true, recipient: 'authorized-admin-room' };
     }
   });
 

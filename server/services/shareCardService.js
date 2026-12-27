@@ -155,11 +155,32 @@ function renderShareCardSvg({
 </svg>`;
 }
 
+const fs = require('fs');
+const path = require('path');
+
+const DEFAULT_LOGO_PATH = '/assets/images/apple-touch-icon.png';
+
 function inferImageMime(imgUrl) {
   const clean = String(imgUrl || '').split('?')[0].toLowerCase();
   if (clean.endsWith('.png')) return 'image/png';
   if (clean.endsWith('.webp')) return 'image/webp';
   return 'image/jpeg';
+}
+
+function resolveReachableSocialImage(rawImage, fallbackPath = DEFAULT_OG_IMAGE_PATH) {
+  const val = String(rawImage || '').trim();
+  if (!val) return fallbackPath;
+  if (/\.svg(?:$|\?)/i.test(val) || /^data:/i.test(val)) return fallbackPath;
+  // Local /uploads/* paths can be missing on ephemeral hosts or dev clones; verify on disk before using as og:image
+  if (/^\/?uploads\//i.test(val)) {
+    const cleanRel = val.split('?')[0].replace(/^\/+/, '');
+    const rootCandidate = path.resolve(__dirname, '../..', cleanRel);
+    const backendCandidate = path.resolve(__dirname, '..', cleanRel);
+    if (!fs.existsSync(rootCandidate) && !fs.existsSync(backendCandidate)) {
+      return fallbackPath;
+    }
+  }
+  return val;
 }
 
 function injectHtmlMeta(html, meta = {}) {
@@ -169,14 +190,16 @@ function injectHtmlMeta(html, meta = {}) {
   const desc = escapeHtmlAttr(meta.description || 'Full-stack developer crafting fast, scalable web apps.');
   const url = escapeHtmlAttr(meta.url || origin);
   const fallbackRaster = toAbsoluteUrl(DEFAULT_OG_IMAGE_PATH, origin);
-  const rawImage = toAbsoluteUrl(meta.image || DEFAULT_OG_IMAGE_PATH, origin);
+  const resolvedInput = resolveReachableSocialImage(meta.image, DEFAULT_OG_IMAGE_PATH);
+  const rawImage = toAbsoluteUrl(resolvedInput, origin);
   const isSvgOrDataPrimary = /\.svg(?:$|\?)/i.test(rawImage) || /^data:/i.test(rawImage);
-  // Social scrapers (WhatsApp, iMessage, LinkedIn, X) require a single clean raster image (<600 KB) and ignore or fail on SVG.
+  // Social scrapers (WhatsApp, iMessage, LinkedIn, X) require a clean raster image (<600 KB) and ignore SVG.
   let chosenImg = isSvgOrDataPrimary ? fallbackRaster : rawImage;
   if (/\/assets\/images\/og-preview\.jpg(?:$|\?)/i.test(chosenImg) && !chosenImg.includes('v=')) {
     chosenImg = fallbackRaster;
   }
   const primarySocialImg = escapeHtmlAttr(chosenImg);
+  const logoUrl = escapeHtmlAttr(toAbsoluteUrl(DEFAULT_LOGO_PATH, origin));
   const isDefaultBrandCard = /\/assets\/images\/og-preview\.jpg/i.test(chosenImg);
   const imgMime = inferImageMime(chosenImg);
   const imgWidth = meta.imageWidth || (isDefaultBrandCard ? 1200 : '');
@@ -184,59 +207,63 @@ function injectHtmlMeta(html, meta = {}) {
   const imageAlt = escapeHtmlAttr(meta.imageAlt || meta.title || 'Ganiyu Usman · GEEOOH Portfolio');
   const siteName = escapeHtmlAttr(meta.siteName || 'GEEOOH');
   const type = escapeHtmlAttr(meta.type || 'website');
+  const isHttpsImg = /^https:\/\//i.test(chosenImg);
 
   if (/<title>[\s\S]*?<\/title>/i.test(out)) {
     out = out.replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`);
   }
 
-  // Strip existing og:image* tags (including secure_url/type/width/height/alt) before upserting cleanly
-  out = out.replace(/[ \t]*<meta\s+[^>]*property=["']og:image(?::secure_url|:url|:type|:alt|:width|:height)?["'][^>]*>[ \t]*\r?\n?/gi, '');
+  // Remove existing Open Graph, Twitter Card, canonical, and JSON-LD tags cleanly so they sit near the top of <head> without duplicates
+  out = out.replace(/[ \t]*<!--\s*(?:Open Graph|Twitter Card)\s*-->[ \t]*\r?\n?/gi, '');
+  out = out.replace(/[ \t]*<meta\s+[^>]*property=["']og:(?:site_name|type|url|title|description|logo|image(?::secure_url|:url|:type|:alt|:width|:height)?)["'][^>]*>[ \t]*\r?\n?/gi, '');
+  out = out.replace(/[ \t]*<meta\s+[^>]*(?:name|property)=["']twitter:(?:card|url|title|description|image(?::alt)?)["'][^>]*>[ \t]*\r?\n?/gi, '');
+  out = out.replace(/[ \t]*<link\s+rel=["']canonical["'][^>]*>[ \t]*\r?\n?/gi, '');
   out = out.replace(/[ \t]*<script[^>]*id=["']geeooh-ld-json["'][^>]*>[\s\S]*?<\/script>[ \t]*\r?\n?/gi, '');
 
-  const upsertMeta = (attr, key, val) => {
-    const rx = new RegExp(`<meta\\s+[^>]*${attr}=["']${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}["'][^>]*>`, 'gi');
-    const tag = `<meta ${attr}="${key}" content="${val}" />`;
-    if (rx.test(out)) {
-      let replaced = false;
-      out = out.replace(rx, () => {
-        if (replaced) return '';
-        replaced = true;
-        return tag;
-      });
-    } else {
-      out = out.replace(/<\/head>/i, `  ${tag}\n</head>`);
-    }
-  };
+  const descRx = /<meta\s+[^>]*name=["']description["'][^>]*>/i;
+  const descTag = `<meta name="description" content="${desc}" />`;
+  if (descRx.test(out)) {
+    let replacedDesc = false;
+    out = out.replace(descRx, () => {
+      if (replacedDesc) return '';
+      replacedDesc = true;
+      return descTag;
+    });
+  } else {
+    out = out.replace(/<head[^>]*>/i, (m) => `${m}\n  ${descTag}`);
+  }
 
-  upsertMeta('name', 'description', desc);
-  upsertMeta('property', 'og:site_name', siteName);
-  upsertMeta('property', 'og:type', type);
-  upsertMeta('property', 'og:url', url);
-  upsertMeta('property', 'og:title', title);
-  upsertMeta('property', 'og:description', desc);
-  upsertMeta('name', 'twitter:card', 'summary_large_image');
-  upsertMeta('property', 'twitter:card', 'summary_large_image');
-  upsertMeta('property', 'twitter:url', url);
-  upsertMeta('property', 'twitter:title', title);
-  upsertMeta('property', 'twitter:description', desc);
-  upsertMeta('property', 'twitter:image', primarySocialImg);
-  upsertMeta('name', 'twitter:image', primarySocialImg);
-  upsertMeta('name', 'twitter:image:alt', imageAlt);
-
-  const imageMetaLines = [
+  const socialHeadBlock = [
+    `  <!-- Open Graph -->`,
+    `  <meta property="og:site_name" content="${siteName}" />`,
+    `  <meta property="og:type" content="${type}" />`,
+    `  <meta property="og:url" content="${url}" />`,
+    `  <meta property="og:title" content="${title}" />`,
+    `  <meta property="og:description" content="${desc}" />`,
+    `  <meta property="og:logo" content="${logoUrl}" />`,
     `  <meta property="og:image" content="${primarySocialImg}" />`,
-    `  <meta property="og:image:secure_url" content="${primarySocialImg}" />`,
+    isHttpsImg ? `  <meta property="og:image:secure_url" content="${primarySocialImg}" />` : '',
     `  <meta property="og:image:type" content="${imgMime}" />`,
     imgWidth ? `  <meta property="og:image:width" content="${imgWidth}" />` : '',
     imgHeight ? `  <meta property="og:image:height" content="${imgHeight}" />` : '',
-    `  <meta property="og:image:alt" content="${imageAlt}" />`
+    `  <meta property="og:image:alt" content="${imageAlt}" />`,
+    `  <!-- Twitter Card -->`,
+    `  <meta name="twitter:card" content="summary_large_image" />`,
+    `  <meta name="twitter:url" content="${url}" />`,
+    `  <meta name="twitter:title" content="${title}" />`,
+    `  <meta name="twitter:description" content="${desc}" />`,
+    `  <meta name="twitter:image" content="${primarySocialImg}" />`,
+    `  <meta name="twitter:image:alt" content="${imageAlt}" />`,
+    `  <link rel="canonical" href="${url}" />`
   ].filter(Boolean).join('\n');
-  out = out.replace(/<\/head>/i, `${imageMetaLines}\n</head>`);
 
-  if (/<link\s+rel=["']canonical["'][^>]*>/i.test(out)) {
-    out = out.replace(/<link\s+rel=["']canonical["'][^>]*>/i, `<link rel="canonical" href="${url}" />`);
+  // Insert early in <head> (immediately after <meta name="description"> or <title>) so crawlers with early byte cutoffs always see OG/Twitter tags
+  if (/<meta\s+name=["']author["'][^>]*>/i.test(out)) {
+    out = out.replace(/(<meta\s+name=["']author["'][^>]*>)/i, `$1\n${socialHeadBlock}`);
+  } else if (descRx.test(out)) {
+    out = out.replace(descRx, (m) => `${m}\n${socialHeadBlock}`);
   } else {
-    out = out.replace(/<\/head>/i, `  <link rel="canonical" href="${url}" />\n</head>`);
+    out = out.replace(/<\/head>/i, `${socialHeadBlock}\n</head>`);
   }
 
   if (meta.jsonLd) {
@@ -249,8 +276,11 @@ function injectHtmlMeta(html, meta = {}) {
 
 module.exports = {
   DEFAULT_SITE_ORIGIN,
+  DEFAULT_OG_IMAGE_PATH,
+  DEFAULT_LOGO_PATH,
   normalizeOrigin,
   toAbsoluteUrl,
+  resolveReachableSocialImage,
   renderShareCardSvg,
   injectHtmlMeta
 };

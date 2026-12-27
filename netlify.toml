@@ -1,5 +1,6 @@
 [build]
-  publish = "client"
+  command = "npm run build"
+  publish = "dist"
 
 [build.processing.html]
   pretty_urls = false
@@ -11,10 +12,29 @@
   force = true
 
 [[redirects]]
+  from = "/uploads/*"
+  to = "https://geeoohportfolio-j34k.onrender.com/uploads/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
+  from = "/og-image/*"
+  to = "https://geeoohportfolio-j34k.onrender.com/og-image/:splat"
+  status = 200
+  force = true
+
+[[redirects]]
   from = "/socket.io/*"
   to = "https://geeoohportfolio-j34k.onrender.com/socket.io/:splat"
   status = 200
   force = true
+
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Content-Type = "application/javascript; charset=utf-8"
+    Cache-Control = "no-store, no-cache, must-revalidate"
+    Service-Worker-Allowed = "/"
 
 [[headers]]
   for = "/assets/css/*"

@@ -25,6 +25,7 @@ const {
 const { handleVisitorAiTurn } = require('../services/chatOrchestrator');
 const { initiateHandover, submitHandoverConsent, withdrawHandoverConsent } = require('../services/handoverService');
 const chatFallbackStore = require('../services/chatFallbackStore');
+const commsPolicy = require('../services/commsPolicyService');
 
 const chatLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -265,6 +266,30 @@ router.get('/settings', (_req, res) => {
   const maintenanceSchedulerService = require('../services/maintenanceSchedulerService');
   maintenanceSchedulerService.evaluateAndApplyMaintenanceExpiry({ source: 'public_settings_get' });
   res.json({ success: true, settings: cmsStore.getSettings({ isAdmin: false }) });
+});
+
+router.get('/bootstrap', async (req, res) => {
+  setNoStoreHeaders(res);
+  const maintenanceSchedulerService = require('../services/maintenanceSchedulerService');
+  maintenanceSchedulerService.evaluateAndApplyMaintenanceExpiry({ source: 'public_bootstrap_get' });
+  const visitorHash = typeof getOrCreateVisitorHash === 'function' ? getOrCreateVisitorHash(req, res) : '';
+  const [settings, projects, skills, experiences, blogData, testimonials] = await Promise.all([
+    Promise.resolve(cmsStore.getSettings({ isAdmin: false })),
+    getMergedPublicProjects({ featured: true }).catch(() => []),
+    getMergedPublicSkills().catch(() => []),
+    getMergedPublicExperiences().catch(() => []),
+    getMergedPublicBlogs({ featured: true, page: 1, limit: 3, visitorHash }).catch(() => ({ blogs: [] })),
+    getMergedPublicTestimonials().catch(() => [])
+  ]);
+  res.json({
+    success: true,
+    settings,
+    projects: Array.isArray(projects) ? projects : [],
+    skills: Array.isArray(skills) ? skills : [],
+    experiences: Array.isArray(experiences) ? experiences : [],
+    blogs: Array.isArray(blogData?.blogs) ? blogData.blogs : [],
+    testimonials: Array.isArray(testimonials) ? testimonials : []
+  });
 });
 
 router.get('/themes', (_req, res) => {
@@ -587,7 +612,8 @@ router.get('/chat/history', chatLimiter, async (req, res) => {
     const result = await getConversationHistory({
       conversationId,
       guestToken,
-      limit: req.query.limit
+      limit: req.query.limit,
+      after: req.query.after || ''
     });
     if (!result.ok) {
       return res.status(result.status || 401).json({ success: false, message: result.error });
@@ -618,6 +644,7 @@ router.post('/chat/messages', chatLimiter, async (req, res) => {
       return res.status(access.status || 401).json({ success: false, message: access.error });
     }
 
+    const io = req.app.get('io');
     const { message, duplicate } = await saveMessage({
       conversationId,
       senderType: 'visitor',
@@ -633,6 +660,7 @@ router.post('/chat/messages', chatLimiter, async (req, res) => {
       mimeType: req.body.mimeType || undefined,
       source: 'website',
       clientMessageId: req.body.clientMessageId,
+      delivered: false,
       metadata: {
         userAgent: req.headers['user-agent'],
         platform: 'web',
@@ -640,21 +668,45 @@ router.post('/chat/messages', chatLimiter, async (req, res) => {
       }
     });
 
-    const io = req.app.get('io');
     const convStatus = access.conversation?.status || 'ai_active';
     const isHumanThread = ['requested', 'waiting', 'human_active'].includes(convStatus);
     if (io && !duplicate) {
       io.to(conversationId).emit('new-message', message);
       if (isHumanThread) {
-        io.to('admin-room').emit('admin-notification', {
-          type: 'new-message',
-          importance: 'high',
-          priority: 'important',
-          sound: true,
-          message,
-          timestamp: new Date()
-        });
+        commsPolicy.emitVisitorAuthorized(
+          io,
+          access.conversation,
+          'admin-notification',
+          {
+            type: 'new-message',
+            importance: 'high',
+            priority: 'important',
+            sound: true,
+            conversationId,
+            message,
+            timestamp: new Date()
+          },
+          { includeStatsUpdate: true, source: 'visitor_message' }
+        );
       }
+    }
+    if (isHumanThread && !duplicate) {
+      try {
+        const pushService = require('../services/pushService');
+        const fallbackStore = require('../services/chatFallbackStore');
+        const preview = fallbackStore.getPrivacySafePreview
+          ? fallbackStore.getPrivacySafePreview(access.conversation, message)
+          : (message.content || 'New visitor message');
+        pushService.sendPushToUsers({
+          io,
+          category: 'visitor_message',
+          title: access.conversation?.visitorName ? `Visitor: ${access.conversation.visitorName}` : 'New Visitor Message',
+          body: preview,
+          url: `/pages/admin/messages?cid=${encodeURIComponent(conversationId)}`,
+          area: 'visitor',
+          visitorCid: conversationId
+        }).catch(() => {});
+      } catch (_) {}
     }
 
     const aiTurn = !duplicate
@@ -926,6 +978,88 @@ router.post('/chat/whatsapp/link', chatLimiter, async (req, res) => {
   }
 });
 
+router.patch('/chat/messages/:id', chatLimiter, async (req, res) => {
+  try {
+    const conversationId = req.body?.conversationId || req.query?.conversationId;
+    const guestToken = req.headers['x-guest-token'] || req.body?.guestToken;
+    const access = await verifyGuestAccess({ conversationId, guestToken });
+    if (!access.ok) {
+      return res.status(access.status || 401).json({ success: false, message: access.error });
+    }
+    const io = req.app.get('io');
+    const out = chatFallbackStore.editChatMessage(
+      {
+        conversationId,
+        messageId: req.params.id,
+        content: req.body?.content
+      },
+      { isAdmin: false, guestId: access.conversation?.guestId || 'guest' }
+    );
+    if (out.status >= 400) {
+      return res.status(out.status).json({ success: false, message: out.message });
+    }
+    if (io) {
+      io.to(conversationId).emit('message-updated', {
+        conversationId,
+        message: out.message,
+        conversation: out.conversation
+      });
+      commsPolicy.emitVisitorAuthorized(io, out.conversation || access.conversation, 'message-updated', {
+        conversationId,
+        message: out.message,
+        conversation: out.conversation
+      });
+    }
+    return res.json({ success: true, message: out.message, conversation: out.conversation });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message || 'Unable to edit message.' });
+  }
+});
+
+router.delete('/chat/messages/:id', chatLimiter, async (req, res) => {
+  try {
+    const conversationId = req.body?.conversationId || req.query?.conversationId;
+    const guestToken = req.headers['x-guest-token'] || req.body?.guestToken || req.query?.guestToken;
+    const access = await verifyGuestAccess({ conversationId, guestToken });
+    if (!access.ok) {
+      return res.status(access.status || 401).json({ success: false, message: access.error });
+    }
+    const mode = String(req.query?.mode || req.body?.mode || 'me').trim().toLowerCase() === 'everyone' ? 'everyone' : 'me';
+    const io = req.app.get('io');
+    const out = chatFallbackStore.deleteChatMessage(
+      {
+        conversationId,
+        messageId: req.params.id,
+        mode
+      },
+      { isAdmin: false, guestId: access.conversation?.guestId || 'guest' }
+    );
+    if (out.status >= 400) {
+      return res.status(out.status).json({ success: false, message: out.message });
+    }
+    if (out.mode === 'everyone' && io) {
+      const payload = {
+        conversationId,
+        messageId: out.messageId || req.params.id,
+        mode: 'everyone',
+        message: out.message,
+        conversation: out.conversation
+      };
+      io.to(conversationId).emit('message-deleted', payload);
+      commsPolicy.emitVisitorAuthorized(io, out.conversation || access.conversation, 'message-deleted', payload);
+    }
+    return res.json({
+      success: true,
+      mode: out.mode,
+      messageId: out.messageId,
+      message: out.message || null,
+      conversation: out.conversation || null
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: error.message || 'Unable to delete message.' });
+  }
+});
+
 router.post('/messages', chatLimiter, async (req, res) => {
   try {
     const conversationId = req.body.conversationId;
@@ -935,10 +1069,11 @@ router.post('/messages', chatLimiter, async (req, res) => {
     }
 
     const access = await verifyGuestAccess({ conversationId, guestToken });
-    if (!access.ok && access.status !== 404) {
-      return res.status(access.status).json({ success: false, message: access.error });
+    if (!access.ok) {
+      return res.status(access.status || 401).json({ success: false, message: access.error || 'Conversation session not found' });
     }
 
+    const io = req.app.get('io');
     const { message, duplicate } = await saveMessage({
       conversationId,
       senderType: 'visitor',
@@ -950,25 +1085,51 @@ router.post('/messages', chatLimiter, async (req, res) => {
       content: req.body.content || '',
       fileUrl: req.body.fileUrl || undefined,
       fileName: req.body.fileName || undefined,
+      mimeType: req.body.mimeType || undefined,
       source: 'website',
-      clientMessageId: req.body.clientMessageId
+      clientMessageId: req.body.clientMessageId,
+      delivered: false
     });
 
-    const io = req.app.get('io');
     const convStatus = access.conversation?.status || 'ai_active';
     const isHumanThread = ['requested', 'waiting', 'human_active'].includes(convStatus);
     if (io && !duplicate) {
       io.to(conversationId).emit('new-message', message);
       if (isHumanThread) {
-        io.to('admin-room').emit('admin-notification', {
-          type: 'new-message',
-          importance: 'high',
-          priority: 'important',
-          sound: true,
-          message,
-          timestamp: new Date()
-        });
+        commsPolicy.emitVisitorAuthorized(
+          io,
+          access.conversation,
+          'admin-notification',
+          {
+            type: 'new-message',
+            importance: 'high',
+            priority: 'important',
+            sound: true,
+            conversationId,
+            message,
+            timestamp: new Date()
+          },
+          { includeStatsUpdate: true, source: 'visitor_message' }
+        );
       }
+    }
+    if (isHumanThread && !duplicate) {
+      try {
+        const pushService = require('../services/pushService');
+        const fallbackStore = require('../services/chatFallbackStore');
+        const preview = fallbackStore.getPrivacySafePreview
+          ? fallbackStore.getPrivacySafePreview(access.conversation, message)
+          : (message.content || 'New visitor message');
+        pushService.sendPushToUsers({
+          io,
+          category: 'visitor_message',
+          title: access.conversation?.visitorName ? `Visitor: ${access.conversation.visitorName}` : 'New Visitor Message',
+          body: preview,
+          url: `/pages/admin/messages?cid=${encodeURIComponent(conversationId)}`,
+          area: 'visitor',
+          visitorCid: conversationId
+        }).catch(() => {});
+      } catch (_) {}
     }
 
     res.status(duplicate ? 200 : 201).json({ success: true, duplicate, message });
@@ -983,7 +1144,8 @@ router.get('/messages/:conversationId', chatLimiter, async (req, res) => {
     const guestToken = req.headers['x-guest-token'];
     const result = await getConversationHistory({
       conversationId: req.params.conversationId,
-      guestToken
+      guestToken,
+      after: req.query.after || ''
     });
     if (!result.ok) {
       return res.status(result.status || 401).json({ success: false, message: result.error });

@@ -203,7 +203,7 @@
       "stats": {
         "stars": 0,
         "forks": 0,
-        "views": 0
+        "views": 1
       },
       "status": "published",
       "order": 2,
@@ -988,7 +988,7 @@
       "status": "published",
       "published": true,
       "featured": false,
-      "views": 8,
+      "views": 9,
       "likes": 1,
       "likesSeedOffset": 0,
       "comments": [],
@@ -2088,7 +2088,7 @@
     "siteName": "GEEOOH",
     "siteTagline": "Full-Stack Developer & Real-Time Systems Architect",
     "siteDescription": "Full-stack developer crafting fast, scalable web apps with premium digital experiences.",
-    "accentColor": "rose",
+    "accentColor": "blue",
     "defaultTheme": "light",
     "logoUrl": "",
     "faviconUrl": "",
@@ -2154,10 +2154,10 @@
       "copyrightText": "© Ganiyu Usman (GEEOOH). Built with precision."
     },
     "emailBranding": {
-      "polarity": "light",
-      "themePolarity": "light",
-      "accentColor": "blue",
-      "logoAsset": "logo-mono-light.png",
+      "polarity": "dark",
+      "themePolarity": "dark",
+      "accentColor": "inherit",
+      "logoAsset": "logo-mono-dark.png",
       "showLogo": true,
       "showWordmark": true,
       "senderName": "GEEOOH · Ganiyu Usman",
@@ -2166,6 +2166,35 @@
       "supportEmail": "ganiyuusman43@gmail.com",
       "supportNote": "Need help or want to reply directly? Reach out anytime.",
       "footerText": "Built by Ganiyu Usman (GEEOOH) · Lagos, Nigeria"
+    },
+    "visitorAccessPolicy": {
+      "assignedOnlyForNonOwners": true,
+      "editorCanViewUnassigned": false,
+      "viewerCanViewVisitor": false,
+      "sharedInboxEmails": [],
+      "takeoverRoles": [
+        "owner",
+        "admin",
+        "editor"
+      ],
+      "takeoverAllowedEmails": [],
+      "nonOwnerCanReassign": false,
+      "updatedAt": null,
+      "updatedBy": null
+    },
+    "teamCommunication": {
+      "sharedTeamCommunicationEnabled": true,
+      "directoryVisibility": false,
+      "allowDirectMessages": false,
+      "allowEditorToEditor": false,
+      "viewerMessagingMode": "disabled",
+      "allowGroupCreation": false,
+      "sharedChannelAccessMode": "designated",
+      "sharedChannelAllowedEmails": [],
+      "channelParticipantsById": {},
+      "authorizedPairs": [],
+      "updatedAt": "2026-12-26T21:02:32.489Z",
+      "updatedBy": "Ganiyu Usman"
     },
     "maintenance": {
       "enabled": false,
@@ -2196,7 +2225,7 @@
       "illustrationAlt": "",
       "teamSignInLabel": "Team Sign In"
     },
-    "updatedAt": "2026-12-21T18:05:07.649Z"
+    "updatedAt": "2026-12-27T10:00:35.691Z"
   },
   "themes": [
     {
@@ -2228,7 +2257,7 @@
       "description": "Precision engineering cobalt blue palette",
       "isBuiltIn": true,
       "isActive": true,
-      "isDefault": false,
+      "isDefault": true,
       "tokens": {
         "primary": "#3B82F6",
         "secondary": "#60A5FA",
@@ -2241,7 +2270,7 @@
         "lightSurface": ""
       },
       "createdAt": "2026-11-28T13:29:39.223Z",
-      "updatedAt": "2026-12-16T16:47:22.352Z"
+      "updatedAt": "2026-12-25T08:55:03.012Z"
     },
     {
       "_id": "thm_purple",
@@ -2294,7 +2323,7 @@
       "description": "Warm coral-rose editorial accent",
       "isBuiltIn": true,
       "isActive": true,
-      "isDefault": true,
+      "isDefault": false,
       "tokens": {
         "primary": "#F43F5E",
         "secondary": "#FB7185",
@@ -2329,7 +2358,7 @@
         "lightSurface": ""
       },
       "createdAt": "2026-11-28T13:29:39.223Z",
-      "updatedAt": "2026-11-28T13:29:39.223Z"
+      "updatedAt": "2026-12-25T08:54:57.705Z"
     },
     {
       "_id": "thm_1796839501824_21c8ce",
@@ -2363,7 +2392,7 @@
       "passwordHash": "e75506f386467b8dc67e90de88de5db4:82426686ed0e6e19ecbf196bc6de170513f8e0be4566de1f00e369c8c2e217c3aa40f2fd617b5f12e31b974c48f01a40eac76b02f93c68d945b1a65c258d4ebc",
       "active": true,
       "createdAt": "2026-12-08T16:00:41.261Z",
-      "lastLoginAt": "2026-12-13T16:10:19.482Z",
+      "lastLoginAt": "2026-12-26T20:50:10.115Z",
       "updatedAt": "2026-12-15T11:00:37.237Z"
     },
     {
@@ -2412,6 +2441,292 @@
     "keys": []
   },
   "activityLogs": [
+    {
+      "_id": "act_1798365646590_c9758c",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "email_test",
+      "resourceType": "email_branding",
+      "resourceId": "",
+      "summary": "Sent reset branded test email to ganiyuusman43@gmail.com",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-27T10:00:46.590Z"
+    },
+    {
+      "_id": "act_1798365635714_abe9f3",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "reset",
+      "resourceType": "settings",
+      "resourceId": "email",
+      "summary": "Reset settings section \"email\" to defaults",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-27T10:00:35.714Z"
+    },
+    {
+      "_id": "act_1798365581570_19f59b",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "email_test",
+      "resourceType": "email_branding",
+      "resourceId": "",
+      "summary": "Sent reset branded test email to ganiyuusman43@gmail.com",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-27T09:59:41.570Z"
+    },
+    {
+      "_id": "act_1798318952514_ecf1ef",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "settings",
+      "resourceId": "",
+      "summary": "Updated portfolio site settings",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-26T21:02:32.514Z"
+    },
+    {
+      "_id": "act_1798318765990_5610e1",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "settings",
+      "resourceId": "",
+      "summary": "Updated portfolio site settings",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-26T20:59:25.991Z"
+    },
+    {
+      "_id": "act_1798318248264_b629c7",
+      "actorId": "usr_1796745641261_0d05c9",
+      "actorEmail": "geeooh215@gmail.com",
+      "actorName": "Omolade",
+      "actorRole": "editor",
+      "action": "login",
+      "resourceType": "auth",
+      "resourceId": "geeooh215@gmail.com",
+      "summary": "Signed in geeooh215@gmail.com (editor) after 2FA (totp)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-26T20:50:48.264Z"
+    },
+    {
+      "_id": "act_1798222088764_e78a3e",
+      "actorId": "usr_1796745641261_0d05c9",
+      "actorEmail": "geeooh215@gmail.com",
+      "actorName": "Omolade",
+      "actorRole": "editor",
+      "action": "login",
+      "resourceType": "auth",
+      "resourceId": "geeooh215@gmail.com",
+      "summary": "Signed in geeooh215@gmail.com (editor) after 2FA (totp)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-25T18:08:08.764Z"
+    },
+    {
+      "_id": "act_1798221995487_6a47e2",
+      "actorId": "geeooh202@gmail.com",
+      "actorEmail": "geeooh202@gmail.com",
+      "actorName": "geeooh202@gmail.com",
+      "actorRole": "unknown",
+      "action": "login_failed",
+      "resourceType": "auth",
+      "resourceId": "geeooh202@gmail.com",
+      "summary": "Blocked/failed sign-in attempt for geeooh202@gmail.com",
+      "status": "failed",
+      "details": {
+        "ip": "127.0.0.1",
+        "code": null
+      },
+      "createdAt": "2026-12-25T18:06:35.487Z"
+    },
+    {
+      "_id": "act_1798221890352_e9825c",
+      "actorId": "olliedev8@gmail.com",
+      "actorEmail": "olliedev8@gmail.com",
+      "actorName": "olliedev8@gmail.com",
+      "actorRole": "unknown",
+      "action": "login_failed",
+      "resourceType": "auth",
+      "resourceId": "olliedev8@gmail.com",
+      "summary": "Blocked/failed sign-in attempt for olliedev8@gmail.com",
+      "status": "failed",
+      "details": {
+        "ip": "127.0.0.1",
+        "code": null
+      },
+      "createdAt": "2026-12-25T18:04:50.352Z"
+    },
+    {
+      "_id": "act_1798221232610_46479d",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "settings",
+      "resourceId": "",
+      "summary": "Updated portfolio site settings",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-25T17:53:52.610Z"
+    },
+    {
+      "_id": "act_1798214469641_de81fa",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "discover_models",
+      "resourceType": "ai_model_control",
+      "resourceId": "",
+      "summary": "Discovered AI models (gemini: 23 usable, groq: 4 usable)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-25T16:01:09.641Z"
+    },
+    {
+      "_id": "act_1798188903034_636578",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "activate",
+      "resourceType": "theme",
+      "resourceId": "thm_blue",
+      "summary": "Activated site theme \"Electric Cobalt\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-25T08:55:03.034Z"
+    },
+    {
+      "_id": "act_1798188897726_44cf29",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "activate",
+      "resourceType": "theme",
+      "resourceId": "thm_cyan",
+      "summary": "Activated site theme \"Cyber Cyan\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-25T08:54:57.726Z"
+    },
+    {
+      "_id": "act_1798188795114_16a5b4",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "discover_models",
+      "resourceType": "ai_model_control",
+      "resourceId": "",
+      "summary": "Discovered AI models (gemini: 23 usable, groq: 4 usable)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-25T08:53:15.114Z"
+    },
+    {
+      "_id": "act_1798126680084_8a929a",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "test_model",
+      "resourceType": "ai_model_control",
+      "resourceId": "",
+      "summary": "Tested AI model gemini/antigravity-preview-09-2026: degraded (text=false, json=false, interactions=false)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-24T15:38:00.084Z"
+    },
+    {
+      "_id": "act_1798126665727_95fac0",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "discover_models",
+      "resourceType": "ai_model_control",
+      "resourceId": "",
+      "summary": "Discovered AI models (gemini: 23 usable, groq: 4 usable)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-24T15:37:45.727Z"
+    },
+    {
+      "_id": "act_1798126608074_12742c",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "verify_credentials",
+      "resourceType": "ai_model_control",
+      "resourceId": "",
+      "summary": "Verified AI provider credentials (Gemini=true, Groq=true)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-24T15:36:48.074Z"
+    },
+    {
+      "_id": "act_1798126579726_d7b3dd",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "discover_models",
+      "resourceType": "ai_model_control",
+      "resourceId": "",
+      "summary": "Discovered AI models (gemini: 23 usable, groq: 4 usable)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-24T15:36:19.726Z"
+    },
+    {
+      "_id": "act_1798103599151_22b905",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "clear",
+      "resourceType": "admin_ai_history",
+      "resourceId": "",
+      "summary": "Cleared personal AI Copilot chat history",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-24T09:13:19.151Z"
+    },
+    {
+      "_id": "act_1798103585754_1f21d1",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "discover_models",
+      "resourceType": "ai_model_control",
+      "resourceId": "",
+      "summary": "Discovered AI models (gemini: 23 usable, groq: 4 usable)",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-24T09:13:05.754Z"
+    },
     {
       "_id": "act_1798028427282_b93d92",
       "actorId": "owner",

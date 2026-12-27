@@ -41,6 +41,34 @@
       },
       "lastSeenAt": "2026-12-13T19:08:20.550Z",
       "createdAt": "2026-12-13T19:08:20.550Z"
+    },
+    {
+      "_id": "ct_1798315504122_b5a15e",
+      "guestId": "guest_8c5cddde61c25667",
+      "guestTokenHash": "a9f043a85e81ee18aa2d4868a264cc5f2f9b7aa31f88f4619a2543a8489d4f57",
+      "name": "Website Visitor",
+      "channel": "website",
+      "metadata": {
+        "userAgent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 CrKey/1.54.250320",
+        "firstPageUrl": "http://localhost:5000/projects.html",
+        "lastPageUrl": "http://localhost:5000/projects.html"
+      },
+      "lastSeenAt": "2026-12-26T20:05:04.122Z",
+      "createdAt": "2026-12-26T20:05:04.122Z"
+    },
+    {
+      "_id": "ct_1798351967950_54c0ae",
+      "guestId": "guest_922498c72a645c59",
+      "guestTokenHash": "052b54c89ee3674b0d19a4c09da6a30e1167c441ea6aa4bf7b37f42e40c5627c",
+      "name": "Website Visitor",
+      "channel": "website",
+      "metadata": {
+        "userAgent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 CrKey/1.54.250320",
+        "firstPageUrl": "http://localhost:5000/",
+        "lastPageUrl": "http://localhost:5000/"
+      },
+      "lastSeenAt": "2026-12-27T06:12:47.947Z",
+      "createdAt": "2026-12-27T06:12:47.947Z"
     }
   ],
   "conversations": [
@@ -904,10 +932,15 @@
       "visitorName": "ifeh",
       "unreadCount": 0,
       "createdAt": "2026-12-16T21:47:52.638Z",
-      "updatedAt": "2026-12-20T17:51:52.839Z",
+      "updatedAt": "2026-12-25T18:34:24.913Z",
       "lastMessageText": "📎 education.jpg",
       "lastMessageSender": "admin",
-      "lastMessageAt": "2026-12-20T17:51:52.839Z"
+      "lastMessageAt": "2026-12-20T17:51:52.839Z",
+      "assignedTo": {
+        "id": "usr_1796745641261_0d05c9",
+        "name": "Omolade",
+        "email": "geeooh215@gmail.com"
+      }
     },
     {
       "conversationId": "conv_1796469662567_a91ef27900",
@@ -928,6 +961,61 @@
       "lastMessageSender": "admin",
       "lastMessageAt": "2026-12-23T11:09:00.190Z",
       "workflowStatus": "waiting_visitor"
+    },
+    {
+      "conversationId": "conv_1788289670509_t44zxng5e",
+      "visitorName": "Visitor #ng5e",
+      "visitorEmail": "",
+      "channel": "dashboard",
+      "status": "human_active",
+      "workflowStatus": "waiting_visitor",
+      "handoverState": "active",
+      "hasHumanHandover": true,
+      "unreadCount": 0,
+      "metadata": {
+        "shortRef": "0FB32",
+        "hasHumanHandover": true,
+        "isContactForm": false
+      },
+      "createdAt": "2026-12-25T18:34:48.228Z",
+      "updatedAt": "2026-12-25T18:34:48.228Z",
+      "lastMessageText": "hi",
+      "lastMessageSender": "admin",
+      "lastMessageAt": "2026-12-25T18:34:48.228Z"
+    },
+    {
+      "_id": "c_1798315504122_bb58ed",
+      "conversationId": "conv_1798315504122_4756bc115d",
+      "guestId": "guest_8c5cddde61c25667",
+      "channel": "website",
+      "status": "ai_active",
+      "handoverState": "none",
+      "consentMode": "none",
+      "visitorName": "Website Visitor",
+      "pageUrl": "http://localhost:5000/projects.html",
+      "unreadCount": 0,
+      "lastMessageAt": "2026-12-26T20:05:04.131Z",
+      "createdAt": "2026-12-26T20:05:04.122Z",
+      "updatedAt": "2026-12-26T20:05:04.131Z",
+      "lastMessageText": "Hey! Welcome to GEEOOH. Curious about something I've built, exploring an idea, or just want to talk? I'm here to help you find your way around.",
+      "lastMessageSender": "ai"
+    },
+    {
+      "_id": "c_1798351967950_970f41",
+      "conversationId": "conv_1798351967950_4132d94f2d",
+      "guestId": "guest_922498c72a645c59",
+      "channel": "website",
+      "status": "ai_active",
+      "handoverState": "none",
+      "consentMode": "none",
+      "visitorName": "Website Visitor",
+      "pageUrl": "http://localhost:5000/",
+      "unreadCount": 0,
+      "lastMessageAt": "2026-12-27T06:12:47.960Z",
+      "createdAt": "2026-12-27T06:12:47.947Z",
+      "updatedAt": "2026-12-27T06:12:47.960Z",
+      "lastMessageText": "Hey! Welcome to GEEOOH. Curious about something I've built, exploring an idea, or just want to talk? I'm here to help you find your way around.",
+      "lastMessageSender": "ai"
     }
   ],
   "messages": [
@@ -960,13 +1048,14 @@
       "content": "hi",
       "source": "website",
       "clientMessageId": "cmsg_1796399400478_iz00f8",
-      "delivered": false,
-      "deliveryStatus": "sent",
+      "delivered": true,
+      "deliveryStatus": "delivered",
       "read": false,
       "metadata": {
         "platform": "web"
       },
-      "createdAt": "2026-12-04T15:50:00.487Z"
+      "createdAt": "2026-12-04T15:50:00.487Z",
+      "deliveredAt": "2026-12-24T16:24:58.878Z"
     },
     {
       "_id": "msg_1796399422830_3713ee",
@@ -1018,13 +1107,14 @@
       "content": "What can you build?",
       "source": "website",
       "clientMessageId": "cmsg_1796837848925_a64g7p",
-      "delivered": false,
-      "deliveryStatus": "sent",
+      "delivered": true,
+      "deliveryStatus": "delivered",
       "read": false,
       "metadata": {
         "platform": "web"
       },
-      "createdAt": "2026-12-09T17:37:28.932Z"
+      "createdAt": "2026-12-09T17:37:28.932Z",
+      "deliveredAt": "2026-12-24T16:24:58.878Z"
     },
     {
       "_id": "msg_1796837857946_308c21",
@@ -1037,13 +1127,14 @@
       "content": "hi",
       "source": "website",
       "clientMessageId": "cmsg_1796837857943_id518w",
-      "delivered": false,
-      "deliveryStatus": "sent",
+      "delivered": true,
+      "deliveryStatus": "delivered",
       "read": false,
       "metadata": {
         "platform": "web"
       },
-      "createdAt": "2026-12-09T17:37:37.946Z"
+      "createdAt": "2026-12-09T17:37:37.946Z",
+      "deliveredAt": "2026-12-24T16:24:58.878Z"
     },
     {
       "_id": "msg_1796837873096_72f0aa",
@@ -1056,13 +1147,14 @@
       "content": "hi",
       "source": "website",
       "clientMessageId": "cmsg_1796837873091_6m9nhk",
-      "delivered": false,
-      "deliveryStatus": "sent",
+      "delivered": true,
+      "deliveryStatus": "delivered",
       "read": false,
       "metadata": {
         "platform": "web"
       },
-      "createdAt": "2026-12-09T17:37:53.096Z"
+      "createdAt": "2026-12-09T17:37:53.096Z",
+      "deliveredAt": "2026-12-24T16:24:58.878Z"
     },
     {
       "_id": "msg_welcome_1796837881794_e835",
@@ -1092,13 +1184,14 @@
       "content": "What can you build?",
       "source": "website",
       "clientMessageId": "cmsg_1796838255868_ii4nqe",
-      "delivered": false,
-      "deliveryStatus": "sent",
+      "delivered": true,
+      "deliveryStatus": "delivered",
       "read": false,
       "metadata": {
         "platform": "web"
       },
-      "createdAt": "2026-12-09T17:44:15.878Z"
+      "createdAt": "2026-12-09T17:44:15.878Z",
+      "deliveredAt": "2026-12-24T16:24:58.878Z"
     },
     {
       "_id": "msg_welcome_1796838271857_9672",
@@ -1911,13 +2004,14 @@
       "content": "what is a wave?",
       "source": "website",
       "clientMessageId": "cmsg_1797188955171_nrcqta",
-      "delivered": false,
-      "deliveryStatus": "sent",
+      "delivered": true,
+      "deliveryStatus": "delivered",
       "read": false,
       "metadata": {
         "platform": "web"
       },
-      "createdAt": "2026-12-13T19:09:15.188Z"
+      "createdAt": "2026-12-13T19:09:15.188Z",
+      "deliveredAt": "2026-12-24T16:24:58.878Z"
     },
     {
       "_id": "msg_1797191573903_5c0ede",
@@ -1930,13 +2024,14 @@
       "content": "yo",
       "source": "website",
       "clientMessageId": "cmsg_1797191573880_kodn5h",
-      "delivered": false,
-      "deliveryStatus": "sent",
+      "delivered": true,
+      "deliveryStatus": "delivered",
       "read": false,
       "metadata": {
         "platform": "web"
       },
-      "createdAt": "2026-12-13T19:52:53.902Z"
+      "createdAt": "2026-12-13T19:52:53.902Z",
+      "deliveredAt": "2026-12-24T16:24:58.878Z"
     },
     {
       "_id": "msg_1797439197916_b1ce4b",
@@ -1967,14 +2062,15 @@
       "content": "hi",
       "source": "website",
       "clientMessageId": "cmsg_1797457672630_evg73i",
-      "delivered": false,
+      "delivered": true,
       "deliveryStatus": "sent",
       "read": true,
       "metadata": {
         "platform": "web"
       },
       "createdAt": "2026-12-16T21:47:52.638Z",
-      "readAt": "2026-12-16T21:52:27.564Z"
+      "readAt": "2026-12-16T21:52:27.564Z",
+      "deliveredAt": "2026-12-24T16:24:58.878Z"
     },
     {
       "_id": "msg_1797457947564_8890f5",
@@ -2067,9 +2163,64 @@
       "readAt": "2026-12-23T11:09:00.190Z",
       "deliveryStatus": "read",
       "createdAt": "2026-12-23T11:09:00.190Z"
+    },
+    {
+      "_id": "msg_1798223688228_36f47b",
+      "conversationId": "conv_1788289670509_t44zxng5e",
+      "senderType": "admin",
+      "type": "admin",
+      "sender": {
+        "name": "Omolade",
+        "email": "geeooh215@gmail.com"
+      },
+      "content": "hi",
+      "source": "dashboard",
+      "clientMessageId": "adm_1798223688136_cglq0",
+      "delivered": false,
+      "deliveredAt": null,
+      "sentAt": "2026-12-25T18:34:48.228Z",
+      "read": false,
+      "readAt": null,
+      "deliveryStatus": "sent",
+      "createdAt": "2026-12-25T18:34:48.228Z"
+    },
+    {
+      "_id": "msg_welcome_1798315504131_194f",
+      "conversationId": "conv_1798315504122_4756bc115d",
+      "sender": {
+        "name": "GEEOOH Assistant",
+        "email": "assistant@geeooh.dev"
+      },
+      "senderType": "ai",
+      "type": "admin",
+      "content": "Hey! Welcome to GEEOOH. Curious about something I've built, exploring an idea, or just want to talk? I'm here to help you find your way around.",
+      "source": "ai",
+      "clientMessageId": "welcome_conv_1798315504122_4756bc115d",
+      "read": true,
+      "delivered": true,
+      "deliveryStatus": "delivered",
+      "createdAt": "2026-12-26T20:05:04.131Z"
+    },
+    {
+      "_id": "msg_welcome_1798351967960_2b1f",
+      "conversationId": "conv_1798351967950_4132d94f2d",
+      "sender": {
+        "name": "GEEOOH Assistant",
+        "email": "assistant@geeooh.dev"
+      },
+      "senderType": "ai",
+      "type": "admin",
+      "content": "Hey! Welcome to GEEOOH. Curious about something I've built, exploring an idea, or just want to talk? I'm here to help you find your way around.",
+      "source": "ai",
+      "clientMessageId": "welcome_conv_1798351967950_4132d94f2d",
+      "read": true,
+      "delivered": true,
+      "deliveryStatus": "delivered",
+      "createdAt": "2026-12-27T06:12:47.960Z"
     }
   ],
   "handovers": [],
   "channelLogs": [],
-  "whatsappLinks": []
+  "whatsappLinks": [],
+  "revokedUploadFiles": []
 }

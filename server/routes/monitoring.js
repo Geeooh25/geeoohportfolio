@@ -146,6 +146,15 @@ adminMonitoringRouter.patch('/errors/:id/status', (req, res) => {
   return res.json({ success: true, error: out.error });
 });
 
+adminMonitoringRouter.post('/errors/bulk-resolve', (req, res) => {
+  ensureMonitoringIo(req);
+  const category = String(req.body?.category || 'all').trim();
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
+  const note = String(req.body?.note || '').trim();
+  const out = monitoringService.bulkResolveErrors({ category, ids }, req.user, note);
+  return res.json({ success: true, ...out });
+});
+
 adminMonitoringRouter.post('/errors/:id/notes', (req, res) => {
   const text = String(req.body?.note || req.body?.text || '').trim();
   const out = monitoringService.addErrorNote(req.params.id, text, req.user);

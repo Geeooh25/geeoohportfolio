@@ -127,8 +127,8 @@
       setTimeout(snapToTarget, 40);
     });
 
-    if (!window.__geeoohContentLoaded) {
-      window.addEventListener('content-loaded', function () {
+    if (!window.__geeoohCriticalContentLoaded && !window.__geeoohContentLoaded) {
+      window.addEventListener('geeooh:critical-ready', function () {
         requestAnimationFrame(function () {
           setTimeout(snapToTarget, 60);
         });
@@ -139,7 +139,7 @@
   function isDestinationReady(isReplay) {
     if (document.readyState === 'loading') return false;
     if (isReplay) return true;
-    if (window.portfolioApp && !window.__geeoohContentLoaded) return false;
+    if (window.portfolioApp && !window.__geeoohCriticalContentLoaded && !window.__geeoohContentLoaded) return false;
     return true;
   }
 
@@ -175,7 +175,14 @@
         '</div>' +
         '<div class="geeooh-boot-wordmark" id="geeoohBootWordmark" aria-label="GEEOOH">' + letters + '</div>' +
       '</div>' +
-      '<div class="powerup-status-sr" id="powerupStatus" aria-live="polite">Entering GEEOOH…</div>'
+      '<div class="powerup-status-hint" id="powerupStatus" aria-live="polite" hidden>Preparing portfolio…</div>' +
+      '<div class="powerup-recovery" id="powerupRecovery" hidden>' +
+        '<span class="powerup-recovery-msg" id="powerupRecoveryMsg">Loading content is taking longer than expected.</span>' +
+        '<div class="powerup-recovery-actions">' +
+          '<button type="button" class="powerup-rec-btn" id="powerupRetryBtn">Retry</button>' +
+          '<button type="button" class="powerup-rec-btn is-primary" id="powerupContinueBtn">Continue</button>' +
+        '</div>' +
+      '</div>'
     );
   }
 
@@ -402,16 +409,61 @@
         beginRevealAndUnmount(false);
         return;
       }
+
+      var statusEl = document.getElementById('powerupStatus');
+      var recoveryEl = document.getElementById('powerupRecovery');
+      var retryBtn = document.getElementById('powerupRetryBtn');
+      var continueBtn = document.getElementById('powerupContinueBtn');
+
+      if (statusEl) {
+        statusEl.textContent = 'Loading portfolio content…';
+        statusEl.hidden = false;
+        requestAnimationFrame(function () { statusEl.classList.add('is-visible'); });
+      }
+
       contentReadyListener = function () {
         if (isDestinationReady(isReplay)) {
           beginRevealAndUnmount(false);
         }
       };
+      window.addEventListener('geeooh:critical-ready', contentReadyListener);
       window.addEventListener('content-loaded', contentReadyListener);
       window.addEventListener('load', contentReadyListener);
-      readyWaitTimer = setTimeout(function () {
-        beginRevealAndUnmount(false);
-      }, 450);
+
+      var showRecoveryControls = function () {
+        if (finished || revealStarted) return;
+        if (isDestinationReady(isReplay)) {
+          beginRevealAndUnmount(false);
+          return;
+        }
+        if (statusEl) statusEl.textContent = 'Almost there…';
+        if (recoveryEl) recoveryEl.hidden = false;
+      };
+
+      if (retryBtn && !retryBtn.dataset.bound) {
+        retryBtn.dataset.bound = '1';
+        retryBtn.addEventListener('click', function () {
+          if (recoveryEl) recoveryEl.hidden = true;
+          if (statusEl) statusEl.textContent = 'Retrying content load…';
+          if (window.portfolioApp && typeof window.portfolioApp.retryCriticalLoad === 'function') {
+            window.portfolioApp.retryCriticalLoad().catch(function () {});
+          }
+          clearTimeout(readyWaitTimer);
+          readyWaitTimer = setTimeout(showRecoveryControls, 3500);
+        });
+      }
+
+      if (continueBtn && !continueBtn.dataset.bound) {
+        continueBtn.dataset.bound = '1';
+        continueBtn.addEventListener('click', function () {
+          if (window.portfolioApp && typeof window.portfolioApp.ensureCriticalHydrated === 'function') {
+            window.portfolioApp.ensureCriticalHydrated();
+          }
+          beginRevealAndUnmount(false);
+        });
+      }
+
+      readyWaitTimer = setTimeout(showRecoveryControls, 3200);
     }
 
     function beginRevealAndUnmount(immediate) {
@@ -420,6 +472,7 @@
       finished = true;
 
       if (contentReadyListener) {
+        window.removeEventListener('geeooh:critical-ready', contentReadyListener);
         window.removeEventListener('content-loaded', contentReadyListener);
         window.removeEventListener('load', contentReadyListener);
         contentReadyListener = null;
@@ -435,6 +488,10 @@
       if (failsafeTimer) {
         clearTimeout(failsafeTimer);
         failsafeTimer = null;
+      }
+
+      if (!isReplay && window.portfolioApp && typeof window.portfolioApp.ensureCriticalHydrated === 'function') {
+        window.portfolioApp.ensureCriticalHydrated();
       }
 
       unlockAllSvgClips();
@@ -458,7 +515,7 @@
         document.body.classList.remove('boot-active');
       }
 
-      var dissolveMs = isRefresh ? 380 : 480;
+      var dissolveMs = isRefresh ? 300 : 380;
       requestAnimationFrame(function () {
         if (!screen.parentNode) return;
         screen.classList.add('stage-reveal');
@@ -468,10 +525,13 @@
 
     activeCleanup = cleanupResources;
 
-    // Hard safety ceiling so boot never traps visitors under slow networks, offline errors, or throttling
-    var safetyMs = reducedMotion ? 600 : (isRefresh ? 2000 : 6400);
+    // Controlled safety ceiling so boot never traps visitors indefinitely; ensures critical fallback is hydrated before reveal
+    var safetyMs = reducedMotion ? 800 : (isRefresh ? 2600 : 8800);
     failsafeTimer = setTimeout(function () {
       if (!finished) {
+        if (window.portfolioApp && typeof window.portfolioApp.ensureCriticalHydrated === 'function') {
+          window.portfolioApp.ensureCriticalHydrated();
+        }
         beginRevealAndUnmount(false);
       }
     }, safetyMs);
@@ -510,12 +570,12 @@
     var fallbackElapsed = 0;
     var fallbackLast = 0;
     var sent = {};
-    var tStage2 = isRefresh ? 180 : 450;
-    var tCore = isRefresh ? 140 : 450;
-    var tOrbit = isRefresh ? 280 : 1680;
-    var tStage3 = isRefresh ? 460 : 3000;
-    var tStage4 = isRefresh ? 740 : 4000;
-    var tReveal = isRefresh ? 880 : 4520;
+    var tStage2 = isRefresh ? 130 : 180;
+    var tCore = isRefresh ? 110 : 150;
+    var tOrbit = isRefresh ? 250 : 380;
+    var tStage3 = isRefresh ? 480 : 760;
+    var tStage4 = isRefresh ? 640 : 980;
+    var tReveal = isRefresh ? 760 : 1120;
 
     handleMilestone('stage:1');
     function fallbackTick(now) {

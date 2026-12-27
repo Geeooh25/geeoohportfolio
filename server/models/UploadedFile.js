@@ -21,6 +21,8 @@ if (!mongoose) {
       originalName: { type: String, default: '', trim: true },
       size: { type: Number, default: 0 },
       data: { type: Buffer, required: true },
+      cloudinaryUrl: { type: String, default: '', trim: true },
+      cloudinaryPublicId: { type: String, default: '', trim: true },
       uploaderEmail: { type: String, default: '', trim: true, lowercase: true }
     },
     {

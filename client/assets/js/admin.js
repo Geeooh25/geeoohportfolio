@@ -101,7 +101,7 @@
         if (res.ok) {
           return await this.parseResponseJson(res);
         }
-        if (res.status === 404) {
+        if (res.status === 404 && options.retryWithoutApiPrefix) {
           var altUrl = fullUrl.indexOf('/api/v1') !== -1
             ? fullUrl.replace('/api/v1', '')
             : fullUrl.replace(/(\/\/[^/]+)?(\/.*)/, '$1/api/v1$2');

@@ -215,7 +215,9 @@ function sanitizeTelegramSummary(rawSummary = '', maxLen = 260) {
 
   // Redact secrets, tokens, auth blobs, URLs with credentials, and noisy Gmail ESMTP trace suffixes
   text = text
-    .replace(/\b(GEMINI_API_KEY|GROQ_API_KEY|JWT_SECRET|ADMIN_PASSWORD|SMTP_PASS|SMTP_USER|SMTP_FROM|OWNER_NOTIFY_EMAIL|OWNER_ALERT_EMAIL|CLOUDINARY_API_SECRET|TELEGRAM_BOT_TOKEN|TELEGRAM_WEBHOOK_SECRET|WHATSAPP_CLOUD_TOKEN|WHATSAPP_APP_SECRET|MONGODB_URI|TOTP_ENCRYPTION_KEY|GITHUB_TOKEN)\s*[:=]\s*[^\s\n"'`]+/gi, '$1=[REDACTED]')
+    .replace(/\b(GEMINI_API_KEY|GROQ_API_KEY|JWT_SECRET|ADMIN_PASSWORD|GOOGLE_CLIENT_SECRET|GOOGLE_REFRESH_TOKEN|GMAIL_SENDER_EMAIL|SMTP_PASS|SMTP_USER|SMTP_FROM|OWNER_NOTIFY_EMAIL|OWNER_ALERT_EMAIL|CLOUDINARY_API_SECRET|TELEGRAM_BOT_TOKEN|TELEGRAM_WEBHOOK_SECRET|WHATSAPP_CLOUD_TOKEN|WHATSAPP_APP_SECRET|MONGODB_URI|TOTP_ENCRYPTION_KEY|GITHUB_TOKEN|client_secret|refresh_token|access_token)\s*[:=]\s*[^\s\n,"'`]+/gi, '$1=[REDACTED]')
+    .replace(/\bya29\.[0-9A-Za-z._-]{10,}\b/g, '[REDACTED_GOOGLE_TOKEN]')
+    .replace(/\b1\/\/[0-9A-Za-z._-]{10,}\b/g, '[REDACTED_REFRESH_TOKEN]')
     .replace(/\bAUTH\s+(?:PLAIN|LOGIN)\s+[A-Za-z0-9+/=]{6,}/gi, 'AUTH [REDACTED]')
     .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}/gi, '$1 [REDACTED]')
     .replace(/([a-z]+:\/\/)([^:@/\s]+):([^@/\s]+)@/gi, '$1[user]:[REDACTED]@')
@@ -225,6 +227,12 @@ function sanitizeTelegramSummary(rawSummary = '', maxLen = 260) {
     .replace(/[.\s]+$/, '')
     .trim();
 
+  if (process.env.GOOGLE_CLIENT_SECRET && process.env.GOOGLE_CLIENT_SECRET.length >= 4) {
+    text = text.split(process.env.GOOGLE_CLIENT_SECRET).join('[REDACTED]');
+  }
+  if (process.env.GOOGLE_REFRESH_TOKEN && process.env.GOOGLE_REFRESH_TOKEN.length >= 4) {
+    text = text.split(process.env.GOOGLE_REFRESH_TOKEN).join('[REDACTED]');
+  }
   if (process.env.SMTP_PASS && process.env.SMTP_PASS.length >= 4) {
     text = text.split(process.env.SMTP_PASS).join('[REDACTED]');
   }

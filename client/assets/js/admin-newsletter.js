@@ -562,7 +562,7 @@
         const emailNote = res?.emailSent
           ? ' Welcome email sent.'
           : res?.emailStatus === 'not_configured'
-            ? ' (Subscription saved; SMTP outbound email not configured.)'
+            ? ' (Subscription saved; outbound email not configured.)'
             : '';
         if (feedback) {
           feedback.className = 'admin-banner-alert is-success';

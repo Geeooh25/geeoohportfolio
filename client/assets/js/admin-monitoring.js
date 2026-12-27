@@ -712,7 +712,8 @@
     document.getElementById('monNtfChanTelegram').checked = Boolean(prefs.channels?.telegram);
 
     const smtpHint = document.getElementById('monNtfSmtpHint');
-    if (smtpHint) smtpHint.textContent = avail.email ? '(SMTP ready)' : '(SMTP env not configured)';
+    const emailProvLabel = avail.emailProvider === 'smtp' ? 'SMTP' : 'Gmail API';
+    if (smtpHint) smtpHint.textContent = avail.email ? `(${emailProvLabel} ready)` : `(${emailProvLabel} env not configured)`;
     const tgHint = document.getElementById('monNtfTgHint');
     if (tgHint) tgHint.textContent = avail.telegram ? '(Bot connected)' : '(Telegram env not configured)';
 
@@ -826,6 +827,38 @@
         await Promise.all([loadErrors(), loadOverview()]);
       } catch (err) {
         toast(err?.message || 'Retention cleanup failed.', 'error');
+      } finally {
+        if (window.Admin) window.Admin.setButtonBusy(btn, false);
+      }
+    });
+
+    document.getElementById('monBulkResolveBtn')?.addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      const category = document.getElementById('monErrCategory')?.value || 'all';
+      const source = document.getElementById('monErrSource')?.value || 'all';
+      const ok = window.Admin?.confirm
+        ? await window.Admin.confirm({
+            title: 'Resolve Open Error Groups',
+            message: category !== 'all'
+              ? `Mark all open/acknowledged errors in category "${category}" as resolved?`
+              : 'Mark all open/acknowledged error groups in the log as resolved? (New occurrences will automatically re-open if an issue recurs.)',
+            confirmLabel: 'Resolve Open Errors'
+          })
+        : true;
+      if (!ok) return;
+      if (window.Admin) window.Admin.setButtonBusy(btn, true, 'Resolving...');
+      try {
+        const res = await window.api.bulkResolveMonitoringErrors({ category, source });
+        const count = Number(res?.resolvedCount || 0);
+        toast(
+          count > 0
+            ? `Resolved ${count} open error group${count === 1 ? '' : 's'}.`
+            : 'No open or acknowledged error groups matched.',
+          count > 0 ? 'success' : 'info'
+        );
+        await Promise.all([loadErrors(), loadOverview()]);
+      } catch (err) {
+        toast(err?.message || 'Bulk resolve failed.', 'error');
       } finally {
         if (window.Admin) window.Admin.setButtonBusy(btn, false);
       }
