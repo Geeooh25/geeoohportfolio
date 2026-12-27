@@ -57,53 +57,61 @@ async function getMergedAdminCollection(jsonItems, modelPath, normalizer, keyFn)
   }
 }
 
+const {
+  setNoStoreHeaders,
+  renderMaintenanceHtml,
+  buildMaintenancePreviewSettings
+} = require('../middleware/maintenance');
+const { getPublicMaintenanceView } = require('../utils/maintenanceUtils');
+const teamChatService = require('../services/teamChatService');
+const commsNotificationService = require('../services/commsNotificationService');
+
 // ===== ADMIN DASHBOARD STATS & ACTIVITY =====
-router.get('/stats', requireRole('admin', 'editor', 'viewer'), async (_req, res) => {
+router.get('/stats', requireRole('admin', 'editor', 'viewer'), async (req, res) => {
+  setNoStoreHeaders(res);
   try {
-    let projects = await projectSyncService.listAdminProjects();
-    let blogStats = await blogSyncService.getBlogStats();
+    const [projects, blogStats, skills, experiences, testimonials] = await Promise.all([
+      projectSyncService.listAdminProjects(),
+      blogSyncService.getBlogStats(),
+      cmsCollectionSyncService.listAdminSkills(),
+      cmsCollectionSyncService.listAdminExperiences(),
+      cmsCollectionSyncService.listAdminTestimonials()
+    ]);
     const subscribers = cmsStore.listSubscribers({});
-    let skills = await cmsCollectionSyncService.listAdminSkills();
-    let experiences = await cmsCollectionSyncService.listAdminExperiences();
-    let testimonials = await cmsCollectionSyncService.listAdminTestimonials();
     const themes = cmsStore.listThemes({ includeInactive: true });
 
     let visibleConversations = 0;
     let unreadMessages = 0;
-    let mongoReadOk = false;
 
     if (isMongoReady()) {
-
-      try {
-        const Conversation = require('../models/Conversation');
-        const Message = require('../models/Message');
-        const commsPolicy = require('../services/commsPolicyService');
-        const convs = await Conversation.find({
-          $or: [
-            { 'metadata.isContactForm': true },
-            { 'metadata.hasHumanHandover': true },
-            { status: { $in: ['waiting', 'human_active', 'resolved', 'closed'] } }
-          ]
-        })
-          .select('conversationId assignedTo status metadata unreadCount')
-          .lean();
-        const visibleConvs = convs.filter((c) => commsPolicy.canAccessVisitorConversation(c, req.user));
-        visibleConversations = visibleConvs.length;
-        unreadMessages = visibleConvs.reduce((sum, c) => sum + Number(c.unreadCount || 0), 0);
-        if (!visibleConversations && commsPolicy.isOwnerActor(req.user)) {
-          unreadMessages = await Message.countDocuments({ read: false, senderType: 'visitor' });
-        }
-        mongoReadOk = true;
-      } catch (_) {}
-    }
-
-    if (!mongoReadOk) {
+      const Conversation = require('../models/Conversation');
+      const Message = require('../models/Message');
+      const commsPolicy = require('../services/commsPolicyService');
+      const convs = await Conversation.find({
+        $or: [
+          { 'metadata.isContactForm': true },
+          { 'metadata.hasHumanHandover': true },
+          { status: { $in: ['waiting', 'human_active', 'resolved', 'closed'] } }
+        ]
+      })
+        .select('conversationId assignedTo status metadata unreadCount')
+        .lean();
+      const visibleConvs = convs.filter((c) => commsPolicy.canAccessVisitorConversation(c, req.user));
+      visibleConversations = visibleConvs.length;
+      unreadMessages = visibleConvs.reduce((sum, c) => sum + Number(c.unreadCount || 0), 0);
+      if (!visibleConversations && commsPolicy.isOwnerActor(req.user)) {
+        unreadMessages = await Message.countDocuments({ read: false, senderType: 'visitor' });
+      }
+    } else {
       const fb = chatFallbackStore.getDashboardConversationCounts(req.user);
       visibleConversations = fb.visibleConversations;
       unreadMessages = fb.unreadMessages;
     }
 
-    res.json({
+    const teamUnread = teamChatService.getTotalUnreadForUser(req.user);
+    const newNotifications = commsNotificationService.getNewNotificationCount(req.user);
+
+    return res.json({
       success: true,
       stats: {
         projects: projects.length,
@@ -120,40 +128,20 @@ router.get('/stats', requireRole('admin', 'editor', 'viewer'), async (_req, res)
         subscribers: subscribers.filter((s) => s.status === 'active').length,
         totalSubscribers: subscribers.length,
         unreadMessages,
+        teamUnread,
+        newNotifications,
+        totalCommsUnread: Number(unreadMessages || 0) + Number(teamUnread || 0) + Number(newNotifications || 0),
         conversations: visibleConversations
       }
     });
   } catch (err) {
-    res.status(200).json({
-      success: true,
-      warning: err?.message || 'Partial stats fallback',
-      stats: {
-        projects: 0,
-        publishedProjects: 0,
-        incompleteProjects: 0,
-        blogs: 0,
-        publishedBlogs: 0,
-        blogLikes: 0,
-        blogViews: 0,
-        skills: 0,
-        experiences: 0,
-        testimonials: 0,
-        themes: 0,
-        subscribers: 0,
-        totalSubscribers: 0,
-        unreadMessages: 0,
-        conversations: 0
-      }
+    console.error('[admin/stats] Failed to load dashboard statistics:', err);
+    return res.status(err?.status || 500).json({
+      success: false,
+      message: err?.message || 'Failed to load dashboard statistics.'
     });
   }
 });
-
-const {
-  setNoStoreHeaders,
-  renderMaintenanceHtml,
-  buildMaintenancePreviewSettings
-} = require('../middleware/maintenance');
-const { getPublicMaintenanceView } = require('../utils/maintenanceUtils');
 
 router.get('/activity', requireRole('admin', 'editor', 'viewer'), (req, res) => {
   setNoStoreHeaders(res);

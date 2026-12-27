@@ -4,8 +4,16 @@ const { requireRole } = require('../middleware/auth');
 const blogSyncService = require('../services/blogSyncService');
 
 router.get('/stats', requireRole('admin', 'editor', 'viewer'), async (_req, res) => {
-  const stats = await blogSyncService.getBlogStats();
-  return res.json({ success: true, stats });
+  try {
+    const stats = await blogSyncService.getBlogStats();
+    return res.json({ success: true, stats });
+  } catch (err) {
+    console.error('[blogs/stats] Failed to load blog statistics:', err);
+    return res.status(err?.status || 500).json({
+      success: false,
+      message: err?.message || 'Failed to load blog statistics.'
+    });
+  }
 });
 
 router.get('/', requireRole('admin', 'editor', 'viewer'), async (req, res) => {
