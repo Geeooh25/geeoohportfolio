@@ -794,89 +794,633 @@ function createInitialSeedData() {
   };
 }
 
+const { writeAtomicSync } = require('./atomicJsonStore');
+
+// ===== MONGODB CMS STATE PERSISTENCE (PHASE 1) =====
+const CMS_MONGO_DOMAINS = Object.freeze([
+  { domain: 'settings', docId: 'cms_settings_v1' },
+  { domain: 'themes', docId: 'cms_themes_v1' },
+  { domain: 'users', docId: 'cms_users_v1' },
+  { domain: 'newsletter', docId: 'cms_newsletter_v1' },
+  { domain: 'media_catalog', docId: 'cms_media_catalog_v1' },
+  { domain: 'activity', docId: 'cms_activity_v1' },
+  { domain: 'markers_likes', docId: 'cms_markers_likes_v1' }
+]);
+const CMS_DOMAIN_DOC_MAP = new Map(CMS_MONGO_DOMAINS.map((d) => [d.domain, d.docId]));
+const CMS_ALL_DOC_IDS = CMS_MONGO_DOMAINS.map((d) => d.docId);
+const CMS_INIT_ENV_KEY = 'CMS_FORCE_JSON_INIT';
+const CMS_INIT_ENV_VALUE = 'replace_cms_state_from_json_once';
+
+let cachedStore = null;
+let cachedFileMtimeMs = null;
+let cachedFileSize = null;
+let mongoHydrated = false;
+let hydrationPromise = null;
+let initInProgress = false;
+let lastHydratedAt = null;
+let lastMongoError = null;
+let mongoConnectionListenerBound = false;
+let dirtyRetryTimer = null;
+let dirtyRetryAttempt = 0;
+
+const pendingDirtyDomains = new Set();
+const lastSyncedHashes = {};
+const lastKnownHashes = {};
+const domainRevisions = {};
+const domainWriteChains = {};
+
+function getCmsStateModel() {
+  try {
+    return require('../models/CmsState');
+  } catch (_) {
+    return null;
+  }
+}
+
+function isMongoReady() {
+  try {
+    const mongoose = require('mongoose');
+    return Boolean(mongoose && mongoose.connection && mongoose.connection.readyState === 1);
+  } catch (_) {
+    return false;
+  }
+}
+
+function ensureMongoReconnectListener() {
+  if (mongoConnectionListenerBound) return;
+  try {
+    const mongoose = require('mongoose');
+    if (mongoose && mongoose.connection && typeof mongoose.connection.on === 'function') {
+      mongoConnectionListenerBound = true;
+      const handleReconnect = () => {
+        if (!mongoHydrated) {
+          hydrateFromMongoIfAvailable().catch((err) => {
+            console.error('[cmsStoreService] Reconnect hydration failed:', err?.message || err);
+          });
+        } else if (pendingDirtyDomains.size > 0) {
+          flushPendingMongoWrites().catch((err) => {
+            console.error('[cmsStoreService] Reconnect dirty-domain flush failed:', err?.message || err);
+          });
+        }
+      };
+      mongoose.connection.on('connected', handleReconnect);
+      mongoose.connection.on('reconnected', handleReconnect);
+    }
+  } catch (_) {}
+}
+
+function stableSerialize(value) {
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return '[' + value.map((item) => (item === undefined ? 'null' : stableSerialize(item))).join(',') + ']';
+  }
+  const keys = Object.keys(value).sort();
+  const parts = [];
+  for (const k of keys) {
+    const v = value[k];
+    if (v === undefined || typeof v === 'function') continue;
+    parts.push(JSON.stringify(k) + ':' + stableSerialize(v));
+  }
+  return '{' + parts.join(',') + '}';
+}
+
+function hashDomainSlice(domain, store) {
+  const slice = extractDomainSlice(domain, store);
+  return crypto.createHash('sha256').update(stableSerialize(slice)).digest('hex');
+}
+
+function captureAllDomainHashes(targetMap, store) {
+  for (const { domain } of CMS_MONGO_DOMAINS) {
+    targetMap[domain] = hashDomainSlice(domain, store);
+  }
+}
+
+function dedupeUsersList(rawUsers) {
+  if (!Array.isArray(rawUsers)) return [];
+  const byEmail = new Map();
+  const seenIds = new Set();
+
+  for (const raw of rawUsers) {
+    if (!raw || typeof raw !== 'object') continue;
+    const cleanEmail = String(raw.email || '').trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) continue;
+
+    const existing = byEmail.get(cleanEmail);
+    const rawTs = Date.parse(raw.updatedAt || raw.lastLoginAt || raw.createdAt || 0) || 0;
+    const exTs = existing ? (Date.parse(existing.updatedAt || existing.lastLoginAt || existing.createdAt || 0) || 0) : -1;
+
+    if (!existing || rawTs >= exTs) {
+      const mergedHistory = Array.isArray(raw.accessHistory) && raw.accessHistory.length
+        ? raw.accessHistory
+        : (Array.isArray(existing?.accessHistory) ? existing.accessHistory : []);
+      let candidateId = String(raw._id || existing?._id || ('usr_' + sha256(cleanEmail).slice(0, 12))).trim();
+      if (seenIds.has(candidateId) && existing?._id !== candidateId) {
+        candidateId = 'usr_' + sha256(cleanEmail).slice(0, 12);
+      }
+      byEmail.set(cleanEmail, {
+        ...(existing || {}),
+        ...raw,
+        _id: candidateId,
+        email: cleanEmail,
+        role: ['admin', 'editor', 'viewer'].includes(raw.role) ? raw.role : (existing?.role || 'viewer'),
+        active: raw.active !== undefined ? raw.active !== false : (existing?.active !== false),
+        passwordHash: raw.passwordHash || existing?.passwordHash || '',
+        accessHistory: mergedHistory
+      });
+      seenIds.add(candidateId);
+    } else if (existing && !existing.passwordHash && raw.passwordHash) {
+      existing.passwordHash = raw.passwordHash;
+    }
+  }
+  return Array.from(byEmail.values());
+}
+
+function dedupeDeletedUsersHistoryList(rawHistory) {
+  if (!Array.isArray(rawHistory)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of rawHistory) {
+    if (!item || typeof item !== 'object') continue;
+    const email = String(item.email || '').trim().toLowerCase();
+    const id = String(item._id || '').trim();
+    const deletedAt = String(item.deletedAt || '').trim();
+    const key = `${id}::${email}::${deletedAt}`;
+    if (!email && !id) continue;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ ...item, ...(email ? { email } : {}) });
+    if (out.length >= 200) break;
+  }
+  return out;
+}
+
+function subscriberPriorityScore(sub) {
+  const status = String(sub?.status || '').toLowerCase();
+  if (status === 'active') return 3;
+  if (status === 'pending') return 2;
+  if (status === 'unsubscribed') return 1;
+  return 0;
+}
+
+function dedupeSubscribersList(rawSubscribers) {
+  if (!Array.isArray(rawSubscribers)) return [];
+  const byEmail = new Map();
+  for (const raw of rawSubscribers) {
+    if (!raw || typeof raw !== 'object') continue;
+    const cleanEmail = String(raw.email || '').trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) continue;
+    const existing = byEmail.get(cleanEmail);
+    if (!existing) {
+      byEmail.set(cleanEmail, {
+        ...raw,
+        _id: String(raw._id || ('sub_' + sha256(cleanEmail).slice(0, 12))),
+        email: cleanEmail
+      });
+      continue;
+    }
+    const rawTs = Date.parse(raw.confirmedAt || raw.unsubscribedAt || raw.updatedAt || raw.createdAt || 0) || 0;
+    const exTs = Date.parse(existing.confirmedAt || existing.unsubscribedAt || existing.updatedAt || existing.createdAt || 0) || 0;
+    const preferRaw = rawTs > exTs || (rawTs === exTs && subscriberPriorityScore(raw) >= subscriberPriorityScore(existing));
+    if (preferRaw) {
+      byEmail.set(cleanEmail, {
+        ...existing,
+        ...raw,
+        _id: String(existing._id || raw._id || ('sub_' + sha256(cleanEmail).slice(0, 12))),
+        email: cleanEmail
+      });
+    }
+  }
+  return Array.from(byEmail.values());
+}
+
+function dedupeCampaignsList(rawCampaigns) {
+  if (!Array.isArray(rawCampaigns)) return [];
+  const byId = new Map();
+  for (const raw of rawCampaigns) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = String(raw._id || '').trim();
+    if (!id) continue;
+    const existing = byId.get(id);
+    const rawTs = Date.parse(raw.updatedAt || raw.lastSentAt || raw.createdAt || 0) || 0;
+    const exTs = existing ? (Date.parse(existing.updatedAt || existing.lastSentAt || existing.createdAt || 0) || 0) : -1;
+    if (!existing || rawTs >= exTs) {
+      byId.set(id, { ...raw, _id: id });
+    }
+  }
+  return Array.from(byId.values());
+}
+
+function dedupeMediaAssetsList(rawAssets) {
+  if (!Array.isArray(rawAssets)) return [];
+  const byId = new Map();
+  let seenResume = false;
+  for (const raw of rawAssets) {
+    if (!raw || typeof raw !== 'object') continue;
+    const id = String(raw._id || '').trim();
+    if (!id) continue;
+    if (raw.category === 'resume') {
+      if (seenResume) continue;
+      seenResume = true;
+    }
+    if (!byId.has(id)) {
+      byId.set(id, { ...raw, _id: id });
+    }
+  }
+  return Array.from(byId.values());
+}
+
+function dedupeActivityLogsList(rawLogs) {
+  if (!Array.isArray(rawLogs)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const raw of rawLogs) {
+    if (!raw || typeof raw !== 'object') continue;
+    const key = String(raw._id || `${raw.createdAt || ''}::${raw.action || ''}::${raw.summary || ''}`);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(raw);
+    if (out.length >= 500) break;
+  }
+  return out;
+}
+
+function normalizeBlogLikesMap(rawLikes) {
+  if (!rawLikes || typeof rawLikes !== 'object' || Array.isArray(rawLikes)) return {};
+  const out = {};
+  for (const [blogId, bucket] of Object.entries(rawLikes)) {
+    if (!blogId || !bucket || typeof bucket !== 'object' || Array.isArray(bucket)) continue;
+    out[blogId] = { ...bucket };
+  }
+  return out;
+}
+
+function normalizeSettingsObject(rawSettings, seedSettings) {
+  const src = rawSettings && typeof rawSettings === 'object' ? rawSettings : {};
+  const mergedSeo = { ...seedSettings.seo, ...(src.seo || {}) };
+  if (!mergedSeo.canonicalBase || mergedSeo.canonicalBase === 'https://geeooh.dev') {
+    mergedSeo.canonicalBase = seedSettings.seo.canonicalBase;
+  }
+  return {
+    ...seedSettings,
+    ...src,
+    heroSection: { ...seedSettings.heroSection, ...(src.heroSection || {}) },
+    aboutSection: { ...seedSettings.aboutSection, ...(src.aboutSection || {}) },
+    newsletterSection: { ...seedSettings.newsletterSection, ...(src.newsletterSection || {}) },
+    contactInfo: { ...seedSettings.contactInfo, ...(src.contactInfo || {}) },
+    socialLinks: { ...seedSettings.socialLinks, ...(src.socialLinks || {}) },
+    seo: mergedSeo,
+    discoveryRing: { ...seedSettings.discoveryRing, ...(src.discoveryRing || {}) },
+    footerSection: { ...seedSettings.footerSection, ...(src.footerSection || {}) },
+    emailBranding: normalizeEmailBranding(src.emailBranding || {}, seedSettings.emailBranding),
+    visitorAccessPolicy: normalizeVisitorAccessPolicy(src.visitorAccessPolicy || {}, seedSettings.visitorAccessPolicy),
+    teamCommunication: normalizeTeamCommunication(src.teamCommunication || {}, seedSettings.teamCommunication),
+    maintenance: normalizeMaintenanceSettings(
+      src.maintenance || {},
+      src.maintenance || {},
+      {
+        strict: false,
+        fallbackEmail: src.contactInfo?.email || seedSettings.contactInfo.email
+      }
+    )
+  };
+}
+
+function normalizeParsedStore(parsed = {}, seedInput = null) {
+  const seed = seedInput || createInitialSeedData();
+  const mergedSettings = normalizeSettingsObject(parsed.settings || {}, seed.settings);
+  const themes = normalizeThemesList(parsed.themes, mergedSettings.accentColor || 'orange');
+  const activeDef = themes.find((t) => t.isDefault) || themes[0];
+  if (activeDef) mergedSettings.accentColor = activeDef.slug;
+  const markers = normalizeDeletedTestimonialMarkers(parsed.deletedTestimonialMarkers);
+  return {
+    ...seed,
+    ...parsed,
+    settings: mergedSettings,
+    themes,
+    projects: Array.isArray(parsed.projects)
+      ? parsed.projects.map((p, idx) => normalizeStoredProject(p, idx)).filter(Boolean)
+      : seed.projects,
+    blogs: Array.isArray(parsed.blogs)
+      ? parsed.blogs.map((b, idx) => normalizeStoredBlog(b, idx)).filter(Boolean)
+      : seed.blogs,
+    blogLikes: normalizeBlogLikesMap(parsed.blogLikes),
+    newsletterSubscribers: dedupeSubscribersList(parsed.newsletterSubscribers),
+    newsletterCampaigns: dedupeCampaignsList(parsed.newsletterCampaigns),
+    skills: Array.isArray(parsed.skills)
+      ? parsed.skills.map((s, idx) => normalizeStoredSkill(s, idx)).filter(Boolean)
+      : seed.skills,
+    experiences: Array.isArray(parsed.experiences)
+      ? parsed.experiences.map((e, idx) => normalizeStoredExperience(e, idx)).filter(Boolean)
+      : seed.experiences,
+    testimonials: Array.isArray(parsed.testimonials)
+      ? parsed.testimonials
+        .map((t, idx) => normalizeStoredTestimonial(t, idx))
+        .filter((t) => Boolean(t) && !isTestimonialDeletedWithMarkers(t, null, markers))
+      : seed.testimonials.filter((t) => !isTestimonialDeletedWithMarkers(t, null, markers)),
+    deletedTestimonialMarkers: markers,
+    users: dedupeUsersList(parsed.users),
+    deletedUsersHistory: dedupeDeletedUsersHistoryList(parsed.deletedUsersHistory),
+    activityLogs: dedupeActivityLogsList(parsed.activityLogs),
+    mediaAssets: dedupeMediaAssetsList(parsed.mediaAssets)
+  };
+}
+
+function extractDomainSlice(domain, store) {
+  const s = store || {};
+  let rawSlice = {};
+  switch (domain) {
+    case 'settings':
+      rawSlice = { settings: s.settings && typeof s.settings === 'object' ? s.settings : {} };
+      break;
+    case 'themes':
+      rawSlice = { themes: Array.isArray(s.themes) ? s.themes : [] };
+      break;
+    case 'users':
+      rawSlice = {
+        users: dedupeUsersList(s.users),
+        deletedUsersHistory: dedupeDeletedUsersHistoryList(s.deletedUsersHistory)
+      };
+      break;
+    case 'newsletter':
+      rawSlice = {
+        newsletterSubscribers: dedupeSubscribersList(s.newsletterSubscribers),
+        newsletterCampaigns: dedupeCampaignsList(s.newsletterCampaigns)
+      };
+      break;
+    case 'media_catalog':
+      rawSlice = {
+        mediaAssets: dedupeMediaAssetsList(s.mediaAssets)
+      };
+      break;
+    case 'activity':
+      rawSlice = {
+        activityLogs: dedupeActivityLogsList(s.activityLogs)
+      };
+      break;
+    case 'markers_likes':
+      rawSlice = {
+        deletedTestimonialMarkers: normalizeDeletedTestimonialMarkers(s.deletedTestimonialMarkers),
+        blogLikes: normalizeBlogLikesMap(s.blogLikes)
+      };
+      break;
+    default:
+      rawSlice = {};
+      break;
+  }
+  return JSON.parse(JSON.stringify(rawSlice));
+}
+
+function applyDomainSliceToParsed(parsedTarget, domain, sliceData, seed) {
+  const d = sliceData && typeof sliceData === 'object' ? sliceData : {};
+  switch (domain) {
+    case 'settings': {
+      const rawSettings = d.settings && typeof d.settings === 'object' ? d.settings : d;
+      parsedTarget.settings = normalizeSettingsObject(rawSettings, seed.settings);
+      break;
+    }
+    case 'themes': {
+      const rawThemes = Array.isArray(d.themes) ? d.themes : (Array.isArray(d) ? d : []);
+      parsedTarget.themes = rawThemes;
+      break;
+    }
+    case 'users': {
+      parsedTarget.users = dedupeUsersList(d.users);
+      parsedTarget.deletedUsersHistory = dedupeDeletedUsersHistoryList(d.deletedUsersHistory);
+      break;
+    }
+    case 'newsletter': {
+      parsedTarget.newsletterSubscribers = dedupeSubscribersList(d.newsletterSubscribers);
+      parsedTarget.newsletterCampaigns = dedupeCampaignsList(d.newsletterCampaigns);
+      break;
+    }
+    case 'media_catalog': {
+      parsedTarget.mediaAssets = dedupeMediaAssetsList(d.mediaAssets);
+      break;
+    }
+    case 'activity': {
+      parsedTarget.activityLogs = dedupeActivityLogsList(d.activityLogs);
+      break;
+    }
+    case 'markers_likes': {
+      parsedTarget.deletedTestimonialMarkers = normalizeDeletedTestimonialMarkers(d.deletedTestimonialMarkers);
+      parsedTarget.blogLikes = normalizeBlogLikesMap(d.blogLikes);
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+function recordMongoPersistError(domain, err) {
+  const message = err?.message || String(err || 'Unknown MongoDB persistence error');
+  lastMongoError = {
+    domain,
+    message,
+    at: new Date().toISOString()
+  };
+  console.error(`[cmsStoreService] MongoDB persistence failed for domain "${domain}":`, message);
+  try {
+    require('./monitoringService').captureError({
+      source: 'backend',
+      category: 'database',
+      severity: 'critical',
+      module: 'cms-store-mongo',
+      errorType: err?.name || 'CmsMongoPersistError',
+      message: `Failed persisting CMS domain "${domain}" to MongoDB: ${message}`,
+      stack: err?.stack || '',
+      context: { domain }
+    });
+  } catch (_) {}
+}
+
+function scheduleDirtyDomainRetry() {
+  if (dirtyRetryTimer || pendingDirtyDomains.size === 0) return;
+  const delayMs = Math.min(30000, 2000 * Math.pow(2, Math.min(dirtyRetryAttempt, 4)));
+  dirtyRetryAttempt += 1;
+  dirtyRetryTimer = setTimeout(() => {
+    dirtyRetryTimer = null;
+    if (pendingDirtyDomains.size === 0) {
+      dirtyRetryAttempt = 0;
+      return;
+    }
+    if (isMongoReady() && mongoHydrated) {
+      flushPendingMongoWrites().catch((err) => {
+        console.error('[cmsStoreService] Retry flush error:', err?.message || err);
+      });
+    } else if (isMongoReady() && !mongoHydrated) {
+      hydrateFromMongoIfAvailable().catch((err) => {
+        console.error('[cmsStoreService] Deferred hydration retry error:', err?.message || err);
+      });
+    } else {
+      scheduleDirtyDomainRetry();
+    }
+  }, delayMs);
+  if (typeof dirtyRetryTimer.unref === 'function') {
+    dirtyRetryTimer.unref();
+  }
+}
+
+function enqueueDomainMongoWrite(domain, sliceData, snapshotHash) {
+  const Model = getCmsStateModel();
+  const docId = CMS_DOMAIN_DOC_MAP.get(domain);
+  if (!Model || !docId || !isMongoReady()) {
+    pendingDirtyDomains.add(domain);
+    scheduleDirtyDomainRetry();
+    return Promise.resolve({ ok: false, queued: true });
+  }
+
+  const prevChain = domainWriteChains[domain] || Promise.resolve();
+  const nextChain = prevChain
+    .catch(() => {})
+    .then(async () => {
+      const nextRev = (Number(domainRevisions[domain]) || 0) + 1;
+      const nowIso = new Date().toISOString();
+      const updatedDoc = await Model.findOneAndUpdate(
+        { _id: docId },
+        {
+          $set: {
+            _id: docId,
+            domain,
+            version: 1,
+            revision: nextRev,
+            data: sliceData,
+            updatedAt: nowIso
+          }
+        },
+        {
+          upsert: true,
+          returnDocument: 'after'
+        }
+      ).lean();
+
+      domainRevisions[domain] = Number(updatedDoc?.revision || nextRev);
+      lastSyncedHashes[domain] = snapshotHash;
+
+      // Clear dirty flag only if no newer local mutation changed the domain while write was in flight
+      if (cachedStore && hashDomainSlice(domain, cachedStore) === snapshotHash) {
+        pendingDirtyDomains.delete(domain);
+        if (pendingDirtyDomains.size === 0) {
+          dirtyRetryAttempt = 0;
+        }
+      } else if (cachedStore) {
+        pendingDirtyDomains.add(domain);
+      }
+      return { ok: true, domain, revision: domainRevisions[domain] };
+    })
+    .catch((err) => {
+      pendingDirtyDomains.add(domain);
+      recordMongoPersistError(domain, err);
+      scheduleDirtyDomainRetry();
+      return { ok: false, domain, error: err?.message || String(err) };
+    });
+
+  domainWriteChains[domain] = nextChain;
+  return nextChain;
+}
+
+async function flushPendingMongoWrites() {
+  const store = cachedStore || loadStore();
+  if (!isMongoReady()) {
+    return {
+      ok: false,
+      reason: 'mongo_not_ready',
+      flushed: [],
+      pending: Array.from(pendingDirtyDomains)
+    };
+  }
+  if (!mongoHydrated) {
+    await hydrateFromMongoIfAvailable();
+  }
+
+  const domainsToFlush = Array.from(pendingDirtyDomains);
+  const promises = [];
+  for (const domain of domainsToFlush) {
+    const slice = extractDomainSlice(domain, store);
+    const hash = hashDomainSlice(domain, store);
+    promises.push(enqueueDomainMongoWrite(domain, slice, hash));
+  }
+  const activeChains = Object.values(domainWriteChains);
+  const results = await Promise.all([...promises, ...activeChains]);
+  return {
+    ok: pendingDirtyDomains.size === 0,
+    flushed: domainsToFlush.filter((d) => !pendingDirtyDomains.has(d)),
+    pending: Array.from(pendingDirtyDomains),
+    results: results.filter((r) => r && r.domain)
+  };
+}
+
+function readDiskStoreRaw() {
+  ensureDir(DATA_DIR);
+  if (!fs.existsSync(CMS_FILE)) {
+    return { exists: false, parsed: null, mtimeMs: null, size: null };
+  }
+  const stat = fs.statSync(CMS_FILE);
+  const raw = fs.readFileSync(CMS_FILE, 'utf8');
+  if (!raw || !raw.trim()) {
+    return { exists: false, parsed: null, mtimeMs: stat.mtimeMs, size: stat.size };
+  }
+  return {
+    exists: true,
+    parsed: JSON.parse(raw),
+    mtimeMs: stat.mtimeMs,
+    size: stat.size
+  };
+}
+
 function loadStore() {
   ensureDir(DATA_DIR);
-  try {
-    if (fs.existsSync(CMS_FILE)) {
-      const raw = fs.readFileSync(CMS_FILE, 'utf8');
-      if (raw && raw.trim()) {
-        const parsed = JSON.parse(raw);
-        const seed = createInitialSeedData();
-        const mergedSeo = { ...seed.settings.seo, ...(parsed.settings?.seo || {}) };
-        if (!mergedSeo.canonicalBase || mergedSeo.canonicalBase === 'https://geeooh.dev') {
-          mergedSeo.canonicalBase = seed.settings.seo.canonicalBase;
+  ensureMongoReconnectListener();
+
+  if (cachedStore) {
+    if (mongoHydrated) {
+      return cachedStore;
+    }
+    try {
+      if (fs.existsSync(CMS_FILE)) {
+        const st = fs.statSync(CMS_FILE);
+        if (st.mtimeMs === cachedFileMtimeMs && st.size === cachedFileSize) {
+          return cachedStore;
         }
-        const mergedSettings = {
-          ...seed.settings,
-          ...(parsed.settings || {}),
-          heroSection: { ...seed.settings.heroSection, ...(parsed.settings?.heroSection || {}) },
-          aboutSection: { ...seed.settings.aboutSection, ...(parsed.settings?.aboutSection || {}) },
-          newsletterSection: { ...seed.settings.newsletterSection, ...(parsed.settings?.newsletterSection || {}) },
-          contactInfo: { ...seed.settings.contactInfo, ...(parsed.settings?.contactInfo || {}) },
-          socialLinks: { ...seed.settings.socialLinks, ...(parsed.settings?.socialLinks || {}) },
-          seo: mergedSeo,
-          discoveryRing: { ...seed.settings.discoveryRing, ...(parsed.settings?.discoveryRing || {}) },
-          footerSection: { ...seed.settings.footerSection, ...(parsed.settings?.footerSection || {}) },
-          emailBranding: normalizeEmailBranding(parsed.settings?.emailBranding || {}, seed.settings.emailBranding),
-          visitorAccessPolicy: normalizeVisitorAccessPolicy(parsed.settings?.visitorAccessPolicy || {}, seed.settings.visitorAccessPolicy),
-          teamCommunication: normalizeTeamCommunication(parsed.settings?.teamCommunication || {}, seed.settings.teamCommunication),
-          maintenance: normalizeMaintenanceSettings(
-            parsed.settings?.maintenance || {},
-            parsed.settings?.maintenance || {},
-            {
-              strict: false,
-              fallbackEmail: parsed.settings?.contactInfo?.email || seed.settings.contactInfo.email
-            }
-          )
-        };
-        const themes = normalizeThemesList(parsed.themes, mergedSettings.accentColor || 'orange');
-        const activeDef = themes.find((t) => t.isDefault) || themes[0];
-        if (activeDef) mergedSettings.accentColor = activeDef.slug;
-        return {
-          ...seed,
-          ...parsed,
-          settings: mergedSettings,
-          themes,
-          projects: Array.isArray(parsed.projects)
-            ? parsed.projects.map((p, idx) => normalizeStoredProject(p, idx)).filter(Boolean)
-            : seed.projects,
-          blogs: Array.isArray(parsed.blogs)
-            ? parsed.blogs.map((b, idx) => normalizeStoredBlog(b, idx)).filter(Boolean)
-            : seed.blogs,
-          blogLikes: parsed.blogLikes && typeof parsed.blogLikes === 'object' ? parsed.blogLikes : {},
-          newsletterSubscribers: Array.isArray(parsed.newsletterSubscribers) ? parsed.newsletterSubscribers : [],
-          newsletterCampaigns: Array.isArray(parsed.newsletterCampaigns) ? parsed.newsletterCampaigns : [],
-          skills: Array.isArray(parsed.skills)
-            ? parsed.skills.map((s, idx) => normalizeStoredSkill(s, idx)).filter(Boolean)
-            : seed.skills,
-          experiences: Array.isArray(parsed.experiences)
-            ? parsed.experiences.map((e, idx) => normalizeStoredExperience(e, idx)).filter(Boolean)
-            : seed.experiences,
-          testimonials: Array.isArray(parsed.testimonials)
-            ? parsed.testimonials
-              .map((t, idx) => normalizeStoredTestimonial(t, idx))
-              .filter((t) => Boolean(t) && !isTestimonialDeletedWithMarkers(t, null, parsed.deletedTestimonialMarkers))
-            : seed.testimonials.filter((t) => !isTestimonialDeletedWithMarkers(t, null, parsed.deletedTestimonialMarkers)),
-          deletedTestimonialMarkers: normalizeDeletedTestimonialMarkers(parsed.deletedTestimonialMarkers),
-          users: Array.isArray(parsed.users) ? parsed.users : [],
-          deletedUsersHistory: Array.isArray(parsed.deletedUsersHistory) ? parsed.deletedUsersHistory : [],
-          activityLogs: Array.isArray(parsed.activityLogs) ? parsed.activityLogs : [],
-          mediaAssets: Array.isArray(parsed.mediaAssets) ? parsed.mediaAssets : []
-        };
+      } else if (cachedFileMtimeMs === null) {
+        return cachedStore;
       }
+    } catch (_) {}
+  }
+
+  try {
+    const disk = readDiskStoreRaw();
+    if (disk.exists && disk.parsed) {
+      const normalized = normalizeParsedStore(disk.parsed);
+      cachedStore = normalized;
+      cachedFileMtimeMs = disk.mtimeMs;
+      cachedFileSize = disk.size;
+      captureAllDomainHashes(lastKnownHashes, normalized);
+      if (Object.keys(lastSyncedHashes).length === 0) {
+        captureAllDomainHashes(lastSyncedHashes, normalized);
+      }
+      return cachedStore;
     }
   } catch (err) {
     console.warn('[cmsStoreService] Read error, using defaults:', err.message);
   }
+
   const initial = createInitialSeedData();
-  saveStore(initial);
-  return initial;
+  saveStore(initial, { isInitialSeed: true, skipMongoSync: true });
+  return cachedStore || initial;
 }
 
-const { writeAtomicSync } = require('./atomicJsonStore');
-
-function saveStore(data) {
+function saveStore(data, options = {}) {
+  const { skipMongoSync = false, isInitialSeed = false } = options || {};
   ensureDir(DATA_DIR);
+  ensureMongoReconnectListener();
+
+  // Preserve non-enumerable metadata attached to settings (e.g. __maintenanceOutcome)
+  const maintOutcome = data?.settings
+    ? Object.getOwnPropertyDescriptor(data.settings, '__maintenanceOutcome')
+    : null;
+
   try {
     writeAtomicSync(CMS_FILE, data, {
       publicErrorMessage: 'Unable to save workspace data right now. Please try again.'
@@ -895,7 +1439,622 @@ function saveStore(data) {
     } catch (_) {}
     throw writeErr;
   }
+
+  try {
+    if (fs.existsSync(CMS_FILE)) {
+      const st = fs.statSync(CMS_FILE);
+      cachedFileMtimeMs = st.mtimeMs;
+      cachedFileSize = st.size;
+    }
+  } catch (_) {}
+
+  cachedStore = data;
+  if (maintOutcome && cachedStore?.settings) {
+    try {
+      Object.defineProperty(cachedStore.settings, '__maintenanceOutcome', maintOutcome);
+    } catch (_) {}
+  }
+
+  if (isInitialSeed) {
+    captureAllDomainHashes(lastKnownHashes, cachedStore);
+    return data;
+  }
+
+  if (skipMongoSync) {
+    captureAllDomainHashes(lastKnownHashes, cachedStore);
+    captureAllDomainHashes(lastSyncedHashes, cachedStore);
+    return data;
+  }
+
+  const baseline = mongoHydrated ? lastSyncedHashes : lastKnownHashes;
+  const changedDomains = [];
+
+  for (const { domain } of CMS_MONGO_DOMAINS) {
+    const newHash = hashDomainSlice(domain, cachedStore);
+    if (baseline[domain] !== newHash) {
+      pendingDirtyDomains.add(domain);
+      changedDomains.push({ domain, newHash });
+    }
+    lastKnownHashes[domain] = newHash;
+  }
+
+  if (isMongoReady()) {
+    if (mongoHydrated) {
+      for (const domain of Array.from(pendingDirtyDomains)) {
+        const hash = hashDomainSlice(domain, cachedStore);
+        const slice = extractDomainSlice(domain, cachedStore);
+        enqueueDomainMongoWrite(domain, slice, hash);
+      }
+    } else if (changedDomains.length > 0) {
+      hydrateFromMongoIfAvailable().catch((err) => {
+        console.error('[cmsStoreService] Lazy hydration triggered by saveStore failed:', err?.message || err);
+      });
+    }
+  } else if (pendingDirtyDomains.size > 0) {
+    scheduleDirtyDomainRetry();
+  }
+
   return data;
+}
+
+function isExplicitInitRequested() {
+  const raw = String(process.env[CMS_INIT_ENV_KEY] || '').trim();
+  if (!raw) return false;
+  if (raw !== CMS_INIT_ENV_VALUE) {
+    console.warn(`[cmsStoreService] Ignoring unrecognized ${CMS_INIT_ENV_KEY} value; exact value "${CMS_INIT_ENV_VALUE}" is required.`);
+    return false;
+  }
+  return true;
+}
+
+function createCmsInitError(message, cause = null) {
+  const err = new Error(message);
+  err.name = 'CmsInitializationError';
+  err.isCmsInitFailure = true;
+  if (cause) err.cause = cause;
+  return err;
+}
+
+function isUnsupportedTransactionError(err) {
+  const msg = String(err?.message || '');
+  const code = Number(err?.code);
+  const codeName = String(err?.codeName || '');
+  return (
+    code === 20 ||
+    codeName === 'IllegalOperation' ||
+    /Transaction numbers are only allowed on a replica set|Transactions are not supported|does not support transactions|startSession is not a function/i.test(msg)
+  );
+}
+
+function validateAndPrepareInitStore(seedInput = null) {
+  ensureDir(DATA_DIR);
+  if (!fs.existsSync(CMS_FILE)) {
+    throw createCmsInitError(`CMS initialization aborted: local JSON file not found at ${CMS_FILE}.`);
+  }
+
+  let raw = '';
+  try {
+    raw = fs.readFileSync(CMS_FILE, 'utf8');
+  } catch (readErr) {
+    throw createCmsInitError(`CMS initialization aborted: unable to read local JSON file (${readErr?.message || readErr}).`, readErr);
+  }
+
+  if (!raw || !raw.trim()) {
+    throw createCmsInitError('CMS initialization aborted: local cms-data.json is empty.');
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (parseErr) {
+    throw createCmsInitError(`CMS initialization aborted: local cms-data.json contains invalid JSON (${parseErr?.message || parseErr}).`, parseErr);
+  }
+
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw createCmsInitError('CMS initialization aborted: local cms-data.json root must be a JSON object.');
+  }
+
+  // Validate all seven domains explicitly prior to normalization or any database write
+  if (!parsed.settings || typeof parsed.settings !== 'object' || Array.isArray(parsed.settings)) {
+    throw createCmsInitError('CMS initialization aborted: domain "settings" must be an object.');
+  }
+  if (!Array.isArray(parsed.themes) || parsed.themes.length === 0) {
+    throw createCmsInitError('CMS initialization aborted: domain "themes" must be a non-empty array.');
+  }
+  for (const theme of parsed.themes) {
+    if (!theme || typeof theme !== 'object' || (!theme.slug && !theme.name)) {
+      throw createCmsInitError('CMS initialization aborted: domain "themes" contains an invalid theme entry.');
+    }
+  }
+  if (!Array.isArray(parsed.users)) {
+    throw createCmsInitError('CMS initialization aborted: domain "users" must be an array.');
+  }
+  if (parsed.deletedUsersHistory !== undefined && !Array.isArray(parsed.deletedUsersHistory)) {
+    throw createCmsInitError('CMS initialization aborted: field "deletedUsersHistory" must be an array.');
+  }
+  if (!Array.isArray(parsed.newsletterSubscribers)) {
+    throw createCmsInitError('CMS initialization aborted: domain "newsletterSubscribers" must be an array.');
+  }
+  if (parsed.newsletterCampaigns !== undefined && !Array.isArray(parsed.newsletterCampaigns)) {
+    throw createCmsInitError('CMS initialization aborted: field "newsletterCampaigns" must be an array.');
+  }
+  if (!Array.isArray(parsed.mediaAssets)) {
+    throw createCmsInitError('CMS initialization aborted: domain "mediaAssets" must be an array.');
+  }
+  for (const asset of parsed.mediaAssets) {
+    if (!asset || typeof asset !== 'object' || (!asset._id && !asset.url && !asset.filename)) {
+      throw createCmsInitError('CMS initialization aborted: domain "media_catalog" contains an invalid asset entry.');
+    }
+  }
+  if (!Array.isArray(parsed.activityLogs)) {
+    throw createCmsInitError('CMS initialization aborted: domain "activityLogs" must be an array.');
+  }
+  if (!parsed.deletedTestimonialMarkers || typeof parsed.deletedTestimonialMarkers !== 'object' || Array.isArray(parsed.deletedTestimonialMarkers)) {
+    throw createCmsInitError('CMS initialization aborted: field "deletedTestimonialMarkers" must be an object.');
+  }
+  if (!parsed.blogLikes || typeof parsed.blogLikes !== 'object' || Array.isArray(parsed.blogLikes)) {
+    throw createCmsInitError('CMS initialization aborted: field "blogLikes" must be an object.');
+  }
+
+  let normalized;
+  try {
+    normalized = normalizeParsedStore(parsed, seedInput || createInitialSeedData());
+  } catch (normErr) {
+    throw createCmsInitError(`CMS initialization aborted: store normalization failed (${normErr?.message || normErr}).`, normErr);
+  }
+
+  if (parsed.users.length > 0 && normalized.users.length === 0) {
+    throw createCmsInitError('CMS initialization aborted: domain "users" contains only invalid user entries.');
+  }
+  if (parsed.newsletterSubscribers.length > 0 && normalized.newsletterSubscribers.length === 0) {
+    throw createCmsInitError('CMS initialization aborted: domain "newsletter" contains only invalid subscriber entries.');
+  }
+
+  const slicesByDomain = {};
+  for (const { domain } of CMS_MONGO_DOMAINS) {
+    const slice = extractDomainSlice(domain, normalized);
+    if (!slice || typeof slice !== 'object' || Array.isArray(slice)) {
+      throw createCmsInitError(`CMS initialization aborted: extracted slice for domain "${domain}" is invalid.`);
+    }
+    slicesByDomain[domain] = slice;
+  }
+
+  const rawSourcePayload = {
+    settings: parsed.settings,
+    themes: parsed.themes,
+    users: parsed.users,
+    deletedUsersHistory: parsed.deletedUsersHistory ?? [],
+    newsletterSubscribers: parsed.newsletterSubscribers,
+    newsletterCampaigns: parsed.newsletterCampaigns ?? [],
+    mediaAssets: parsed.mediaAssets,
+    activityLogs: parsed.activityLogs,
+    deletedTestimonialMarkers: parsed.deletedTestimonialMarkers,
+    blogLikes: parsed.blogLikes
+  };
+  const rawSourceHash = crypto.createHash('sha256').update(stableSerialize(rawSourcePayload)).digest('hex');
+  const normalizedSlicesHash = crypto.createHash('sha256').update(stableSerialize(slicesByDomain)).digest('hex');
+  const initSourceHash = `${rawSourceHash}:${normalizedSlicesHash}`;
+  return { normalized, slicesByDomain, rawSourceHash, normalizedSlicesHash, initSourceHash };
+}
+
+function matchesInitSnapshotHash(storedHash, validated) {
+  if (!storedHash || !validated) return false;
+  const parts = String(storedHash).split(':').filter(Boolean);
+  return parts.includes(validated.rawSourceHash) || parts.includes(validated.normalizedSlicesHash);
+}
+
+async function replaceAllCmsDomainsAtomically(Model, { slicesByDomain, remoteByDocId, initSourceHash, nowIso }) {
+  const preExistingByDocId = new Map();
+  for (const { docId } of CMS_MONGO_DOMAINS) {
+    const existing = remoteByDocId.get(docId);
+    if (existing && typeof existing === 'object') {
+      preExistingByDocId.set(docId, JSON.parse(JSON.stringify(existing)));
+    }
+  }
+
+  const payloads = CMS_MONGO_DOMAINS.map(({ domain, docId }) => {
+    const prev = preExistingByDocId.get(docId);
+    const nextRev = Math.max(1, Number(prev?.revision || 0) + 1);
+    return {
+      domain,
+      docId,
+      payload: {
+        _id: docId,
+        domain,
+        version: 1,
+        revision: nextRev,
+        data: slicesByDomain[domain],
+        updatedAt: nowIso,
+        migratedFromJsonAt: prev?.migratedFromJsonAt || nowIso,
+        initializedAt: nowIso,
+        initSourceHash
+      }
+    };
+  });
+
+  // 1. Prefer MongoDB multi-document transaction when replica-set transactions are supported
+  let mongoose = null;
+  try {
+    mongoose = require('mongoose');
+  } catch (_) {}
+
+  if (mongoose && typeof mongoose.startSession === 'function') {
+    let session = null;
+    try {
+      session = await mongoose.startSession();
+      if (session && typeof session.withTransaction === 'function') {
+        const txResults = new Map();
+        await session.withTransaction(async () => {
+          txResults.clear();
+          for (const { docId, payload } of payloads) {
+            const doc = await Model.findOneAndUpdate(
+              { _id: docId },
+              { $set: payload },
+              { upsert: true, returnDocument: 'after', session }
+            ).lean();
+            txResults.set(docId, doc);
+          }
+        });
+        return { method: 'transaction', docsById: txResults };
+      }
+    } catch (txErr) {
+      if (!isUnsupportedTransactionError(txErr)) {
+        throw createCmsInitError(`CMS initialization transaction failed: ${txErr?.message || txErr}`, txErr);
+      }
+    } finally {
+      if (session && typeof session.endSession === 'function') {
+        await session.endSession().catch(() => {});
+      }
+    }
+  }
+
+  // 2. Fallback: staged sequential replacement with reverse-order compensating rollback
+  const appliedDocIds = [];
+  const stagedResults = new Map();
+  try {
+    for (const { docId, payload } of payloads) {
+      const updated = await Model.findOneAndUpdate(
+        { _id: docId },
+        { $set: payload },
+        { upsert: true, returnDocument: 'after' }
+      ).lean();
+      appliedDocIds.push(docId);
+      stagedResults.set(docId, updated);
+    }
+    return { method: 'staged_with_rollback', docsById: stagedResults };
+  } catch (stageErr) {
+    const rollbackErrors = [];
+    for (const docId of appliedDocIds.slice().reverse()) {
+      try {
+        if (preExistingByDocId.has(docId)) {
+          const prevDoc = preExistingByDocId.get(docId);
+          if (typeof Model.replaceOne === 'function') {
+            await Model.replaceOne({ _id: docId }, prevDoc, { upsert: true });
+          } else {
+            await Model.findOneAndUpdate(
+              { _id: docId },
+              { $set: prevDoc },
+              { upsert: true, returnDocument: 'after' }
+            );
+          }
+        } else if (typeof Model.deleteOne === 'function') {
+          await Model.deleteOne({ _id: docId });
+        }
+      } catch (rbErr) {
+        rollbackErrors.push(`${docId}: ${rbErr?.message || rbErr}`);
+      }
+    }
+
+    if (rollbackErrors.length > 0) {
+      const combinedMsg = `CMS initialization failed (${stageErr?.message || stageErr}) and rollback encountered errors [${rollbackErrors.join('; ')}]`;
+      recordMongoPersistError('initialization_rollback', new Error(combinedMsg));
+      throw createCmsInitError(combinedMsg, stageErr);
+    }
+    throw createCmsInitError(`CMS initialization failed and was safely rolled back (${stageErr?.message || stageErr}).`, stageErr);
+  }
+}
+
+async function hydrateFromMongoIfAvailable({ force = false } = {}) {
+  const initRequested = isExplicitInitRequested();
+  const Model = getCmsStateModel();
+
+  if (hydrationPromise && (!force || initInProgress)) {
+    return hydrationPromise;
+  }
+
+  if (!Model || !isMongoReady()) {
+    if (initRequested) {
+      const err = createCmsInitError(
+        !Model
+          ? 'CMS initialization aborted: CmsState Mongoose model is unavailable.'
+          : 'CMS initialization aborted: MongoDB is not connected or ready.'
+      );
+      recordMongoPersistError('initialization', err);
+      throw err;
+    }
+    return {
+      hydrated: false,
+      reason: !Model ? 'no_model' : 'mongo_not_ready',
+      migratedDomains: [],
+      hydratedDomains: []
+    };
+  }
+
+  ensureMongoReconnectListener();
+
+  if (mongoHydrated && !force && !initRequested) {
+    if (pendingDirtyDomains.size > 0) {
+      await flushPendingMongoWrites();
+    }
+    return {
+      hydrated: true,
+      alreadyHydrated: true,
+      migratedDomains: [],
+      hydratedDomains: []
+    };
+  }
+
+  const runHydration = async () => {
+    const seed = createInitialSeedData();
+    const activeInitRequest = isExplicitInitRequested();
+    if (activeInitRequest) {
+      initInProgress = true;
+    }
+
+    // Validate local JSON and all 7 domain slices BEFORE touching MongoDB when initialization is requested
+    let validatedInit = null;
+    if (activeInitRequest) {
+      validatedInit = validateAndPrepareInitStore(seed);
+    }
+
+    const remoteDocs = await Model.find({ _id: { $in: CMS_ALL_DOC_IDS } }).lean();
+    const remoteByDocId = new Map();
+    for (const doc of remoteDocs || []) {
+      if (doc && doc._id) {
+        remoteByDocId.set(String(doc._id), doc);
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+
+    if (activeInitRequest && validatedInit) {
+      const alreadyInitializedSameSnapshot = CMS_MONGO_DOMAINS.every(
+        ({ docId }) => matchesInitSnapshotHash(remoteByDocId.get(docId)?.initSourceHash, validatedInit)
+      );
+
+      if (alreadyInitializedSameSnapshot) {
+        delete process.env[CMS_INIT_ENV_KEY];
+        console.log('[cmsStoreService] One-time CMS initialization already completed for this JSON snapshot; hydrating normally from MongoDB.');
+      } else {
+        const replaceOutcome = await replaceAllCmsDomainsAtomically(Model, {
+          slicesByDomain: validatedInit.slicesByDomain,
+          remoteByDocId,
+          initSourceHash: validatedInit.initSourceHash,
+          nowIso
+        });
+
+        // Clear opt-in so in-process reconnects/re-hydrations never re-run replacement
+        delete process.env[CMS_INIT_ENV_KEY];
+
+        if (dirtyRetryTimer) {
+          clearTimeout(dirtyRetryTimer);
+          dirtyRetryTimer = null;
+        }
+        pendingDirtyDomains.clear();
+        dirtyRetryAttempt = 0;
+        lastMongoError = null;
+
+        for (const { domain, docId } of CMS_MONGO_DOMAINS) {
+          const doc = replaceOutcome.docsById.get(docId);
+          domainRevisions[domain] = Number(doc?.revision || 1);
+        }
+
+        const finalInitStore = validatedInit.normalized;
+        try {
+          ensureDir(DATA_DIR);
+          writeAtomicSync(CMS_FILE, finalInitStore, {
+            publicErrorMessage: 'Unable to save workspace data right now. Please try again.'
+          });
+          if (fs.existsSync(CMS_FILE)) {
+            const st = fs.statSync(CMS_FILE);
+            cachedFileMtimeMs = st.mtimeMs;
+            cachedFileSize = st.size;
+          }
+        } catch (diskErr) {
+          console.error('[cmsStoreService] Warning: could not refresh local cms-data.json after initialization:', diskErr?.message || diskErr);
+        }
+
+        cachedStore = finalInitStore;
+        mongoHydrated = true;
+        lastHydratedAt = nowIso;
+        captureAllDomainHashes(lastKnownHashes, finalInitStore);
+        captureAllDomainHashes(lastSyncedHashes, finalInitStore);
+
+        return {
+          hydrated: true,
+          initialized: true,
+          method: replaceOutcome.method,
+          initSourceHash: validatedInit.initSourceHash,
+          initializedDomains: CMS_MONGO_DOMAINS.map((d) => d.domain),
+          migratedDomains: [],
+          hydratedDomains: []
+        };
+      }
+    }
+
+    let disk = { exists: false, parsed: null };
+    try {
+      disk = readDiskStoreRaw();
+    } catch (readErr) {
+      console.warn('[cmsStoreService] Disk JSON read error during Mongo hydration:', readErr?.message || readErr);
+    }
+
+    const hadLocalJson = Boolean(disk.exists && disk.parsed && typeof disk.parsed === 'object');
+    const localBase = cachedStore
+      ? cachedStore
+      : (hadLocalJson ? normalizeParsedStore(disk.parsed, seed) : seed);
+
+    const mergedParsed = {
+      ...localBase
+    };
+
+    const hydratedDomains = [];
+    const migratedDomains = [];
+
+    for (const { domain, docId } of CMS_MONGO_DOMAINS) {
+      const remoteDoc = remoteByDocId.get(docId);
+
+      // Preserve any unsaved in-process mutations that happened before Mongo finished connecting
+      if (pendingDirtyDomains.has(domain) && cachedStore) {
+        const localSlice = extractDomainSlice(domain, cachedStore);
+        applyDomainSliceToParsed(mergedParsed, domain, localSlice, seed);
+        domainRevisions[domain] = Math.max(
+          Number(domainRevisions[domain] || 0),
+          Number(remoteDoc?.revision || 0)
+        );
+        continue;
+      }
+
+      if (remoteDoc && remoteDoc.data && typeof remoteDoc.data === 'object') {
+        // MongoDB is authoritative for persisted records: ignore stale JSON on disk
+        applyDomainSliceToParsed(mergedParsed, domain, remoteDoc.data, seed);
+        domainRevisions[domain] = Number(remoteDoc.revision || 1);
+        hydratedDomains.push(domain);
+        continue;
+      }
+
+      // Domain not yet persisted in MongoDB: safely migrate existing JSON (or seed) without overwriting concurrent writers
+      const migrationSlice = extractDomainSlice(domain, localBase);
+      const insertedOrExisting = await Model.findOneAndUpdate(
+        { _id: docId },
+        {
+          $setOnInsert: {
+            _id: docId,
+            domain,
+            version: 1,
+            revision: 1,
+            data: migrationSlice,
+            updatedAt: nowIso,
+            migratedFromJsonAt: hadLocalJson ? nowIso : ''
+          }
+        },
+        {
+          upsert: true,
+          returnDocument: 'after'
+        }
+      ).lean();
+
+      const authoritativeSlice = insertedOrExisting?.data && typeof insertedOrExisting.data === 'object'
+        ? insertedOrExisting.data
+        : migrationSlice;
+      applyDomainSliceToParsed(mergedParsed, domain, authoritativeSlice, seed);
+      domainRevisions[domain] = Number(insertedOrExisting?.revision || 1);
+
+      if (hadLocalJson) {
+        migratedDomains.push(domain);
+      } else {
+        hydratedDomains.push(domain);
+      }
+    }
+
+    const finalStore = normalizeParsedStore(mergedParsed, seed);
+
+    try {
+      ensureDir(DATA_DIR);
+      writeAtomicSync(CMS_FILE, finalStore, {
+        publicErrorMessage: 'Unable to save workspace data right now. Please try again.'
+      });
+      if (fs.existsSync(CMS_FILE)) {
+        const st = fs.statSync(CMS_FILE);
+        cachedFileMtimeMs = st.mtimeMs;
+        cachedFileSize = st.size;
+      }
+    } catch (diskErr) {
+      console.error('[cmsStoreService] Warning: could not refresh local cms-data.json backup after Mongo hydration:', diskErr?.message || diskErr);
+    }
+
+    cachedStore = finalStore;
+    mongoHydrated = true;
+    lastHydratedAt = new Date().toISOString();
+    captureAllDomainHashes(lastKnownHashes, finalStore);
+    for (const { domain } of CMS_MONGO_DOMAINS) {
+      if (!pendingDirtyDomains.has(domain)) {
+        lastSyncedHashes[domain] = lastKnownHashes[domain];
+      }
+    }
+
+    if (pendingDirtyDomains.size > 0) {
+      await flushPendingMongoWrites();
+    }
+
+    return {
+      hydrated: true,
+      initialized: false,
+      migratedDomains,
+      hydratedDomains,
+      pendingDirtyDomains: Array.from(pendingDirtyDomains)
+    };
+  };
+
+  hydrationPromise = runHydration()
+    .catch((err) => {
+      recordMongoPersistError(err?.isCmsInitFailure ? 'initialization' : 'hydration', err);
+      throw err;
+    })
+    .finally(() => {
+      initInProgress = false;
+      hydrationPromise = null;
+    });
+
+  return hydrationPromise;
+}
+
+async function ensureHydratedForRequest() {
+  if (mongoHydrated && !isExplicitInitRequested()) return true;
+  if (hydrationPromise) {
+    await hydrationPromise;
+    return mongoHydrated;
+  }
+  if (!isMongoReady()) {
+    if (isExplicitInitRequested()) {
+      await hydrateFromMongoIfAvailable();
+    }
+    return false;
+  }
+  await hydrateFromMongoIfAvailable();
+  return mongoHydrated;
+}
+
+function getMongoPersistenceStatus() {
+  return {
+    hydrated: mongoHydrated,
+    hydrating: Boolean(hydrationPromise),
+    mongoReady: isMongoReady(),
+    lastHydratedAt,
+    pendingDirtyDomains: Array.from(pendingDirtyDomains),
+    domainRevisions: { ...domainRevisions },
+    lastError: lastMongoError
+  };
+}
+
+function resetInMemoryCacheForTests() {
+  if (dirtyRetryTimer) {
+    clearTimeout(dirtyRetryTimer);
+    dirtyRetryTimer = null;
+  }
+  cachedStore = null;
+  cachedFileMtimeMs = null;
+  cachedFileSize = null;
+  mongoHydrated = false;
+  hydrationPromise = null;
+  lastHydratedAt = null;
+  lastMongoError = null;
+  dirtyRetryAttempt = 0;
+  pendingDirtyDomains.clear();
+  for (const k of Object.keys(lastSyncedHashes)) delete lastSyncedHashes[k];
+  for (const k of Object.keys(lastKnownHashes)) delete lastKnownHashes[k];
+  for (const k of Object.keys(domainRevisions)) delete domainRevisions[k];
+  for (const k of Object.keys(domainWriteChains)) delete domainWriteChains[k];
 }
 
 function recordActivity({ actor, action, resourceType, resourceId = '', summary = '', status = 'success', details = null }) {
@@ -4868,5 +6027,13 @@ module.exports = {
   deleteUser,
   listDeletedUsersHistory,
   listActivityLogs,
-  searchPublicSite
+  searchPublicSite,
+  hydrateFromMongoIfAvailable,
+  ensureHydratedForRequest,
+  flushPendingMongoWrites,
+  getMongoPersistenceStatus,
+  isExplicitInitRequested,
+  CMS_INIT_ENV_KEY,
+  CMS_INIT_ENV_VALUE,
+  resetInMemoryCacheForTests
 };

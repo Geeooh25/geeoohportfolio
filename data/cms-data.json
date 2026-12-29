@@ -41,7 +41,7 @@
       "stats": {
         "stars": 0,
         "forks": 0,
-        "views": 5
+        "views": 7
       },
       "status": "published",
       "order": 0,
@@ -824,7 +824,7 @@
       "status": "published",
       "published": true,
       "featured": true,
-      "views": 6,
+      "views": 7,
       "likes": 1,
       "likesSeedOffset": 0,
       "comments": [],
@@ -2088,7 +2088,7 @@
     "siteName": "GEEOOH",
     "siteTagline": "Full-Stack Developer & Real-Time Systems Architect",
     "siteDescription": "Full-stack developer crafting fast, scalable web apps with premium digital experiences.",
-    "accentColor": "blue",
+    "accentColor": "emerald",
     "defaultTheme": "light",
     "logoUrl": "",
     "faviconUrl": "",
@@ -2193,7 +2193,7 @@
       "sharedChannelAllowedEmails": [],
       "channelParticipantsById": {},
       "authorizedPairs": [],
-      "updatedAt": "2026-12-26T21:02:32.489Z",
+      "updatedAt": "2026-12-28T18:29:15.036Z",
       "updatedBy": "Ganiyu Usman"
     },
     "maintenance": {
@@ -2204,20 +2204,20 @@
       "supportingText": "",
       "smallNote": "",
       "showReturnEstimate": true,
-      "returnDate": "2026-12-15",
+      "returnDate": "2027-02-24",
       "returnTime": "12:07",
       "returnTimezone": "Africa/Lagos",
       "showCountdown": true,
       "autoDisableAtReturn": true,
-      "returnAtMs": 1797332820000,
-      "returnAtIso": "2026-12-15T11:07:00.000Z",
+      "returnAtMs": 1803467220000,
+      "returnAtIso": "2027-02-24T11:07:00.000Z",
       "enabledBy": "Ganiyu Usman",
-      "enabledAt": "2026-12-15T11:05:53.138Z",
+      "enabledAt": "2026-12-27T22:34:00.335Z",
       "scheduleUpdatedBy": "Ganiyu Usman",
-      "scheduleUpdatedAt": "2026-12-15T11:05:53.138Z",
-      "lastReopenedAt": "2026-12-15T11:07:00.000Z",
-      "lastReopenedMode": "automatic",
-      "lastReopenedBy": "System Scheduler",
+      "scheduleUpdatedAt": "2026-12-27T22:34:00.335Z",
+      "lastReopenedAt": "2026-12-28T18:29:15.036Z",
+      "lastReopenedMode": "manual",
+      "lastReopenedBy": "Ganiyu Usman",
       "contactEmail": "ganiyuusman43@gmail.com",
       "contactLink": "",
       "contactLinkLabel": "",
@@ -2225,7 +2225,7 @@
       "illustrationAlt": "",
       "teamSignInLabel": "Team Sign In"
     },
-    "updatedAt": "2026-12-27T10:00:35.691Z"
+    "updatedAt": "2026-12-29T11:17:14.400Z"
   },
   "themes": [
     {
@@ -2257,7 +2257,7 @@
       "description": "Precision engineering cobalt blue palette",
       "isBuiltIn": true,
       "isActive": true,
-      "isDefault": true,
+      "isDefault": false,
       "tokens": {
         "primary": "#3B82F6",
         "secondary": "#60A5FA",
@@ -2301,7 +2301,7 @@
       "description": "Vibrant emerald telemetry green",
       "isBuiltIn": true,
       "isActive": true,
-      "isDefault": false,
+      "isDefault": true,
       "tokens": {
         "primary": "#10B981",
         "secondary": "#34D399",
@@ -2314,7 +2314,7 @@
         "lightSurface": ""
       },
       "createdAt": "2026-11-28T13:29:39.223Z",
-      "updatedAt": "2026-11-28T13:29:39.223Z"
+      "updatedAt": "2026-12-29T11:17:14.400Z"
     },
     {
       "_id": "thm_rose",
@@ -2393,7 +2393,8 @@
       "active": true,
       "createdAt": "2026-12-08T16:00:41.261Z",
       "lastLoginAt": "2026-12-26T20:50:10.115Z",
-      "updatedAt": "2026-12-15T11:00:37.237Z"
+      "updatedAt": "2026-12-15T11:00:37.237Z",
+      "accessHistory": []
     },
     {
       "_id": "usr_1797538863554_bc17e1",
@@ -2404,7 +2405,8 @@
       "active": true,
       "createdAt": "2026-12-17T20:21:03.554Z",
       "lastLoginAt": "2026-12-17T20:28:24.229Z",
-      "updatedAt": "2026-12-17T20:23:34.365Z"
+      "updatedAt": "2026-12-17T20:23:34.365Z",
+      "accessHistory": []
     }
   ],
   "deletedUsersHistory": [
@@ -2441,6 +2443,139 @@
     "keys": []
   },
   "activityLogs": [
+    {
+      "_id": "act_1798543034425_b517a4",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "activate",
+      "resourceType": "theme",
+      "resourceId": "thm_emerald",
+      "summary": "Activated site theme \"Jade Signal\"",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-29T11:17:14.425Z"
+    },
+    {
+      "_id": "act_1798538546669_2e40ea",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "login",
+      "resourceType": "auth",
+      "resourceId": "ganiyuusman43@gmail.com",
+      "summary": "Signed in ganiyuusman43@gmail.com (admin) via trusted device",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-29T10:02:26.669Z"
+    },
+    {
+      "_id": "act_1798538536549_5d36c0",
+      "actorId": "geeooh202@gmail.com",
+      "actorEmail": "geeooh202@gmail.com",
+      "actorName": "geeooh202@gmail.com",
+      "actorRole": "unknown",
+      "action": "login_failed",
+      "resourceType": "auth",
+      "resourceId": "geeooh202@gmail.com",
+      "summary": "Blocked/failed sign-in attempt for geeooh202@gmail.com",
+      "status": "failed",
+      "details": {
+        "ip": "127.0.0.1",
+        "code": null
+      },
+      "createdAt": "2026-12-29T10:02:16.549Z"
+    },
+    {
+      "_id": "act_1798538532770_952d77",
+      "actorId": "ganiyuusman43@gmail.com",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "logout",
+      "resourceType": "auth",
+      "resourceId": "ganiyuusman43@gmail.com",
+      "summary": "Signed out ganiyuusman43@gmail.com",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-29T10:02:12.770Z"
+    },
+    {
+      "_id": "act_1798482555099_32e631",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "manual_reopen",
+      "resourceType": "maintenance",
+      "resourceId": "maintenance",
+      "summary": "Manually disabled Maintenance Mode (live website reopened)",
+      "status": "success",
+      "details": {
+        "enabled": false,
+        "autoDisableAtReturn": true,
+        "scheduledReturnAtMs": 1803467220000,
+        "scheduledReturnAtIso": "2027-02-24T11:07:00.000Z",
+        "returnDate": "2027-02-24",
+        "returnTime": "12:07",
+        "returnTimezone": "Africa/Lagos",
+        "reopenMode": "manual"
+      },
+      "createdAt": "2026-12-28T18:29:15.099Z"
+    },
+    {
+      "_id": "act_1798482555072_7e1d3c",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "settings",
+      "resourceId": "",
+      "summary": "Updated portfolio site settings",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-28T18:29:15.072Z"
+    },
+    {
+      "_id": "act_1798410840396_b6a98b",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "maintenance",
+      "resourceId": "maintenance",
+      "summary": "Enabled Maintenance Mode (2027-02-24T11:07:00.000Z (Africa/Lagos); auto-reopen: ON)",
+      "status": "success",
+      "details": {
+        "enabled": true,
+        "autoDisableAtReturn": true,
+        "scheduledReturnAtMs": 1803467220000,
+        "scheduledReturnAtIso": "2027-02-24T11:07:00.000Z",
+        "returnDate": "2027-02-24",
+        "returnTime": "12:07",
+        "returnTimezone": "Africa/Lagos",
+        "reopenMode": null
+      },
+      "createdAt": "2026-12-27T22:34:00.396Z"
+    },
+    {
+      "_id": "act_1798410840370_3c6c87",
+      "actorId": "owner",
+      "actorEmail": "ganiyuusman43@gmail.com",
+      "actorName": "Ganiyu Usman",
+      "actorRole": "admin",
+      "action": "update",
+      "resourceType": "settings",
+      "resourceId": "",
+      "summary": "Updated portfolio site settings",
+      "status": "success",
+      "details": null,
+      "createdAt": "2026-12-27T22:34:00.370Z"
+    },
     {
       "_id": "act_1798365646590_c9758c",
       "actorId": "owner",

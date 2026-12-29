@@ -18,6 +18,7 @@ const maintenanceSchedulerService = require('./services/maintenanceSchedulerServ
 const authSecurityStore = require('./services/authSecurityStore');
 const teamChatService = require('./services/teamChatService');
 const commsNotificationService = require('./services/commsNotificationService');
+const cmsStore = require('./services/cmsStoreService');
 
 async function connectDatabaseIfAvailable() {
   const dbConfigPath = path.join(__dirname, 'config', 'db.js');
@@ -59,6 +60,41 @@ async function startServer() {
     app.set('io', io);
     monitoringService.setIo(io);
     commsNotificationService.setIo(io);
+    // Gate HTTP startup and maintenance scheduling on authoritative CMS MongoDB hydration
+    try {
+      const cmsHydration = await cmsStore.hydrateFromMongoIfAvailable();
+      if (cmsHydration?.hydrated) {
+        const parts = [];
+        if (cmsHydration.initializedDomains?.length) {
+          parts.push(`initialized=[${cmsHydration.initializedDomains.join(',')}] method=${cmsHydration.method || 'staged'}`);
+        }
+        if (cmsHydration.migratedDomains?.length) {
+          parts.push(`migrated=[${cmsHydration.migratedDomains.join(',')}]`);
+        }
+        if (cmsHydration.hydratedDomains?.length) {
+          parts.push(`loaded=[${cmsHydration.hydratedDomains.join(',')}]`);
+        }
+        console.log(`[server] CMS MongoDB state hydrated${parts.length ? ` (${parts.join('; ')})` : ''}.`);
+      }
+    } catch (hydrationErr) {
+      try {
+        monitoringService.captureError({
+          source: 'backend',
+          category: 'database',
+          severity: 'critical',
+          module: 'cms-store-hydration',
+          errorType: hydrationErr?.name || 'CmsHydrationError',
+          message: hydrationErr?.message || 'CMS MongoDB hydration failed on startup',
+          stack: hydrationErr?.stack || ''
+        });
+      } catch (_) {}
+      if (hydrationErr?.isCmsInitFailure || cmsStore.isExplicitInitRequested()) {
+        console.error('❌ [server] Explicit CMS MongoDB initialization failed; aborting startup without falling back to stale JSON:', hydrationErr?.message || hydrationErr);
+        throw hydrationErr;
+      }
+      console.error('[server] CMS MongoDB hydration failed; continuing with local compatibility store:', hydrationErr?.message || hydrationErr);
+    }
+
     monitoringService.hydrateFromMongoIfAvailable().catch(() => {});
     authSecurityStore.hydrateFromMongoIfAvailable().catch(() => {});
     teamChatService.hydrateFromMongoIfAvailable().catch(() => {});

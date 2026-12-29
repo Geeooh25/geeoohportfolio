@@ -133,6 +133,19 @@ if (process.env.NODE_ENV === 'development') {
 
 app.use(requestCorrelationMiddleware);
 
+// Ensure authoritative MongoDB CMS state is hydrated before evaluating maintenance mode or CMS routes
+app.use(async (_req, _res, next) => {
+  try {
+    await cmsStore.ensureHydratedForRequest();
+  } catch (err) {
+    console.error('[app] CMS MongoDB hydration guard error:', err?.message || err);
+    if (err?.isCmsInitFailure) {
+      return next(err);
+    }
+  }
+  return next();
+});
+
 // ===== MAINTENANCE MODE GATE (enforces HTTP 503 across public pages & public APIs while keeping Admin, Auth & authenticated ?preview=1 live) =====
 app.use(maintenanceMiddleware);
 
