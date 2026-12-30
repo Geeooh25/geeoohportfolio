@@ -215,9 +215,26 @@ function buildSeedThemes(defaultSlug = 'orange', now = new Date().toISOString())
   }));
 }
 
-function normalizeThemesList(rawThemes, defaultSlug = 'orange') {
+function resolveEffectiveThemeSelection(themesList, preferredSlug = '') {
+  const list = Array.isArray(themesList) ? themesList.filter(Boolean) : [];
+  if (!list.length) return null;
+  const cleanPreferred = preferredSlug === 'green'
+    ? 'emerald'
+    : String(preferredSlug || '').trim().toLowerCase();
+  if (cleanPreferred) {
+    const preferred = list.find((t) => t.slug === cleanPreferred && t.isActive !== false);
+    if (preferred) return preferred;
+  }
+  const activeDefault = list.find((t) => t.isDefault && t.isActive !== false);
+  if (activeDefault) return activeDefault;
+  const firstActive = list.find((t) => t.isActive !== false);
+  if (firstActive) return firstActive;
+  return list.find((t) => t.isDefault) || list[0] || null;
+}
+
+function normalizeThemesList(rawThemes, defaultSlug = '') {
   const now = new Date().toISOString();
-  const normDefault = defaultSlug === 'green' ? 'emerald' : (defaultSlug || 'orange');
+  const normDefault = defaultSlug === 'green' ? 'emerald' : String(defaultSlug || '').trim().toLowerCase();
   const list = Array.isArray(rawThemes) ? rawThemes : [];
   const bySlug = new Map();
 
@@ -230,7 +247,7 @@ function normalizeThemesList(rawThemes, defaultSlug = 'orange') {
       description: String(existing?.description ?? preset.description).trim().slice(0, 180),
       isBuiltIn: true,
       isActive: existing ? existing.isActive !== false : true,
-      isDefault: false,
+      isDefault: Boolean(existing?.isDefault),
       tokens: buildThemeTokens(existing?.tokens || preset, preset),
       createdAt: existing?.createdAt || now,
       updatedAt: existing?.updatedAt || now
@@ -249,7 +266,7 @@ function normalizeThemesList(rawThemes, defaultSlug = 'orange') {
       description: String(item.description || '').trim().slice(0, 180),
       isBuiltIn: Boolean(item.isBuiltIn),
       isActive: item.isActive !== false,
-      isDefault: false,
+      isDefault: Boolean(item.isDefault),
       tokens,
       createdAt: item.createdAt || now,
       updatedAt: item.updatedAt || now
@@ -257,8 +274,8 @@ function normalizeThemesList(rawThemes, defaultSlug = 'orange') {
   }
 
   const normalized = Array.from(bySlug.values());
-  let defaultItem = normalized.find((t) => t.slug === normDefault);
-  if (!defaultItem) defaultItem = normalized[0];
+  const defaultItem = resolveEffectiveThemeSelection(normalized, normDefault);
+  normalized.forEach((t) => { t.isDefault = false; });
   if (defaultItem) {
     defaultItem.isDefault = true;
     defaultItem.isActive = true;
@@ -1090,8 +1107,8 @@ function normalizeSettingsObject(rawSettings, seedSettings) {
 function normalizeParsedStore(parsed = {}, seedInput = null) {
   const seed = seedInput || createInitialSeedData();
   const mergedSettings = normalizeSettingsObject(parsed.settings || {}, seed.settings);
-  const themes = normalizeThemesList(parsed.themes, mergedSettings.accentColor || 'orange');
-  const activeDef = themes.find((t) => t.isDefault) || themes[0];
+  const themes = normalizeThemesList(parsed.themes, mergedSettings.accentColor || '');
+  const activeDef = resolveEffectiveThemeSelection(themes, mergedSettings.accentColor);
   if (activeDef) mergedSettings.accentColor = activeDef.slug;
   const markers = normalizeDeletedTestimonialMarkers(parsed.deletedTestimonialMarkers);
   return {
@@ -4535,8 +4552,14 @@ function updateTheme(idOrSlug, patch = {}, actor = null) {
   const cur = store.themes[idx];
   const now = new Date().toISOString();
 
-  if (patch.isActive === false && cur.isDefault) {
-    throw new Error('Cannot hide the active default site theme. Activate another theme first.');
+  const wasDefault = Boolean(cur.isDefault || store.settings?.accentColor === cur.slug);
+  let fallbackTheme = null;
+  if (patch.isActive === false && wasDefault) {
+    const remaining = store.themes.filter((_, i) => i !== idx);
+    fallbackTheme = resolveEffectiveThemeSelection(remaining, '');
+    if (!fallbackTheme || fallbackTheme.isActive === false) {
+      throw new Error('Cannot hide the only active theme.');
+    }
   }
 
   const mergedRawTokens = {
@@ -4558,7 +4581,9 @@ function updateTheme(idOrSlug, patch = {}, actor = null) {
     ...cur,
     ...(typeof patch.name === 'string' && patch.name.trim() ? { name: patch.name.trim().slice(0, 60) } : {}),
     ...(typeof patch.description === 'string' ? { description: patch.description.trim().slice(0, 180) } : {}),
-    ...(typeof patch.isActive === 'boolean' ? { isActive: cur.isDefault ? true : patch.isActive } : {}),
+    ...(typeof patch.isActive === 'boolean'
+      ? { isActive: patch.isActive === false ? false : true }
+      : {}),
     tokens,
     updatedAt: now
   };
@@ -4568,6 +4593,18 @@ function updateTheme(idOrSlug, patch = {}, actor = null) {
     next.isDefault = true;
     next.isActive = true;
     store.settings.accentColor = next.slug;
+    store.settings.updatedAt = now;
+  } else if (fallbackTheme) {
+    store.themes.forEach((t) => {
+      t.isDefault = t.slug === fallbackTheme.slug;
+      if (t.isDefault) {
+        t.isActive = true;
+        t.updatedAt = now;
+      }
+    });
+    next.isDefault = false;
+    next.isActive = false;
+    store.settings.accentColor = fallbackTheme.slug;
     store.settings.updatedAt = now;
   }
 
@@ -4622,10 +4659,28 @@ function deleteTheme(idOrSlug, actor = null) {
   if (target.isBuiltIn) {
     throw new Error('Built-in system presets cannot be deleted. You can hide them from the switcher or edit their colors.');
   }
-  if (target.isDefault) {
-    throw new Error('Cannot delete the active default theme. Activate another theme first.');
+  const wasDefault = Boolean(target.isDefault || store.settings?.accentColor === target.slug);
+  let fallbackTheme = null;
+  if (wasDefault) {
+    const remaining = store.themes.filter((_, i) => i !== idx);
+    fallbackTheme = resolveEffectiveThemeSelection(remaining, '');
+    if (!fallbackTheme) {
+      throw new Error('Cannot delete the only remaining theme.');
+    }
   }
   const [removed] = store.themes.splice(idx, 1);
+  if (fallbackTheme) {
+    const nowIso = new Date().toISOString();
+    store.themes.forEach((t) => {
+      t.isDefault = t.slug === fallbackTheme.slug;
+      if (t.isDefault) {
+        t.isActive = true;
+        t.updatedAt = nowIso;
+      }
+    });
+    store.settings.accentColor = fallbackTheme.slug;
+    store.settings.updatedAt = nowIso;
+  }
   saveStore(store);
   recordActivity({
     actor,
@@ -4711,13 +4766,23 @@ function resetThemeToDefault(idOrSlug = 'all', actor = null) {
   };
 }
 
+function getEffectiveDefaultAccent(storeInput = null) {
+  const store = storeInput || loadStore();
+  const selected = resolveEffectiveThemeSelection(store.themes, store.settings?.accentColor);
+  return selected?.slug || store.settings?.accentColor || '';
+}
+
 function getSettings({ isAdmin = false } = {}) {
   const store = loadStore();
-  if (isAdmin) return store.settings;
-  const { maintenance: _rawMaint, emailBranding: _rawEmailBranding, teamCommunication: _rawTeamComm, visitorAccessPolicy: _rawVisitorPolicy, ...rest } = store.settings;
+  const effectiveAccent = getEffectiveDefaultAccent(store);
+  const effectiveSettings = effectiveAccent && store.settings.accentColor !== effectiveAccent
+    ? { ...store.settings, accentColor: effectiveAccent }
+    : store.settings;
+  if (isAdmin) return effectiveSettings;
+  const { maintenance: _rawMaint, emailBranding: _rawEmailBranding, teamCommunication: _rawTeamComm, visitorAccessPolicy: _rawVisitorPolicy, ...rest } = effectiveSettings;
   return {
     ...rest,
-    maintenance: getPublicMaintenanceView(store.settings)
+    maintenance: getPublicMaintenanceView(effectiveSettings)
   };
 }
 
@@ -4747,11 +4812,21 @@ function updateSettings(patch = {}, actor = null) {
     throw err;
   }
 
-  const validAccents = Array.from(
-    new Set(['orange', 'blue', 'purple', 'emerald', 'rose', 'cyan', ...(store.themes || []).map((t) => t.slug)])
-  );
-  const normalizedAccent = patch.accentColor === 'green' ? 'emerald' : patch.accentColor;
-  const nextAccent = normalizedAccent && validAccents.includes(normalizedAccent) ? normalizedAccent : cur.accentColor;
+  const storeThemesList = Array.isArray(store.themes) ? store.themes : [];
+  const activeSlugs = storeThemesList
+    .filter((t) => t && (t.isActive !== false || t.isDefault))
+    .map((t) => t.slug);
+  const validAccents = activeSlugs.length
+    ? activeSlugs
+    : BUILTIN_THEME_PRESETS.map((p) => p.slug);
+  const normalizedAccent = patch.accentColor === 'green'
+    ? 'emerald'
+    : String(patch.accentColor || '').trim().toLowerCase();
+  const requestedAccent = normalizedAccent && validAccents.includes(normalizedAccent) ? normalizedAccent : '';
+  const currentEffectiveAccent = validAccents.includes(cur.accentColor)
+    ? cur.accentColor
+    : (resolveEffectiveThemeSelection(storeThemesList, '')?.slug || cur.accentColor);
+  const nextAccent = requestedAccent || currentEffectiveAccent;
 
   const nextContactInfo = {
     ...cur.contactInfo,
@@ -4856,7 +4931,7 @@ function updateSettings(patch = {}, actor = null) {
     nextMaintenance.lastReopenedBy = 'System Scheduler';
   }
 
-  if (Array.isArray(store.themes) && nextAccent !== cur.accentColor) {
+  if (Array.isArray(store.themes) && store.themes.length && nextAccent) {
     store.themes.forEach((t) => {
       t.isDefault = t.slug === nextAccent;
       if (t.isDefault) t.isActive = true;
@@ -6006,6 +6081,8 @@ module.exports = {
   activateTheme,
   deleteTheme,
   resetThemeToDefault,
+  resolveEffectiveThemeSelection,
+  getEffectiveDefaultAccent,
   getSettings,
   updateSettings,
   resetSettings,

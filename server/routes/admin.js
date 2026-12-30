@@ -477,7 +477,7 @@ router.get('/themes', requireRole('admin', 'editor', 'viewer'), (_req, res) => {
   const settings = cmsStore.getSettings({ isAdmin: true });
   res.json({
     success: true,
-    defaultAccent: settings.accentColor || 'orange',
+    defaultAccent: cmsStore.getEffectiveDefaultAccent() || settings.accentColor || '',
     defaultThemeMode: settings.defaultTheme || 'dark',
     themes: cmsStore.listThemes({ includeInactive: true })
   });
@@ -498,7 +498,13 @@ router.put('/themes/:id', requireRole('admin'), (req, res) => {
     const theme = cmsStore.updateTheme(req.params.id, req.body || {}, req.user);
     if (!theme) return res.status(404).json({ success: false, message: 'Theme not found.' });
     try { require('../services/brandAssetService').prewarmBrandAssets(); } catch (_) {}
-    res.json({ success: true, theme });
+    const settings = cmsStore.getSettings({ isAdmin: true });
+    res.json({
+      success: true,
+      theme,
+      defaultAccent: cmsStore.getEffectiveDefaultAccent() || settings.accentColor || '',
+      defaultThemeMode: settings.defaultTheme || 'dark'
+    });
   } catch (err) {
     res.status(400).json({ success: false, message: err?.message || 'Could not update theme.' });
   }
@@ -535,7 +541,14 @@ router.delete('/themes/:id', requireRole('admin'), (req, res) => {
   try {
     const removed = cmsStore.deleteTheme(req.params.id, req.user);
     if (!removed) return res.status(404).json({ success: false, message: 'Theme not found.' });
-    res.json({ success: true, removed });
+    try { require('../services/brandAssetService').prewarmBrandAssets(); } catch (_) {}
+    const settings = cmsStore.getSettings({ isAdmin: true });
+    res.json({
+      success: true,
+      removed,
+      defaultAccent: cmsStore.getEffectiveDefaultAccent() || settings.accentColor || '',
+      defaultThemeMode: settings.defaultTheme || 'dark'
+    });
   } catch (err) {
     res.status(400).json({ success: false, message: err?.message || 'Could not delete theme.' });
   }

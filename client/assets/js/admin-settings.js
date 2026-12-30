@@ -367,43 +367,50 @@
   function populateAccentOptions(themes, selectedSlug) {
     const sel = document.getElementById('setAccentColor');
     if (!sel) return;
-    const list = Array.isArray(themes) && themes.length
-      ? themes
-      : [
-          { slug: 'orange', name: 'Orange' },
-          { slug: 'blue', name: 'Blue' },
-          { slug: 'purple', name: 'Purple' },
-          { slug: 'emerald', name: 'Emerald' },
-          { slug: 'rose', name: 'Rose' },
-          { slug: 'cyan', name: 'Cyan' }
-        ];
-    const target = selectedSlug === 'green' ? 'emerald' : (selectedSlug || 'orange');
-    const hasTarget = list.some((t) => t.slug === target);
-    const items = hasTarget ? list : [...list, { slug: target, name: target }];
-    sel.innerHTML = items
+    const rawList = Array.isArray(themes) ? themes : [];
+    const activeList = rawList.filter((t) => t && (t.isActive !== false || t.isDefault));
+    const list = activeList.length
+      ? activeList
+      : rawList.length
+        ? rawList
+        : [
+            { slug: 'orange', name: 'Orange' },
+            { slug: 'blue', name: 'Blue' },
+            { slug: 'purple', name: 'Purple' },
+            { slug: 'emerald', name: 'Emerald' },
+            { slug: 'rose', name: 'Rose' },
+            { slug: 'cyan', name: 'Cyan' }
+          ];
+    const cleanSelected = selectedSlug === 'green' ? 'emerald' : String(selectedSlug || '').trim().toLowerCase();
+    const hasTarget = Boolean(cleanSelected && list.some((t) => t.slug === cleanSelected));
+    const defaultEntry = list.find((t) => t.isDefault) || list[0];
+    const target = hasTarget ? cleanSelected : (defaultEntry ? defaultEntry.slug : '');
+    sel.innerHTML = list
       .map((t) => `<option value="${esc(t.slug)}">${esc(t.name || t.slug)}${t.isDefault ? ' (Default)' : ''}</option>`)
       .join('');
-    sel.value = target;
+    if (target) sel.value = target;
   }
 
   function populateEmailAccentOptions(themes, selectedSlug) {
     const sel = document.getElementById('setEmailAccent');
     if (!sel) return;
-    const base = Array.isArray(themes) && themes.length
-      ? themes
-      : [
-          { slug: 'orange', name: 'Orange' },
-          { slug: 'blue', name: 'Blue' },
-          { slug: 'purple', name: 'Purple' },
-          { slug: 'emerald', name: 'Emerald' },
-          { slug: 'rose', name: 'Rose' },
-          { slug: 'cyan', name: 'Cyan' }
-        ];
-    const target = selectedSlug === 'green' ? 'emerald' : (selectedSlug || 'inherit');
+    const rawList = Array.isArray(themes) ? themes : [];
+    const activeList = rawList.filter((t) => t && (t.isActive !== false || t.isDefault));
+    const base = activeList.length
+      ? activeList
+      : rawList.length
+        ? rawList
+        : [
+            { slug: 'orange', name: 'Orange' },
+            { slug: 'blue', name: 'Blue' },
+            { slug: 'purple', name: 'Purple' },
+            { slug: 'emerald', name: 'Emerald' },
+            { slug: 'rose', name: 'Rose' },
+            { slug: 'cyan', name: 'Cyan' }
+          ];
+    const cleanSelected = selectedSlug === 'green' ? 'emerald' : String(selectedSlug || '').trim().toLowerCase();
     const options = [{ slug: 'inherit', name: 'Inherit Site Default Accent' }, ...base];
-    if (target !== 'inherit' && !options.some((o) => o.slug === target)) {
-      options.push({ slug: target, name: target });
-    }
+    const target = options.some((o) => o.slug === cleanSelected) ? cleanSelected : 'inherit';
     sel.innerHTML = options.map((t) => `<option value="${esc(t.slug)}">${esc(t.name || t.slug)}</option>`).join('');
     sel.value = target;
   }
@@ -582,8 +589,10 @@
       loadedSettings = s;
       const themes = Array.isArray(themesRes?.themes) ? themesRes.themes : [];
       loadedThemes = themes;
+      const resolvedDefaultAccent = themesRes?.defaultAccent || s.accentColor || '';
+      const resolvedDefaultMode = themesRes?.defaultThemeMode || s.defaultTheme || 'dark';
       if (typeof window.applyCustomThemeRegistry === 'function' && themes.length) {
-        window.applyCustomThemeRegistry(themes);
+        window.applyCustomThemeRegistry(themes, resolvedDefaultAccent, resolvedDefaultMode);
       }
       if (window.GeeoohBrandExport) {
         window.GeeoohBrandExport.updateContext({ role: currentRole, themes: loadedThemes });
@@ -596,8 +605,8 @@
       setVal('setSiteDescription', s.siteDescription);
       setVal('setFooterTagline', s.footerSection?.tagline);
       setVal('setFooterCopyright', s.footerSection?.copyrightText);
-      populateAccentOptions(themes, s.accentColor || 'orange');
-      setVal('setDefaultTheme', s.defaultTheme || 'dark');
+      populateAccentOptions(themes, resolvedDefaultAccent);
+      setVal('setDefaultTheme', resolvedDefaultMode);
 
       setVal('setSeoTitle', s.seo?.metaTitle);
       setVal('setSeoBase', s.seo?.canonicalBase);
@@ -717,7 +726,10 @@
       logoUrl: document.getElementById('setLogoUrl')?.value.trim(),
       faviconUrl: document.getElementById('setFaviconUrl')?.value.trim(),
       siteDescription: document.getElementById('setSiteDescription')?.value.trim(),
-      accentColor: document.getElementById('setAccentColor')?.value || 'orange',
+      accentColor: document.getElementById('setAccentColor')?.value ||
+        loadedSettings?.accentColor ||
+        (loadedThemes.find((t) => t.isDefault) || loadedThemes.find((t) => t.isActive !== false))?.slug ||
+        '',
       defaultTheme: document.getElementById('setDefaultTheme')?.value || 'dark',
       footerSection: {
         tagline: document.getElementById('setFooterTagline')?.value.trim(),
@@ -1651,7 +1663,10 @@
       siteName: document.getElementById('setSiteName')?.value.trim() || loadedSettings.siteName,
       siteTagline: document.getElementById('setSiteTagline')?.value.trim() ?? loadedSettings.siteTagline,
       logoUrl: document.getElementById('setLogoUrl')?.value.trim() ?? loadedSettings.logoUrl,
-      accentColor: document.getElementById('setAccentColor')?.value || loadedSettings.accentColor || 'orange',
+      accentColor: document.getElementById('setAccentColor')?.value ||
+        loadedSettings.accentColor ||
+        (loadedThemes.find((t) => t.isDefault) || loadedThemes.find((t) => t.isActive !== false))?.slug ||
+        '',
       defaultTheme: document.getElementById('setDefaultTheme')?.value || loadedSettings.defaultTheme || 'dark',
       contactInfo: {
         email: document.getElementById('setContactEmail')?.value.trim() || loadedSettings.contactInfo?.email || ''
